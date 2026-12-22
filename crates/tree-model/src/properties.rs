@@ -758,6 +758,126 @@ const BLOB: [Property; 8] = [
     ),
 ];
 
+/// Values of `wraps`: what is inside of a canopy.
+pub const WRAPS: &[&str] = &["all", "branch"];
+
+/// One shape around a branch.
+const CANOPY: [Property; 11] = [
+    Property::of(
+        (PLACE, "wraps", "Wraps"),
+        Holds::Choice(WRAPS),
+        "Goes around the branch and all branches on it, or around the branch alone.",
+    ),
+    Property::number(
+        (PLACE, "knockout", "Knockout"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Share of the branches that stay bare.",
+    )
+    .across(),
+    Property::number(
+        (PLACE, "start", "Start"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent it starts. Branches below stay outside, such as roots.",
+    ),
+    Property::number(
+        (PLACE, "end", "End"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent it ends.",
+    )
+    .varies(),
+    Property::number(
+        (FORM, "size", "Thickness"),
+        0.7,
+        (0.02, 10.0),
+        (2, " m"),
+        "How far it reaches out from the wood inside.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (FORM, "taper", "Taper"),
+        0.0,
+        (-1.0, 1.0),
+        (2, ""),
+        "Gets thinner towards its end, or towards its start if it is negative.",
+    ),
+    Property::number(
+        (FORM, "flat", "Flat underside"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How flat it is below. At 0 it is as thick as above.",
+    ),
+    Property::number(
+        (FORM, "lumps", "Puffs"),
+        0.4,
+        (0.0, 1.0),
+        (2, ""),
+        "How far rounded clumps stand out.",
+    ),
+    Property::number(
+        (FORM, "lump_size", "Puff size"),
+        1.5,
+        (0.3, 5.0),
+        (2, "×"),
+        "Size of the clumps compared to the thickness.",
+    ),
+    Property::number(
+        (MESH, "facet", "Face size"),
+        0.5,
+        (0.1, 1.0),
+        (2, "×"),
+        "Length of the faces at high quality, compared to the thickness.",
+    ),
+    Property::number(
+        (LOOK, "facing", "Light by side"),
+        0.4,
+        (0.0, 1.0),
+        (2, ""),
+        "What decides between the two colours: the height at 0, the way a face points at 1.",
+    ),
+];
+/// The surface of canopies.
+const CANOPY_LOOK: [Property; 5] = [
+    Property::of(
+        (LOOK, "color", "Colour above"),
+        Holds::Color("#8dba46"),
+        "The colour at the top.",
+    ),
+    Property::of(
+        (LOOK, "under", "Colour below"),
+        Holds::Color("#3f6b3a"),
+        "The colour at the bottom and in the shade.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.15,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+    Property::number(
+        (LOOK, "soft", "Soft light"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "Shades the foliage as one round crown instead of single clumps.",
+    ),
+    Property::number(
+        (WIND, "flutter", "Flutter"),
+        0.05,
+        (0.0, 1.0),
+        (2, ""),
+        "How far it trembles at full wind, as a share of its thickness.",
+    ),
+];
+
 /// What closes the end of a branch.
 const CAP: [Property; 8] = [
     Property::of(
@@ -1424,6 +1544,11 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "level",
     "peel",
     "under",
+    "wraps",
+    "taper",
+    "flat",
+    "facet",
+    "facing",
 ];
 
 /// Everything that can be set on a generator of this kind, in the order of the editor.
@@ -1435,6 +1560,7 @@ pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone
         Kind::Frond => [&FROND, &FROND_LOOK, &[], &[]],
         Kind::Leaf => [&PLACEMENT, &ANGLE, &LEAF, &LEAF_LOOK],
         Kind::Blob => [&PLACEMENT, &ANGLE, &BLOB, &BLOB_LOOK],
+        Kind::Canopy => [&CANOPY, &CANOPY_LOOK, &[], &[]],
         Kind::Cap => [&CAP, &WOOD_LOOK, &[], &[]],
         Kind::Knot => [&PLACEMENT, &KNOT, &KNOT_LOOK, &[]],
         Kind::Shell => [&SHELL, &SHELL_LOOK, &[], &[]],

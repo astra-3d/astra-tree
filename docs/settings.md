@@ -164,6 +164,29 @@ In the library: Leaf cloud, Cone tiers, Fruit.
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
 | Wind | Flutter | `flutter` | 0.05 | 0 to 1 |  | How far it trembles at full wind, as a share of its size. |
 
+## Canopy
+
+In the library: Crown, Bough crowns, Pointed crown.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Wraps | `wraps` | all | all, branch |  | Goes around the branch and all branches on it, or around the branch alone. |
+| Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the branches that stay bare. |
+| Generation | Start | `start` | 0.3 | 0 to 1 |  | Where on the parent it starts. Branches below stay outside, such as roots. |
+| Generation | End | `end` | 1 | 0 to 1 | ± | Where on the parent it ends. |
+| Shape | Thickness | `size` | 0.7 m | 0.02 to 10 | ± P | How far it reaches out from the wood inside. |
+| Shape | Taper | `taper` | 0 | -1 to 1 |  | Gets thinner towards its end, or towards its start if it is negative. |
+| Shape | Flat underside | `flat` | 0.3 | 0 to 1 |  | How flat it is below. At 0 it is as thick as above. |
+| Shape | Puffs | `lumps` | 0.4 | 0 to 1 |  | How far rounded clumps stand out. |
+| Shape | Puff size | `lump_size` | 1.5× | 0.3 to 5 |  | Size of the clumps compared to the thickness. |
+| Segments | Face size | `facet` | 0.5× | 0.1 to 1 |  | Length of the faces at high quality, compared to the thickness. |
+| Look | Light by side | `facing` | 0.4 | 0 to 1 |  | What decides between the two colours: the height at 0, the way a face points at 1. |
+| Look | Colour above | `color` | #8dba46 | a colour |  | The colour at the top. |
+| Look | Colour below | `under` | #3f6b3a | a colour |  | The colour at the bottom and in the shade. |
+| Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
+| Look | Soft light | `soft` | 0.3 | 0 to 1 |  | Shades the foliage as one round crown instead of single clumps. |
+| Wind | Flutter | `flutter` | 0.05 | 0 to 1 |  | How far it trembles at full wind, as a share of its thickness. |
+
 ## Cap
 
 In the library: Torn end, Sawn end, Hollow end.
@@ -323,6 +346,7 @@ In the library: Own mesh.
 - **Grass**: A clump of single blades.
 - **Ivy trunk**: A broken trunk with vines that carry leaves.
 - **Low-poly tree**: Forks with faceted leaf clouds.
+- **Chunky tree**: A stout trunk with one crown in large faces, light above and dark below.
 - **Toy pine**: A stylized conifer made of cones.
 - **Game maple**: Every twig is a card, ready for a game.
 - **Old stump**: Torn wood, moss, mushrooms and a hollow, among fallen leaves.

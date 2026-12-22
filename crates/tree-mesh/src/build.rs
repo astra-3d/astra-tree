@@ -1,6 +1,7 @@
 use crate::atlas::{Shot, draw};
 use crate::bark::Bark;
 use crate::blob::BlobMaker;
+use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
 use crate::card::{Picture, billboards, frame};
 use crate::fin::FinMaker;
@@ -92,6 +93,7 @@ enum Maker {
     Leaf(LeafMaker),
     Frond(FrondMaker),
     Blob(BlobMaker),
+    Canopy(CanopyMaker),
     Cap(CapMaker),
     Knot(KnotMaker),
     Shell(ShellMaker),
@@ -127,6 +129,7 @@ impl<'a> Builder<'a> {
             Kind::Leaf => Maker::Leaf(LeafMaker::new(g, quality)),
             Kind::Frond => Maker::Frond(FrondMaker::new(g, quality)),
             Kind::Blob => Maker::Blob(BlobMaker::new(g, quality)),
+            Kind::Canopy => Maker::Canopy(CanopyMaker::new(g, quality)),
             Kind::Cap => Maker::Cap(CapMaker::new(g, quality)),
             Kind::Knot => Maker::Knot(KnotMaker::new(g, quality)),
             Kind::Shell => Maker::Shell(ShellMaker::new(g, quality)),
@@ -213,6 +216,10 @@ impl<'a> Builder<'a> {
             (Maker::Blob(maker), Shape::Blob(blob)) => {
                 maker.add(out, &self.paint, part, &blob);
             }
+            (Maker::Canopy(maker), Shape::Canopy(canopy)) => {
+                let from = (self.generators, plant);
+                maker.add(out, from, &self.paint, (part, &canopy));
+            }
             (Maker::Own(maker), Shape::Mesh(item)) => maker.add(out, &self.paint, part, &item),
             (Maker::Cap(maker), Shape::Cap) => {
                 if let Some(under) = &self.under {
@@ -251,7 +258,7 @@ impl<'a> Builder<'a> {
 fn surface(g: &Generator) -> Surface {
     match g.kind {
         Kind::Branch | Kind::Vine | Kind::Cap | Kind::Knot => Surface::Bark,
-        Kind::Shell | Kind::Fin => Surface::Solid,
+        Kind::Canopy | Kind::Shell | Kind::Fin => Surface::Solid,
         // Photos of leaves are cut out where they are transparent.
         Kind::Leaf if g.texture().is_some() => Surface::Card,
         Kind::Mesh if g.choice("surface") == "solid" => Surface::Solid,
@@ -630,6 +637,7 @@ mod tests {
             (Kind::Frond, twig),
             (Kind::Leaf, twig),
             (Kind::Blob, twig),
+            (Kind::Canopy, trunk),
             (Kind::Cap, trunk),
             (Kind::Knot, trunk),
             (Kind::Shell, trunk),
@@ -742,8 +750,8 @@ mod tests {
         let cards = mesh(&m, &plant, Quality::High);
         assert_eq!(
             cards.sections.len(),
-            8,
-            "cards, trunk, vine, four on bark and bare wood"
+            9,
+            "cards, trunk, vine, canopy, four on bark and bare wood"
         );
         assert_eq!(cards.sections[1].surface, Surface::Card);
         assert_eq!(cards.sections[1].range().len(), 6 * 6);

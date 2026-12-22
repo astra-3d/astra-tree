@@ -1,6 +1,6 @@
 # The node library
 
-A plant is a tree of generators. There are thirteen kinds, each for a family of parts; the entries in the library are presets of them. This page explains how they work. [settings.md](settings.md) lists every setting.
+A plant is a tree of generators. There are fourteen kinds, each for a family of parts; the entries in the library are presets of them. This page explains how they work. [settings.md](settings.md) lists every setting.
 
 | Kind | Makes | Grows on |
 |---|---|---|
@@ -10,6 +10,7 @@ A plant is a tree of generators. There are thirteen kinds, each for a family of 
 | [Frond](#frond) | blades along a branch: grass, palms, ferns | Branch, Vine |
 | [Leaf](#leaf) | leaves, needles, petals | Zone, Branch, Vine |
 | [Blob](#blob) | rounded masses: leaf clouds, cones, fruit, rocks | Tree, Zone, Branch, Vine |
+| [Canopy](#canopy) | one chunky crown around a branch and its twigs | Branch, Vine |
 | [Mesh](#mesh) | your own models from OBJ files | Tree, Zone, Branch, Vine |
 | [Cap](#cap) | torn, sawn and hollow ends | Branch |
 | [Knot](#knot) | burls, scars and hollows in bark | Branch, Vine |
@@ -97,6 +98,16 @@ A ball, dome, cone or drop of nearly equal triangles, moved in and out by smooth
 
 Presets: Leaf cloud, Cone tiers, Fruit.
 
+## Canopy
+
+One closed shape around a branch and all branches on it, for crowns in large plain faces. On a trunk it makes one crown, on boughs one for each. *Wraps* can leave out what grows on the branch, and *Start* keeps the lower trunk and the roots outside.
+
+**Thickness** is how far it reaches from the wood; all its other sizes follow from that. **Taper** makes it pointed, **Flat underside** cuts it off below, and **Puffs** push rounded clumps out of it. **Face size** sets how coarse it is. It has two colours, above and below, and *Light by side* chooses between a change by height and one by the way a face points.
+
+The shape is found on a grid of cells: every stretch of wood fills its surroundings, and one corner goes into each cell that the edge crosses. That method is known as surface nets. The skin has no holes at any quality.
+
+Presets: Crown, Bough crowns, Pointed crown. For flat faces, set the Tree to *faceted*.
+
 ## On the bark
 
 Cap, Knot, Shell and Fin ask for the bark *as it is drawn* at the current quality, not for an ideal round trunk. So they lie on a trunk of five sides as well as on one of fifty, and move with it in the wind.
@@ -149,7 +160,8 @@ Preset: Own mesh.
 | Conifer | Trunk → Whorls → Twigs → Needles |
 | Tree for a game | the same, with the last Twigs set to cards *far* or *always* |
 | Low-poly tree | Trunk → Fork → Leaf cloud, with the Tree set to *faceted* |
-| Stylized conifer | Trunk → Cone tiers |
+| Chunky tree | a thick Trunk → Fork, and Crown on the Trunk, with the Tree set to *faceted* |
+| Stylized conifer | Trunk → Cone tiers, or Pointed crown |
 | Palm | Trunk → Stalks (from First 0.96) → Palm frond |
 | Grass | Stalks → Blade, on a ground of 0.2 m |
 | Fern | Fiddlehead or Stalks → Frond with cuts |

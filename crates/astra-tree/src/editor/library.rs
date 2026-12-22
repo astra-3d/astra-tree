@@ -31,6 +31,7 @@ fn heading(kind: Kind) -> &'static str {
         Kind::Frond => "Fronds",
         Kind::Leaf => "Leaves",
         Kind::Blob => "Blobs",
+        Kind::Canopy => "Canopies",
         Kind::Cap => "Caps",
         Kind::Knot => "Knots",
         Kind::Shell => "Shells",

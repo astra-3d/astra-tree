@@ -21,6 +21,8 @@ pub enum Kind {
     Leaf,
     /// Rounded masses: leaf clouds, fruit, buds.
     Blob,
+    /// One closed shape around a branch and all that grows on it: chunky crowns.
+    Canopy,
     /// Broken, sawn and hollow ends of branches.
     Cap,
     /// Burls, scars and hollows in bark.
@@ -38,13 +40,14 @@ pub enum Kind {
 }
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Tree,
         Self::Branch,
         Self::Vine,
         Self::Frond,
         Self::Leaf,
         Self::Blob,
+        Self::Canopy,
         Self::Cap,
         Self::Knot,
         Self::Shell,
@@ -61,7 +64,7 @@ impl Kind {
             Self::Zone => parent == Self::Tree || parent.carries(),
             Self::Leaf => parent == Self::Zone || parent.carries(),
             Self::Vine | Self::Cap => parent == Self::Branch,
-            Self::Frond | Self::Knot | Self::Shell | Self::Fin => parent.carries(),
+            Self::Frond | Self::Canopy | Self::Knot | Self::Shell | Self::Fin => parent.carries(),
         }
     }
     /// Whether anything can grow on it.
@@ -85,6 +88,7 @@ impl Kind {
             Self::Frond => "Frond",
             Self::Leaf => "Leaf",
             Self::Blob => "Blob",
+            Self::Canopy => "Canopy",
             Self::Cap => "Cap",
             Self::Knot => "Knot",
             Self::Shell => "Shell",

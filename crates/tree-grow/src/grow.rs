@@ -1,5 +1,5 @@
 use crate::chance::{child, salt, share, signed, wander};
-use crate::{Blob, Branch, Frond, Item, Leaf, Mark, Part, Plant, Point, Shape, Zone};
+use crate::{Blob, Branch, Canopy, Frond, Item, Leaf, Mark, Part, Plant, Point, Shape, Zone};
 use glam::{Quat, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -195,7 +195,7 @@ pub fn grow(model: &Model, limits: Limits) -> Plant {
                 match g.kind {
                     Kind::Vine => climb(&mut plant, g, &stage, &hosts, limits),
                     Kind::Frond => unroll(&mut plant, g, &stage, &hosts, limits),
-                    Kind::Shell => cover(&mut plant, g, &stage, &hosts, limits),
+                    Kind::Shell | Kind::Canopy => cover(&mut plant, g, &stage, &hosts, limits),
                     Kind::Cap => close(&mut plant, g, &stage, &hosts, limits),
                     _ => populate(&mut plant, g, &stage, &hosts, limits),
                 }
@@ -268,6 +268,7 @@ fn resize(plant: &mut Plant, scale: f32) {
                 m.size *= scale;
                 m.swing *= scale;
             }
+            Shape::Canopy(c) => c.size *= scale,
             Shape::Cap | Shape::Shell(_) => {}
             Shape::Knot(m) | Shape::Fin(m) => m.size *= scale,
         }
@@ -537,11 +538,12 @@ fn unroll(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limit
     }
 }
 
-/// Puts one shell on every parent, but for those that are left out.
+/// Puts one shell or canopy on every parent, but for those that are left out.
 fn cover(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
     let end = Number::of(g, "end");
     let knockout = Number::of(g, "knockout");
     let start = g.number("start");
+    let size = (g.kind == Kind::Canopy).then(|| Number::of(g, "size"));
     for host in hosts {
         if plant.is_full(limits) {
             return;
@@ -553,13 +555,20 @@ fn cover(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits
             continue;
         }
         let end = end.at(key, 0.).clamp(0., 1.);
+        let range = [start.min(end), start.max(end)];
         plant.parts.push(Part {
             generator: stage.index,
             parent: host.part,
             key,
             place: start.min(end),
             phase: host.phase,
-            shape: Shape::Shell([start.min(end), start.max(end)]),
+            shape: match &size {
+                Some(size) => Shape::Canopy(Canopy {
+                    range,
+                    size: size.at(key, place).max(1e-3),
+                }),
+                None => Shape::Shell(range),
+            },
         });
     }
 }
@@ -1056,6 +1065,7 @@ mod tests {
             (Kind::Knot, trunk, 4.),
             (Kind::Fin, trunk, 4.),
             (Kind::Shell, twig, 0.),
+            (Kind::Canopy, twig, 0.),
             (Kind::Zone, twig, 3.),
             (Kind::Mesh, twig, 3.),
         ] {
@@ -1393,6 +1403,12 @@ mod tests {
                         range.into_iter().for_each(&mut add);
                         continue;
                     }
+                    Shape::Canopy(c) => {
+                        [c.range[0], c.range[1], c.size]
+                            .into_iter()
+                            .for_each(&mut add);
+                        continue;
+                    }
                     // These have nothing but their parent.
                     Shape::Branch(_) | Shape::Frond(_) | Shape::Cap => continue,
                 };
@@ -1407,7 +1423,7 @@ mod tests {
             .collect();
         assert_eq!(prints, PRINTS);
     }
-    const PRINTS: [(&str, u64); 12] = [
+    const PRINTS: [(&str, u64); 13] = [
         ("Oak", 14148518037403821084),
         ("Birch", 15311181731509174137),
         ("Spruce", 15646699112219785684),
@@ -1416,6 +1432,7 @@ mod tests {
         ("Grass", 4613530538325820092),
         ("Ivy trunk", 609492184559197406),
         ("Low-poly tree", 7083633704951937764),
+        ("Chunky tree", 10410616893572304581),
         ("Toy pine", 13670890498431662896),
         ("Game maple", 8998821161025103001),
         ("Old stump", 10635727447612020965),

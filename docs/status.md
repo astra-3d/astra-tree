@@ -4,7 +4,7 @@ As of 22 December 2026.
 
 ## Works
 
-- **Generators.** All thirteen kinds with every setting in [settings.md](settings.md), 45 presets, twelve examples. Meshes from OBJ files.
+- **Generators.** All fourteen kinds with every setting in [settings.md](settings.md), 48 presets, thirteen examples. Meshes from OBJ files.
 - **Textures.** Six barks and eight sets of leaves (colour, relief, holes), with a tint, in the viewport, in the pictures of cards and in both exports. Pictures of your own as PNG or JPEG.
 - **Editor.** Library with search and groups that fold; hierarchy with connecting, moving, copying, deleting, hiding and a picker; details with sliders, variance, curves, colours and reset; undo for everything; a viewport with sun, shadows, ground, wind, and marking of what a generator made; five qualities; open and save.
 - **Export.** glTF with one level or all four, with colours, light, wind, textures and the pictures of cards; OBJ with its materials and pictures. With and without a window.
@@ -30,6 +30,7 @@ As of 22 December 2026.
 - One texture stretches over a branch and the thin twigs alike; every generator has a tiling of its own instead.
 - Hollows do not cut the bark open; they are dark, not deep.
 - The materials and pictures of an OBJ file are left out, and glTF files cannot be used as meshes yet.
+- A canopy hides the twigs inside it but does not remove them, so they still cost triangles. It moves with its own branch only, so twigs that swing far may come out in a storm.
 - Joints show an edge from very near.
 - OBJ has no wind and one level. Few programs read its colours of corners, so parts without a texture have one colour each.
 - Cards of long twigs look like ribbons from the side; *Planes* 2 helps, at twice the triangles.

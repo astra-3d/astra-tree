@@ -26,6 +26,7 @@ pub const fn look(kind: Kind) -> Appearance {
         Kind::Frond => (icons::FROND, 0x79D0C0, 0x1F6E62),
         Kind::Leaf => (icons::LEAF, 0x8BCE94, 0x3B744B),
         Kind::Blob => (icons::BLOB, 0xC3A6E8, 0x674A92),
+        Kind::Canopy => (icons::CANOPY, 0xB5D65C, 0x55701C),
         Kind::Cap => (icons::CAP, 0xE3C08F, 0x7D5F34),
         Kind::Knot => (icons::KNOT, 0xE59A86, 0x85402F),
         Kind::Shell => (icons::SHELL, 0xA9C77A, 0x4E6A26),

@@ -31,3 +31,5 @@
 | 2026-12-22 | Pictures of cards are drawn four at a time. | They do not depend on each other, so the result is the same. More at once would need too much memory. |
 | 2026-12-22 | Pictures of people are kept inside the model, as a small PNG with only the pixels. | A model stays one file. Photos can say where they were taken, which must not travel along unseen. |
 | 2026-12-22 | One picture is enough: relief is guessed from brightness. | Most people have a photo, not a set of maps. It is wrong for dark spots, which look like holes. |
+| 2026-12-22 | Canopy is a kind of its own and not a form of Blob. | A blob knows one place; a canopy needs the whole branch with its twigs, and is one skin instead of balls that cut into each other. |
+| 2026-12-22 | Canopies are closed surfaces, seen from outside only. | Turning their triangles one by one, as for leaves, would make holes, and the back is never seen. |

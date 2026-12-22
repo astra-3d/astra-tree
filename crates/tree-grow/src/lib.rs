@@ -70,6 +70,8 @@ pub enum Shape {
     Leaf(Leaf),
     /// A rounded mass.
     Blob(Blob),
+    /// One closed shape around its parent.
+    Canopy(Canopy),
     /// What closes the end of its parent.
     Cap,
     /// A swelling, scar or hole in the bark of its parent.
@@ -185,6 +187,15 @@ pub struct Mark {
     pub size: Vec2,
     /// How far it is turned on the bark, in radians.
     pub roll: f32,
+}
+
+/// A shape around a branch and what grows on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Canopy {
+    /// Where on its parent it starts and ends, from 0 to 1.
+    pub range: [f32; 2],
+    /// How far it reaches from the wood, in metres.
+    pub size: f32,
 }
 
 /// The shape of a blob.

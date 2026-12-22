@@ -13,7 +13,7 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 12] = [
+pub const EXAMPLES: [Example; 13] = [
     Example {
         name: "Oak",
         about: "A wide crown on a short trunk with a flared foot.",
@@ -53,6 +53,11 @@ pub const EXAMPLES: [Example; 12] = [
         name: "Low-poly tree",
         about: "Forks with faceted leaf clouds.",
         model: low_poly,
+    },
+    Example {
+        name: "Chunky tree",
+        about: "A stout trunk with one crown in large faces, light above and dark below.",
+        model: chunky,
     },
     Example {
         name: "Toy pine",
@@ -457,6 +462,47 @@ fn low_poly() -> Model {
         ("Leaf cloud", "Leaf clouds", forks),
         &[("size", 1.5, 0.3), ("rounds", 1., 0.), ("tones", 0.25, 0.)],
         &[("color", "#7db648")],
+    );
+    m
+}
+
+fn chunky() -> Model {
+    const BARK: &[(&str, &str)] = &[("color", "#80573d")];
+    let mut m = Model::new("Chunky tree");
+    let root = m.root();
+    let g = m.generator_mut(root).expect("every model has one");
+    g.set_choice("shading", "faceted");
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Trunk", root),
+        &[
+            ("length", 2.6, 0.),
+            ("radius", 0.34, 0.),
+            ("sides", 7., 0.),
+            ("gnarl", 22., 0.),
+            ("flare", 0.9, 0.),
+            ("detail", 0.4, 0.),
+        ],
+        BARK,
+    );
+    from_preset(
+        &mut m,
+        ("Fork", "Boughs", trunk),
+        &[
+            ("count", 5., 0.),
+            ("repeat", 0., 0.),
+            ("angle", 55., 0.15),
+            ("length", 1.3, 0.2),
+            ("sides", 5., 0.),
+            ("detail", 0.4, 0.),
+        ],
+        BARK,
+    );
+    from_preset(
+        &mut m,
+        ("Crown", "Crown", trunk),
+        &[("start", 0.85, 0.), ("size", 0.8, 0.), ("lumps", 0.55, 0.)],
+        &[],
     );
     m
 }
