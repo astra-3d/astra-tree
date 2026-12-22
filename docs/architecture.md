@@ -24,10 +24,11 @@
  └─────────────┘  .glb  .obj   └──────────────┘  (Astra, wgpu)
 ```
 
-A crate knows only the ones above it in this picture, which `crates/astra-tree/tests/layers.rs` checks. The first four need no window, no graphics card and no files, so an engine can grow plants with them while a game runs.
+A crate knows only the ones above it in this picture, which `crates/astra-tree/tests/layers.rs` checks. All but the last need no window, no graphics card and no files, so an engine can grow plants with them while a game runs.
 
 | Crate | Owns | Uses |
 |---|---|---|
+| `tree-texture` | the bundled pictures of bark and leaves, and how to read them. Used by the last three; not in the picture above | png, zune-jpeg |
 | `tree-model` | the document, properties, curves, presets, examples, file format | serde |
 | `tree-grow` | the skeleton: where parts are, which way they point, how thick they are, how far they swing | glam, libm |
 | `tree-mesh` | triangles at five qualities, pictures of cards, shade, normals, wind in corners | glam, libm |
@@ -106,6 +107,8 @@ The window comes from Astra Terrain: title bar, toolbar, **library** at the left
 
 **The viewport** draws a sun with a soft shadow map, light from sky and ground, light through leaves, cards with smooth edges (alpha to coverage, four samples), a ground with a grid of metres, and the wind of `wind.md`. Its shaders read the same corners that are exported.
 
+**Textures.** A bundled picture is divided by the mean colour of its photo. Corners carry the colour, from the photo or tinted, and what is seen is corner × picture ÷ level. So one picture serves every colour, and shade and wind stay in the corners. In a file nothing may be brighter than white, so an export multiplies the picture with the brightest colour of its corners and divides the corners by it. Sections of a mesh say which texture they have.
+
 ## Without a window
 
 `astra-tree model.astree --seed 7 --quality Medium --export out.glb` runs the core only. `--levels` writes High, Medium, Low and Billboard into one file.
@@ -120,19 +123,20 @@ No `unsafe` code in the workspace, no scripts in models, all input checked, limi
 - An edit leaves everything alone that it is not about.
 - Fingerprints of all examples, for equal plants on all systems.
 - Meshes: no broken numbers, triangles face outwards, cheaper at each step down, connected parts move together in the wind.
+- Textures: every cell holds a leaf, edges are empty, and pictures get back the colour of their photo.
 - Exported files are read again and their parts compared.
 - The window: every control has a name for screen readers.
 - CI runs all of it on Linux, macOS and Windows.
 
 ## Speed
 
-Measured with `cargo run --release -p tree-mesh --example timing` on an Apple M4 (10 cores, 16 GB, macOS 27) on 2026-12-22, median of five, on one core:
+Measured with `cargo run --release -p tree-mesh --example timing` on an Apple M4 (10 cores, 16 GB, macOS 27) on 2026-12-22, median of five. Only the pictures of cards use more than one core:
 
 | Plant | Parts | Grow | Cinematic | High | Medium | Low | Billboard |
 |---|---|---|---|---|---|---|---|
-| Oak | 26 335 | 6.7 ms | 2.21 M, 51 ms | 1.08 M, 27 ms | 30 372, 45 ms | 12 883, 14 ms | 16, 189 ms |
-| Spruce | 292 580 | 24 ms | 2.50 M, 87 ms | 839 k, 43 ms | 16 611, 44 ms | 14 088, 14 ms | 16, 295 ms |
-| Game maple | 7 628 | 0.8 ms | 10 865, 247 ms | 5 280, 227 ms | 2 563, 59 ms | 1 322, 18 ms | 16, 108 ms |
-| Low-poly tree | 25 | under 0.1 ms | 6 499, 1.1 ms | 1 624, 0.9 ms | 476, 0.7 ms | 385, 0.7 ms | 16, 74 ms |
+| Oak | 26 335 | 3.3 ms | 969 k, 27 ms | 503 k, 20 ms | 30 372, 59 ms | 12 883, 20 ms | 16, 198 ms |
+| Spruce | 292 580 | 26 ms | 2.50 M, 99 ms | 839 k, 48 ms | 16 611, 41 ms | 14 088, 14 ms | 16, 238 ms |
+| Game maple | 7 628 | 0.8 ms | 10 865, 223 ms | 5 280, 214 ms | 2 563, 55 ms | 1 322, 16 ms | 16, 116 ms |
+| Low-poly tree | 25 | under 0.1 ms | 6 499, 1.2 ms | 1 624, 0.9 ms | 476, 0.8 ms | 385, 0.7 ms | 16, 69 ms |
 
-Triangles and the time for the mesh. What takes long is drawing the pictures of cards, at 2048 × 2048 for High; that part could use more cores.
+Triangles and the time for the mesh. What takes long is drawing the pictures of cards, at 2048 × 2048 for High, up to four at a time.

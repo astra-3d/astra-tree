@@ -23,3 +23,9 @@
 | 2026-12-22 | Cards that face the viewer have two more numbers in every corner, and lie still without a shader for them. | Every engine shows them; those that know the numbers show them better. |
 | 2026-12-22 | Moss, mushrooms and own meshes have a surface apart from bark. | They must not get the texture of the bark once there is one. |
 | 2026-12-22 | The nodes came before materials. | What sits on bark decides which materials are needed. |
+| 2026-12-22 | Textures come from ambientCG, bundled and made smaller. | They are in the public domain (CC0), so they may be in this repository and in games. Loading them from the network would need consent, a cache and an answer for when it fails. The price is 11 MB. |
+| 2026-12-22 | Pictures are divided by their mean colour. | One bark serves many trees, and a plant can have the colour of the photo or any other. |
+| 2026-12-22 | Leaves from photos are sheets of 2 to 12 triangles with holes, not cut outlines. | Cheap, and it works for sprays of needles too. Cutting an outline saves drawing empty pixels and may come later. |
+| 2026-12-22 | Bare wood is a section of its own. | It must not get the texture of the bark around it. |
+| 2026-12-22 | Thin triangles face the way of their normals, one by one. | glTF turns normals around on the back, so leaves that were wound the other way came out dark in other programs. |
+| 2026-12-22 | Pictures of cards are drawn four at a time. | They do not depend on each other, so the result is the same. More at once would need too much memory. |

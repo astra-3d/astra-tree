@@ -53,6 +53,11 @@ impl Shot {
 const SAMPLES: usize = 2;
 /// Pixels that stay free around a picture, for smaller versions of the texture.
 const MARGIN: usize = 4;
+/// Pictures that are drawn at the same time. Each needs memory for all its samples.
+const AT_ONCE: usize = 4;
+
+/// Colour and normal, or nothing.
+type Pixel = Option<([u8; 4], [u8; 4])>;
 
 /// Draws all shots into one square texture.
 pub fn draw(shots: &[Shot], size: usize) -> (Atlas, Vec<Cell>) {
@@ -65,10 +70,33 @@ pub fn draw(shots: &[Shot], size: usize) -> (Atlas, Vec<Cell>) {
         normal: vec![[128, 128, 255, 255]; size * size],
     };
     let mut cells = Vec::with_capacity(shots.len());
-    for (i, shot) in shots.iter().enumerate() {
+    let (w, h) = (width - 2 * MARGIN, height - 2 * MARGIN);
+    // Pictures do not depend on each other, so the result is the same as one by one.
+    let mut pictures = Vec::with_capacity(shots.len());
+    for some in shots.chunks(AT_ONCE) {
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = (some.iter())
+                .map(|shot| scope.spawn(move || picture(shot, [w, h])))
+                .collect();
+            for thread in threads {
+                match thread.join() {
+                    Ok(picture) => pictures.push(picture),
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+            }
+        });
+    }
+    for (i, picture) in pictures.iter().enumerate() {
         let (x, y) = (i % columns * width, i / columns * height);
-        let (w, h) = (width - 2 * MARGIN, height - 2 * MARGIN);
-        picture(shot, &mut atlas, [x + MARGIN, y + MARGIN], [w, h]);
+        for (row, pixels) in picture.chunks(w).enumerate() {
+            let to = (y + MARGIN + row) * size + x + MARGIN;
+            for (column, pixel) in pixels.iter().enumerate() {
+                if let Some((color, normal)) = pixel {
+                    atlas.color[to + column] = *color;
+                    atlas.normal[to + column] = *normal;
+                }
+            }
+        }
         spread(&mut atlas, [x, y], [width, height]);
         let s = size as f32;
         cells.push(Cell {
@@ -86,7 +114,7 @@ struct Sample {
     normal: Vec3,
 }
 
-fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
+fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
     let [low, high] = shot.frame_of();
     let (wide, tall) = (size[0] * SAMPLES, size[1] * SAMPLES);
     let scale = Vec2::new(wide as f32, tall as f32) / (high - low);
@@ -174,7 +202,7 @@ fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
             }
         }
     }
-    let size_of = atlas.size as usize;
+    let mut out = Vec::with_capacity(size[0] * size[1]);
     for y in 0..size[1] {
         for x in 0..size[0] {
             let (mut color, mut normal, mut hits) = ([0_f32; 3], Vec3::ZERO, 0);
@@ -189,15 +217,16 @@ fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
                 }
             }
             if hits == 0 {
+                out.push(None);
                 continue;
             }
-            let to = (at[1] + y) * size_of + at[0] + x;
             let [r, g, b] = color.map(|c| (c / hits as f32) as u8);
-            atlas.color[to] = [r, g, b, (hits * 255 / (SAMPLES * SAMPLES)) as u8];
+            let color = [r, g, b, (hits * 255 / (SAMPLES * SAMPLES)) as u8];
             let n = normal.normalize_or(Vec3::Z) * 127.5 + Vec3::splat(127.5);
-            atlas.normal[to] = [n.x as u8, n.y as u8, n.z as u8, 255];
+            out.push(Some((color, [n.x as u8, n.y as u8, n.z as u8, 255])));
         }
     }
+    out
 }
 
 /// Fills what a picture leaves empty with the colours beside it, and what is far from

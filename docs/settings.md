@@ -16,7 +16,7 @@ Every setting of every kind of generator. A test writes this file from `crates/t
 
 ## Branch
 
-In the library: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehead, Stalks, Facing cards.
+In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehead, Stalks, Facing cards.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|
@@ -106,7 +106,7 @@ In the library: Blade, Palm frond, Banana leaf.
 
 ## Leaf
 
-In the library: Leaves, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
+In the library: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|

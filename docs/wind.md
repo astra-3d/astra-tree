@@ -67,6 +67,7 @@ fn faced(p: vec3<f32>, turn: vec2<f32>, eye: vec3<f32>) -> vec3<f32> {
 
 - Some programs turn the second texture coordinate around when they import (`y` becomes `1 - y`), Blender among them. If the foot of a tree moves in the wind, turn it back.
 - Some engines drop texture coordinates that no material uses. Switch that off for plants.
+- Leaves are single sheets with normals that point out of the crown. Draw both sides, and if the foliage looks dark in places, do not turn the normals around on the back.
 - The billboard has the same numbers, but bends stiffly. At its distance that does not show.
 - Stretching: corners move straight, not in an arc. At full wind a swinging twig gets slightly longer.
 

@@ -58,7 +58,9 @@ One per model, cannot be deleted. **Scale** resizes everything. **Shading** *fac
 
 **Cards** turn the branch with all that grows on it into a picture: *never*, *far* (Medium and below) or *always*. *Pictures* is how many different ones there are, *Planes* how many cross in each. **Faces** *viewer* makes cards that a shader turns to the camera ([wind.md](wind.md#cards-that-face-the-viewer)). See [architecture.md](architecture.md#meshes).
 
-Presets: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Facing cards, Fiddlehead, Stalks.
+**Texture** gives it one of six barks from photos; *Bark tiling* says how often it repeats around the base, and *Tint* how much of your own colour it gets. Thick trunks need 2 or more, or the furrows look too large. *Plain* has only the colour, which suits low-poly plants.
+
+Presets: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Facing cards, Fiddlehead, Stalks.
 
 ## Vine
 
@@ -76,7 +78,9 @@ Presets: Blade, Palm frond, Banana leaf.
 
 **Outline** is one of seven shapes made for this program: oval, lance, drop, heart, oak, maple, needle. **Made of** chooses how much it costs: the full outline (10 to 20 triangles), four folded triangles, one card, two crossed cards, or one card that *faces* the viewer, with a picture of the outline. **Fold** and **Droop** bend it; **Face the sky** turns its upper side to the light.
 
-Presets: Leaves, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
+**Texture** takes a photo instead of the outline: four different leaves of one kind, on a sheet that bends with fold and droop. That costs 2 to 12 triangles for a leaf, less than most outlines. *Tint* colours them.
+
+Presets: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
 
 ## Blob
 
@@ -96,7 +100,7 @@ Presets: Torn end, Sawn end, Hollow end.
 
 ### Knot
 
-A patch that swells out of the bark. *Burl* is a lump, *scar* a collar around old wood, *hollow* the same with a dark inside. The bark is not cut open, so a hollow is dark, not deep. SpeedTree's decals are partly covered by this; pictures on bark wait for textures.
+A patch that swells out of the bark. *Burl* is a lump, *scar* a collar around old wood, *hollow* the same with a dark inside. The bark is not cut open, so a hollow is dark, not deep. SpeedTree's decals are partly covered by this; there are no single pictures on bark yet.
 
 Presets: Burls, Branch scars, Tree hollow.
 
@@ -174,7 +178,7 @@ SpeedTree 10 lists 20 current generators and 5 legacy ones ([generator types](ht
 | Reference (one generator used in several places) | Reference | here |
 | **Decorators** | | |
 | Cap | Cap | here |
-| Knot, Decal | Knot; pictures on bark wait for textures | partly |
+| Knot, Decal | Knot; no single pictures on bark yet | partly |
 | Fin | Fin | here |
 | Shell | Shell | here |
 | **Scans** | | |
