@@ -47,3 +47,4 @@
 | 2026-12-23 | The columns of a trunk's picture follow the length of the bark at each height, but for Low. | Equal angles gave roots so few pixels that they were smeared. The few triangles of Low folded over each other when rows turn. |
 | 2026-12-23 | Leaves turn halfway towards the camera that takes the picture of a card. | Seen from their edge they were streaks in it. |
 | 2026-12-23 | Blossoms are drawn by a script. | There was no CC0 scan of cherry blossoms with a clean outline. |
+| 2026-12-23 | Blossoms are small crossed cards, half a metre long, and clusters are crossed petals. At Low, cards never cross. | One card of a metre smeared into streaks from the side, and flat clusters looked like paper. From afar one card is enough. |

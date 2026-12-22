@@ -188,8 +188,8 @@ pub static ALL: [Texture; 22] = [
         "blossom",
         "blossom",
         "png",
-        [0xEB, 0xC2, 0xC9],
-        0.6939,
+        [0xE8, 0xBC, 0xC4],
+        0.6503,
         0.751
     ),
     // Faces of cubes, FACES along each side.

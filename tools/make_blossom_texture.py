@@ -91,7 +91,7 @@ class Sheet:
         # The shadow on what is behind.
         shadow = np.clip(1.12 - r, 0, 0.22) / 0.22 * 0.24 * (self.alpha > 0.5)
         self.color = self.color * (1 - shadow[..., None] * np.array([0.6, 1, 0.8]))
-        outer, inner = hexed("#fadfe5"), hexed(["#ec9cb1", "#e27f9b"][deep])
+        outer, inner = hexed("#fadfe5"), hexed(["#e0728f", "#d2557a"][deep])
         for k in (0, 2, 4, 1, 3):
             off = (angle - k * np.pi * 0.4 + np.pi) % (2 * np.pi) - np.pi
             long = chance.uniform(0.92, 1.05)
@@ -119,7 +119,7 @@ class Sheet:
             )
             n /= np.linalg.norm(n, axis=-1, keepdims=True)
             self.put(mask, np.clip(color, 0, 1), n)
-        self.put(np.clip((0.13 - r) * radius + 0.5, 0, 1), hexed("#c2385f"))
+        self.put(np.clip((0.13 - r) * radius + 0.5, 0, 1), hexed("#a81f48"))
         for _ in range(15):
             a, far = chance.uniform(0, 2 * np.pi), chance.uniform(0.2, 0.4)
             c, s = np.cos(lean), np.sin(lean)

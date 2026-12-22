@@ -528,6 +528,9 @@ impl Cards {
                     pictures: g.number("pictures") as usize,
                     planes: if g.choice("faces") == "viewer" {
                         0
+                    } else if quality <= Quality::Low {
+                        // From afar nobody sees that they do not cross.
+                        1
                     } else {
                         g.number("planes") as usize
                     },

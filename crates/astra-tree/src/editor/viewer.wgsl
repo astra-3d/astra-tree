@@ -231,7 +231,7 @@ fn card(v: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     // Seen from its edge, a card is only streaks.
     let flat_normal = normalize(cross(dpdx(v.position), dpdy(v.position)));
     let seen = abs(dot(flat_normal, normalize(scene.eye.xyz - v.position)));
-    let limit = mix(1.6, 0.4, smoothstep(0.04, 0.28, seen));
+    let limit = mix(1.6, 0.4, smoothstep(0.15, 0.5, seen));
     let edge = clamp((picture.a - limit) / max(sharp, 0.001) + 0.5, 0., 1.);
     if edge < 0.05 {
         discard;
