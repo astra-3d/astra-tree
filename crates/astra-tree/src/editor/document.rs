@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tree_mesh::Quality;
+use tree_model::material::{Material, MaterialId, NodeId};
 use tree_model::presets::PRESETS;
 use tree_model::{Form, GeneratorId, Kind, MAX_PICTURES, Model, ModelError, Picture};
 
@@ -28,12 +29,19 @@ struct Revision {
     file: Option<PathBuf>,
 }
 
+/// Whose setting it is.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Owner {
+    Generator(GeneratorId),
+    Node(MaterialId, NodeId),
+}
+
 #[derive(Default)]
 struct History {
     past: Vec<Revision>,
     future: Vec<Revision>,
     /// The setting that was changed last, and when.
-    last: Option<(GeneratorId, &'static str, Instant)>,
+    last: Option<(Owner, &'static str, Instant)>,
 }
 
 /// Everything about the open model. Cheap to copy, as it holds only signals.
@@ -45,6 +53,13 @@ pub struct Document {
     pub camera: Signal<Option<Camera>>,
     pub view: Signal<Option<(Rect, Camera)>>,
     pub selection: Signal<Selection>,
+    /// The material that is shown in place of the hierarchy, its nodes as cards, and which of
+    /// them are selected.
+    pub open: Signal<Option<MaterialId>>,
+    pub nodes: Signal<Rc<Graph>>,
+    pub node_camera: Signal<Option<Camera>>,
+    pub node_view: Signal<Option<(Rect, Camera)>>,
+    pub picked: Signal<Selection>,
     history: Signal<History>,
     file: Signal<Option<PathBuf>>,
     saved: Signal<Rc<Model>>,
@@ -72,6 +87,11 @@ impl Document {
             camera: signal(None),
             view: signal(None),
             selection: signal(first.into_iter().collect()),
+            open: signal(None),
+            nodes: signal(Rc::new(super::materials::cards(&model, None))),
+            node_camera: signal(None),
+            node_view: signal(None),
+            picked: signal(Selection::new()),
             history: signal(History::default()),
             file: signal(file),
             saved: signal(model.clone()),
@@ -104,6 +124,14 @@ impl Document {
                 g.name.clear();
             }
         }
+        let materials = model.materials().iter().map(Material::id);
+        for id in materials.collect::<Vec<_>>() {
+            if !model.generators().iter().any(|g| g.material == Some(id)) {
+                model.remove_material(id);
+            } else if let Some(m) = model.material_mut(id) {
+                *m = m.painted();
+            }
+        }
         model.name.clear();
         Job {
             model,
@@ -112,6 +140,7 @@ impl Document {
     }
     pub fn select(self, id: GeneratorId) {
         let only = Selection::from([u64::from(id.0)]);
+        self.show_material(None);
         self.selection.set_if_changed(only);
     }
     /// The name for the title bar, with a mark if there is something to save.
@@ -140,6 +169,13 @@ impl Document {
             self.selection.update(|s| {
                 s.retain(|&id| to.model.generator(GeneratorId(id as u32)).is_some());
             });
+            let open = self.open.get_untracked();
+            let open = open.filter(|id| to.model.material(*id).is_some());
+            self.open.set_if_changed(open);
+            let nodes = super::materials::cards(&to.model, open);
+            self.picked
+                .update(|s| s.retain(|&id| nodes.node(id).is_some()));
+            self.nodes.set(Rc::new(nodes));
             self.model.set(to.model);
             self.file.set(to.file);
             self.round.update(|r| *r += 1);
@@ -148,7 +184,7 @@ impl Document {
     }
     /// Changes the model as one step to undo. Nothing happens if `change` fails or leaves it
     /// as it was.
-    fn step(self, change: impl FnOnce(&mut Model) -> Result<(), ModelError>) {
+    pub fn step(self, change: impl FnOnce(&mut Model) -> Result<(), ModelError>) {
         let before = self.now();
         let mut model = (*before.model).clone();
         if let Err(e) = change(&mut model) {
@@ -182,12 +218,17 @@ impl Document {
         key: &'static str,
         change: impl FnOnce(&mut tree_model::Setting),
     ) {
+        self.adjust(Owner::Generator(id), key, |m| {
+            if let Some(g) = m.generator_mut(id) {
+                g.change(key, change);
+            }
+        });
+    }
+    /// Changes one setting of anything. Many changes in a row are one step to undo.
+    pub fn adjust(self, owner: Owner, key: &'static str, change: impl FnOnce(&mut Model)) {
         let before = self.now();
         let mut model = (*before.model).clone();
-        let Some(g) = model.generator_mut(id) else {
-            return;
-        };
-        g.change(key, change);
+        change(&mut model);
         if model == *before.model {
             return;
         }
@@ -195,13 +236,13 @@ impl Document {
         let same = untrack(|| {
             self.history.with(|h| {
                 h.last
-                    .is_some_and(|(i, k, at)| (i, k) == (id, key) && now - at < GESTURE)
+                    .is_some_and(|(i, k, at)| (i, k) == (owner, key) && now - at < GESTURE)
             })
         });
         if !same {
             self.remember(before);
         }
-        self.history.update(|h| h.last = Some((id, key, now)));
+        self.history.update(|h| h.last = Some((owner, key, now)));
         batch(|| {
             self.model.set(Rc::new(model));
             self.note.set_if_changed(None);
@@ -478,6 +519,7 @@ impl Document {
             self.saved.set(model.clone());
             let first = model.generators().get(1).map(|g| u64::from(g.id.0));
             self.show(Revision { model, file });
+            self.show_material(None);
             self.selection.set(first.into_iter().collect());
             self.camera.set(None);
         });
@@ -568,23 +610,25 @@ pub fn node_types() -> Vec<astra::nodegraph::NodeType> {
     types.collect()
 }
 
-fn card(name: &str, kind: Kind) -> Size {
+/// The size of a card with this title and these names of ports.
+pub fn card(title: &str, inputs: &[&str], outputs: &[&str]) -> Size {
     thread_local! {
         static CARDS: SplitCards = GraphStyle::resolve(&Styles::new(Theme::editor_dark()))
             .split
             .expect("the editor look has them");
     }
-    let (inputs, outputs) = ports(kind);
-    let names = |ports: &'static str, all: &[Port]| vec![ports; all.len()];
-    let (inputs, outputs) = (names("on", &inputs), names("parts", &outputs));
-    CARDS.with(|c| c.size(name.chars().count(), &inputs, &outputs, false))
+    CARDS.with(|c| c.size(title.chars().count(), inputs, outputs, false))
 }
 
 /// The model as cards and links.
 fn cards(model: &Model) -> Graph {
     let nodes = model.generators().iter().map(|g| {
         let (inputs, outputs) = ports(g.kind);
-        let size = card(&g.name, g.kind);
+        let size = {
+            let left: Vec<&str> = inputs.iter().map(|p| p.label.as_str()).collect();
+            let right: Vec<&str> = outputs.iter().map(|p| p.label.as_str()).collect();
+            card(&g.name, &left, &right)
+        };
         Node {
             id: u64::from(g.id.0),
             rect: Rect::from_xywh(g.at[0], g.at[1], size.width, size.height),

@@ -322,6 +322,21 @@ impl Step {
             Self::Noise | Self::Place | Self::Marks | Self::Combine => Some(Wire::Mask),
         }
     }
+    /// What it does, in a line.
+    pub fn about(self) -> &'static str {
+        match self {
+            Self::Output => "The finished surface.",
+            Self::Scan => "Bark or moss from a photo, laid so that it never repeats.",
+            Self::Plain => "One colour, smooth or crumbly: soil, paint, bare wood.",
+            Self::Blend => "Two layers, of which the higher one is seen.",
+            Self::Settle => "Something that lies on another layer from its cracks up: moss, snow.",
+            Self::Adjust => "Other colours, depth or shine for a layer.",
+            Self::Noise => "Patches by chance.",
+            Self::Place => "The foot of the trunk, cracks, ridges, upper sides or hollows.",
+            Self::Marks => "Short lines across the bark, as on cherries and birches.",
+            Self::Combine => "Two masks as one.",
+        }
+    }
     /// What can be set on it.
     pub fn properties(self) -> &'static [Property] {
         match self {
@@ -413,6 +428,14 @@ impl Node {
         };
         parse_color(text).unwrap_or_default()
     }
+    /// Whether a property has another value than its default.
+    pub fn differs(&self, key: &str) -> bool {
+        self.settings.contains_key(key)
+    }
+    /// Puts the default of a property back.
+    pub fn reset(&mut self, key: &str) {
+        self.settings.remove(key);
+    }
     /// Sets a property. Values it cannot have change nothing, and numbers are brought into
     /// their range. The default is as if it was never set.
     pub fn set(&mut self, key: &str, value: Value) {
@@ -445,6 +468,16 @@ fn fits(value: &Value, p: &Property) -> Result<(), &'static str> {
     };
     setting.check(p)
 }
+
+/// Settings of a branch that do nothing while it wears a material.
+pub const REPLACED: &[&str] = &[
+    "texture",
+    "tint",
+    "color",
+    "second",
+    "second_share",
+    "relief",
+];
 
 /// More than a material needs, and few enough to paint quickly.
 pub const MAX_NODES: usize = 64;
@@ -526,6 +559,103 @@ impl Material {
             return Err(ModelError::Material("it has too many nodes"));
         }
         Ok(self.push(step))
+    }
+    /// Copies nodes with the wires that lead to them, a bit below the first ones. There is only
+    /// one output, so that is left out.
+    pub fn duplicate(&mut self, ids: &[NodeId]) -> Result<Vec<NodeId>, ModelError> {
+        let nodes = self.nodes.iter();
+        let nodes = nodes.filter(|n| n.step != Step::Output && ids.contains(&n.id));
+        let nodes: Vec<Node> = nodes.cloned().collect();
+        if self.nodes.len() + nodes.len() > MAX_NODES || self.next > u32::MAX - MAX_NODES as u32 {
+            return Err(ModelError::Material("it has too many nodes"));
+        }
+        let copies: BTreeMap<NodeId, NodeId> =
+            (nodes.iter().map(|n| n.id).zip((self.next..).map(NodeId))).collect();
+        self.next += nodes.len() as u32;
+        for mut n in nodes {
+            n.id = copies[&n.id];
+            n.at = [n.at[0] + 24., n.at[1] + 24.];
+            for from in n.inputs.values_mut() {
+                *from = copies.get(from).copied().unwrap_or(*from);
+            }
+            self.nodes.push(n);
+        }
+        Ok(copies.into_values().collect())
+    }
+    /// Puts the cards in order: the output at the right, everything to the left of what takes
+    /// it, and what runs through the first inputs in one line.
+    pub fn arrange(&mut self) {
+        const STEP: [f32; 2] = [190., 104.];
+        // How far each is from the output, on the longest way. What takes a node comes after
+        // it in the order.
+        let order: Vec<NodeId> = self.order().iter().map(|n| n.id).collect();
+        let mut columns: BTreeMap<NodeId, usize> = BTreeMap::new();
+        for id in order.iter().rev() {
+            let column = *columns.entry(*id).or_default();
+            for from in self.node(*id).into_iter().flat_map(|n| n.inputs.values()) {
+                let far = columns.entry(*from).or_default();
+                *far = (*far).max(column + 1);
+            }
+        }
+        let last = columns.values().copied().max().unwrap_or(0);
+        let mut rows: BTreeMap<NodeId, usize> = BTreeMap::new();
+        for column in 0..=last {
+            // Beside the highest card that takes it, in the order of the inputs there.
+            let mut here: Vec<([usize; 2], NodeId)> = (columns.iter())
+                .filter(|(_, c)| **c == column)
+                .map(|(id, _)| {
+                    let takers = self.nodes.iter().filter_map(|n| {
+                        let place = |i: &Input| n.input(i.key) == Some(*id);
+                        let input = n.step.inputs().iter().position(place)?;
+                        Some([*rows.get(&n.id)?, input])
+                    });
+                    (takers.min().unwrap_or_default(), *id)
+                })
+                .collect();
+            here.sort_unstable();
+            // Wires that pass this column keep their line free.
+            let passing: Vec<usize> = (self.nodes.iter())
+                .filter(|n| columns.get(&n.id).is_some_and(|c| *c < column))
+                .filter(|n| {
+                    let first = n.step.inputs().first().and_then(|i| n.input(i.key));
+                    first.is_some_and(|from| columns[&from] > column)
+                })
+                .filter_map(|n| rows.get(&n.id).copied())
+                .collect();
+            let mut free = 0;
+            for ([beside, _], id) in here {
+                let mut row = free.max(beside);
+                while passing.contains(&row) {
+                    row += 1;
+                }
+                rows.insert(id, row);
+                free = row + 1;
+            }
+        }
+        // What leads nowhere waits below.
+        let below = rows.values().copied().max().unwrap_or(0) + 1;
+        let mut waiting = 0;
+        for n in &mut self.nodes {
+            let (column, row) = match (columns.get(&n.id), rows.get(&n.id)) {
+                (Some(column), Some(row)) => (last - column, *row),
+                _ => {
+                    waiting += 1;
+                    (waiting - 1, below)
+                }
+            };
+            n.at = [column as f32 * STEP[0], row as f32 * STEP[1]];
+        }
+    }
+    /// The same without what cannot be seen on a plant: names, places of cards, and nodes that
+    /// lead nowhere.
+    pub fn painted(&self) -> Self {
+        let mut out = self.clone();
+        let seen: Vec<NodeId> = self.order().iter().map(|n| n.id).collect();
+        out.nodes.retain(|n| seen.contains(&n.id));
+        out.nodes.iter_mut().for_each(|n| n.at = [0.; 2]);
+        out.name.clear();
+        out.next = seen.iter().map(|id| id.0 + 1).max().unwrap_or(0);
+        out
     }
     /// Removes nodes with their wires. The output stays.
     pub fn remove(&mut self, ids: &[NodeId]) {
@@ -707,6 +837,38 @@ mod tests {
         m.remove(&[bark, output]);
         assert_eq!(m.node(settle).unwrap().input("on"), None);
         assert_eq!(m.output().id, output);
+        m.check().unwrap();
+    }
+
+    #[test]
+    fn copies_keep_their_wires() {
+        let (mut m, [bark, moss, cracks, settle]) = mossy();
+        let output = m.output().id;
+        let new = m.duplicate(&[bark, cracks, settle, output]).unwrap();
+        assert_eq!(new.len(), 3, "one output is enough");
+        let copy = m.node(new[2]).unwrap();
+        assert_eq!(copy.input("on"), Some(new[0]));
+        assert_eq!(copy.input("mask"), Some(new[1]));
+        assert_eq!(copy.input("top"), Some(moss), "from outside");
+        m.check().unwrap();
+        // They lead nowhere, so nothing else is painted.
+        assert_eq!(m.painted(), mossy().0.painted());
+        m.painted().check().unwrap();
+        while m.duplicate(&[bark, moss, cracks]).is_ok() {}
+        assert!(m.nodes().len() <= MAX_NODES);
+    }
+
+    #[test]
+    fn cards_stand_in_order() {
+        let (mut m, _) = mossy();
+        m.add(Step::Noise).unwrap();
+        m.arrange();
+        for (i, n) in m.nodes().iter().enumerate() {
+            assert!(m.nodes()[..i].iter().all(|o| o.at != n.at), "{:?}", n.step);
+            for from in n.inputs.values() {
+                assert!(m.node(*from).unwrap().at[0] < n.at[0]);
+            }
+        }
         m.check().unwrap();
     }
 

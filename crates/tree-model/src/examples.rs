@@ -1085,8 +1085,6 @@ fn made(name: &str, nodes: &[Made<'_>]) -> Material {
     let mut m = Material::new(name);
     let scan = m.nodes()[1].id;
     m.remove(&[scan]);
-    // Each stands to the right of what it takes, below the others there.
-    let mut places: Vec<[f32; 2]> = Vec::new();
     let mut ids = Vec::new();
     for (step, inputs, numbers, texts) in nodes {
         let id = m.add(*step).expect("there are few");
@@ -1095,13 +1093,8 @@ fn made(name: &str, nodes: &[Made<'_>]) -> Material {
             m.connect(id, key, Some(ids[from(i)]))
                 .expect("materials are put together correctly");
         }
-        let after = inputs.iter().map(|&(_, i)| places[from(i)][0] + 1.);
-        let column = after.fold(0., f32::max);
-        let row = places.iter().filter(|p| p[0] == column).count();
-        places.push([column, row as f32]);
         ids.push(id);
         let node = m.node_mut(id).expect("just added");
-        node.at = [column * 220., row as f32 * 150.];
         for &(key, v) in *numbers {
             node.set(key, Value::Number(v));
         }
@@ -1112,8 +1105,7 @@ fn made(name: &str, nodes: &[Made<'_>]) -> Material {
     let output = m.output().id;
     m.connect(output, "layer", ids.last().copied())
         .expect("the last one is a layer");
-    let right = places.iter().map(|p| p[0]).fold(0., f32::max) + 1.;
-    m.node_mut(output).expect("every material has one").at = [right * 220., 0.];
+    m.arrange();
     m
 }
 

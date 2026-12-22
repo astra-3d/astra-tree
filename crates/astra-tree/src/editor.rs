@@ -9,6 +9,7 @@ mod grower;
 mod hierarchy;
 mod icons;
 mod library;
+mod materials;
 mod overlay;
 mod parts;
 pub mod viewer;

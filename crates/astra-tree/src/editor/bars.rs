@@ -142,7 +142,16 @@ fn exports(document: Document) -> [MenuEntry; 3] {
 }
 fn edit_menu(document: Document) -> Dropdown {
     let (undo, redo) = untrack(|| (document.can_undo(), document.can_redo()));
-    let nothing = document.selection.get_untracked().is_empty();
+    let selected = move || match document.open.get_untracked() {
+        Some(_) => document.picked.get_untracked(),
+        None => document.selection.get_untracked(),
+    };
+    // The same commands are for generators and for nodes, whichever are shown.
+    let edit = move |edit| match document.open.get_untracked() {
+        Some(_) => document.weave(edit),
+        None => document.apply(edit),
+    };
+    let nothing = selected().is_empty();
     Dropdown::new(vec![
         item("Undo", icons::UNDO, move |_| document.apply(Edit::Undo))
             .shortcut(keys("Z"))
@@ -155,11 +164,11 @@ fn edit_menu(document: Document) -> Dropdown {
             document.reseed(None);
         }),
         item("Duplicate", icons::BACKUP, move |_| {
-            document.apply(Edit::Duplicate(document.selection.get_untracked()));
+            edit(Edit::Duplicate(selected()));
         })
         .disabled(nothing),
         item("Delete", icons::TRASH, move |_| {
-            document.apply(Edit::Delete(document.selection.get_untracked()));
+            edit(Edit::Delete(selected()));
         })
         .shortcut("Del")
         .disabled(nothing),

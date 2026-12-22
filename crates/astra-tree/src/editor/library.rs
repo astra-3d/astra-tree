@@ -1,8 +1,8 @@
 //! The panel on the left: generators to add, and whole plants to start from.
-use super::design::{At, DOCK, Face, Sizes, look};
+use super::design::{Appearance, At, DOCK, Face, Sizes, look};
 use super::document::Document;
 use super::parts::{Folds, Paint, Pins, Press, fold};
-use super::{Panels, close_button, icons};
+use super::{Panels, close_button, icons, materials};
 use astra::layout::Align;
 use astra::reactive::signal;
 use astra::ui::{Element, EventCx};
@@ -47,8 +47,11 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
     let shut = Kind::ALL.into_iter().filter(|k| !OPEN.contains(k));
     let folded: Folds = signal(shut.map(heading).chain([WHOLE]).collect());
     let list = Dynamic::new(
-        move || (query.get().trim().to_lowercase(), folded.get()),
-        move |(query, folds)| groups(document, query, (folded, folds), sizes),
+        move || {
+            let query = query.get().trim().to_lowercase();
+            (query, folded.get(), document.open.get().is_some())
+        },
+        move |(query, folds, nodes)| groups(document, query, (folded, folds), *nodes, sizes),
     );
     Pins::layout()
         .at(
@@ -60,7 +63,12 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
                 let top = Rect::from_xywh(r.x(), r.y(), r.width(), DOCK);
                 pen.dock(top, "Library", icons::LIBRARY, 112.);
                 let dim = pen.dim();
-                let count = PRESETS.len().to_string();
+                let count = if document.open.get().is_some() {
+                    materials::GROUPS.iter().map(|g| g.1.len()).sum()
+                } else {
+                    PRESETS.len()
+                };
+                let count = count.to_string();
                 pen.text_at(
                     At::End,
                     r.max.x - 12.,
@@ -90,11 +98,12 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
 }
 
 /// Everything that fits the search, in groups that fold. While someone searches, all of them
-/// are open.
+/// are open. With `nodes`, it is those of materials.
 fn groups(
     document: Document,
     query: &str,
     (folded, folds): (Folds, &BTreeSet<&'static str>),
+    nodes: bool,
     sizes: Sizes,
 ) -> Element {
     let found = |name: &str, about: &str| {
@@ -112,7 +121,22 @@ fn groups(
             out.push(grid(tiles));
         }
     };
-    for kind in Kind::ALL {
+    for (title, steps) in materials::GROUPS.iter().filter(|_| nodes) {
+        let look = materials::look(steps[0]);
+        let steps = steps.iter().filter(|s| found(s.name(), s.about()));
+        let tiles = steps.map(|&step| {
+            tile(
+                step.name(),
+                step.about(),
+                materials::look(step).accent,
+                move |_| {
+                    document.add_step(step);
+                },
+            )
+        });
+        group(title, look.icon, look.accent, tiles.collect());
+    }
+    for kind in Kind::ALL.into_iter().filter(|_| !nodes) {
         let look = look(kind);
         let presets = (PRESETS.iter().enumerate())
             .filter(|(_, p)| p.kind == kind && found(p.name, p.about))
@@ -125,7 +149,7 @@ fn groups(
     }
     let tint = Color::from_hex(0xA6DC69);
     let examples = (EXAMPLES.iter())
-        .filter(|e| found(e.name, e.about))
+        .filter(|e| !nodes && found(e.name, e.about))
         .map(|e| {
             tile(e.name, e.about, tint, move |_| {
                 document.replace((e.model)(), None);
@@ -196,24 +220,23 @@ fn tile(
     Tooltip::new(format!("{name}: {about}")).with(press)
 }
 
-/// Offers presets in a menu with a search field. `offers` are a place in the table and
-/// whatever choosing it hands to `pick`.
+/// Offers things in a menu with a search field. `offers` are a name, how it looks, and whatever
+/// choosing it hands to `pick`.
 pub fn picker<T: Clone + 'static>(
     cx: &mut EventCx<'_>,
     anchor: Rect,
-    offers: Vec<(usize, T)>,
+    offers: impl Iterator<Item = (&'static str, Appearance, T)>,
+    search: &'static str,
     pick: impl Fn(T) + 'static,
 ) {
     let pick = Rc::new(pick);
-    let entries = offers.into_iter().map(|(preset, offer)| {
-        let preset = &PRESETS[preset];
-        let look = look(preset.kind);
+    let entries = offers.map(|(name, look, offer)| {
         let pick = pick.clone();
-        MenuEntry::item(preset.name, look.icon, move |_| pick(offer.clone())).tint(look.accent)
+        MenuEntry::item(name, look.icon, move |_| pick(offer.clone())).tint(look.accent)
     });
     Dropdown::new(entries.collect())
         .width(244.)
-        .searchable("Search the library", "Nothing found")
+        .searchable(search, "Nothing found")
         .open_at(cx, anchor);
 }
 
@@ -232,7 +255,7 @@ mod tests {
         let query = signal(String::new());
         let list = Dynamic::new(
             move || (query.get(), folded.get()),
-            move |(query, folds)| groups(document, query, (folded, folds), WIDE),
+            move |(query, folds)| groups(document, query, (folded, folds), false, WIDE),
         );
         let mut ui = Ui::new(astra::text::FontSystem::new(), list);
         ui.set_size(Size::new(248., 900.));

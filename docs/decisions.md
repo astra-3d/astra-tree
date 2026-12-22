@@ -55,3 +55,5 @@
 | 2026-12-23 | The sun of the viewport stands in front, and its sky is less blue. | Trunks were in their own shade, and pale petals looked lilac. |
 | 2026-12-23 | A material is worked out node by node for every pixel, and all scans in it lie in the same pieces. | Heights of all layers are known at every place, so one can lie in the cracks of another. Without a material, bark is painted as before. |
 | 2026-12-23 | A node makes short lines across the bark. | Cherries and birches are known by them, and scans are too small to show how they gather. |
+| 2026-12-23 | Materials open on a page in the dock of the hierarchy, and the library and the details follow it. | One place for cards, one for what can be added, one for settings, whatever is edited. |
+| 2026-12-23 | Nodes that lead nowhere, places of cards and names are left out of what is sent to be grown. | Moving a card or adding a node does not make anyone wait for the tree. |

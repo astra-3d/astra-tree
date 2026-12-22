@@ -2,10 +2,10 @@
 use super::design::{DOCK, Face, Sizes, look};
 use super::document::Document;
 use super::parts::{Folds, Paint, Pins, Press, fold};
-use super::{Panels, close_button, icons, strip_button};
+use super::{Panels, close_button, icons, materials, strip_button};
 use astra::layout::Align;
 use astra::nodegraph::Edit;
-use astra::reactive::{Signal, effect, memo, signal, untrack};
+use astra::reactive::{Memo, Signal, effect, memo, signal, untrack};
 use astra::ui::{Element, EventCx};
 use astra::widgets::{
     ColorPicker, ComboBox, Curve as Plot, CurveEditor, Dynamic, Flex, Icon, NumberField,
@@ -13,12 +13,13 @@ use astra::widgets::{
 };
 use astra::{Color, Insets, Point, Rect, Size};
 use std::collections::BTreeSet;
+use tree_model::material::REPLACED;
 use tree_model::properties::{Holds, Property, properties};
 use tree_model::{Curve, Generator, GeneratorId, Kind, Setting, Value};
 
 /// Height of the head with the name and of the row of actions.
-const HEAD: f32 = 52.;
-const TOOLS: f32 = 32.;
+pub const HEAD: f32 = 52.;
+pub const TOOLS: f32 = 32.;
 
 /// Which curve of a property is open.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,9 +40,13 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
                 document.round.get(),
                 folded.get(),
                 open.get(),
+                (document.open.get(), document.picked.get()),
             )
         },
-        move |(id, _, folds, curves)| {
+        move |(id, _, folds, curves, (material, _))| {
+            if let Some(material) = material {
+                return materials::sheet(document, *material, sizes);
+            }
             let generator =
                 id.and_then(|id| untrack(|| document.model.with(|m| m.generator(id).cloned())));
             generator.map_or_else(
@@ -51,8 +56,17 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
         },
     );
     let head = Dynamic::new(
-        move || (document.selected(), document.round.get()),
-        move |(id, _)| {
+        move || {
+            (
+                document.selected(),
+                document.round.get(),
+                document.open.get(),
+            )
+        },
+        move |(id, _, material)| {
+            if let Some(material) = material {
+                return materials::about(document, *material);
+            }
             let generator =
                 id.and_then(|id| untrack(|| document.model.with(|m| m.generator(id).cloned())));
             generator.map_or_else(|| Paint::with(|_| {}), |g| about(document, &g))
@@ -87,7 +101,7 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
         .build()
 }
 
-fn note(text: &'static str) -> Element {
+pub fn note(text: &'static str) -> Element {
     Pins::layout()
         .height(40.)
         .at(
@@ -221,6 +235,9 @@ fn sheet(
         {
             continue;
         }
+        if g.material.is_some() && REPLACED.contains(&p.key) {
+            continue;
+        }
         match sections.iter_mut().find(|s| s.0 == p.group) {
             Some(section) => section.1.push(p),
             None => sections.push((p.group, vec![p])),
@@ -232,6 +249,9 @@ fn sheet(
     }
     if g.kind == Kind::Mesh {
         out.push(form(document, g, sizes));
+    }
+    if g.kind == Kind::Branch {
+        out.push(materials::worn(document, g, sizes));
     }
     if !g.drawn.is_empty() {
         out.push(drawn(document, g, sizes));
@@ -350,7 +370,7 @@ fn target(document: Document, g: &Generator, sizes: Sizes) -> Element {
 }
 
 /// A line above all sections.
-fn labelled(name: &'static str, editor: impl Into<Element>, sizes: Sizes) -> Element {
+pub fn labelled(name: &'static str, editor: impl Into<Element>, sizes: Sizes) -> Element {
     Pins::layout()
         .height(sizes.row + 8.)
         .at(
@@ -389,7 +409,7 @@ fn keep(
 }
 
 /// Where the editors of a line start.
-fn split(r: Rect, sizes: Sizes) -> f32 {
+pub fn split(r: Rect, sizes: Sizes) -> f32 {
     r.x() + (sizes.label - 40.).min(r.width() * 0.4).round()
 }
 const VARIANCE: f32 = 46.;
@@ -464,22 +484,9 @@ fn row(
             pen.frame(r, 3., Color::from_rgb8(red, green, blue), edge);
         }),
     };
-    let label = Paint::with(move |pen| {
-        let r = pen.rect();
-        let x = split(r, sizes);
-        let (ink, rule) = (pen.ink(), pen.tones.rule);
-        pen.fill(Rect::from_xywh(x, r.y(), 1., r.height()), 0., rule);
-        let inset = if sizes.compact { 10. } else { 14. };
-        let room = x - r.x() - inset - 6.;
-        pen.fit(r.x() + inset, r.center().y, room, p.label, Face::Ui, ink);
-    });
     let mut line = Pins::layout()
         .height(sizes.row)
-        .at(
-            |r| r,
-            // What it does, for as long as the pointer is over its name.
-            astra::widgets::Tooltip::new(p.about).with(label),
-        )
+        .at(|r| r, named(p, sizes))
         .at(
             move |r| {
                 let x = split(r, sizes) + 8.;
@@ -563,36 +570,60 @@ fn row(
     });
     line.at(
         |r| Rect::from_xywh(r.max.x - 24., r.center().y - 10., 20., 20.),
-        Press::new(
-            format!("Reset {}", p.label),
-            Size::new(20., 20.),
-            move |pen, state| {
-                if !state.disabled {
-                    let r = pen.rect();
-                    let ink = if state.hovered {
-                        pen.bright()
-                    } else {
-                        pen.dim()
-                    };
-                    pen.icon(icons::RESET, r.center().x, r.center().y, 16., ink);
-                }
-            },
-            move |_| document.reset(id, key),
-        )
-        .disabled(memo(move || !differs.get())),
+        reset_button(p, differs, move || document.reset(id, key)),
     )
     .build()
 }
 
+/// The name of a property, at the left of its line. What it does is said for as long as the
+/// pointer is over it.
+pub fn named(p: &'static Property, sizes: Sizes) -> Element {
+    let label = Paint::with(move |pen| {
+        let r = pen.rect();
+        let x = split(r, sizes);
+        let (ink, rule) = (pen.ink(), pen.tones.rule);
+        pen.fill(Rect::from_xywh(x, r.y(), 1., r.height()), 0., rule);
+        let inset = if sizes.compact { 10. } else { 14. };
+        let room = x - r.x() - inset - 6.;
+        pen.fit(r.x() + inset, r.center().y, room, p.label, Face::Ui, ink);
+    });
+    astra::widgets::Tooltip::new(p.about).with(label)
+}
+/// A button that puts a default back, for as long as something `differs` from it.
+pub fn reset_button(
+    p: &Property,
+    differs: Memo<bool>,
+    mut action: impl FnMut() + 'static,
+) -> Element {
+    Press::new(
+        format!("Reset {}", p.label),
+        Size::new(20., 20.),
+        move |pen, state| {
+            if !state.disabled {
+                let r = pen.rect();
+                let ink = if state.hovered {
+                    pen.bright()
+                } else {
+                    pen.dim()
+                };
+                pen.icon(icons::RESET, r.center().x, r.center().y, 16., ink);
+            }
+        },
+        move |_| action(),
+    )
+    .disabled(memo(move || !differs.get()))
+    .into()
+}
+
 /// Names of choices begin with a capital in the editor.
-fn capital(name: &str) -> String {
+pub fn capital(name: &str) -> String {
     let mut letters = name.chars();
     let first = letters.next().map(|c| c.to_uppercase().to_string());
     first.unwrap_or_default() + letters.as_str()
 }
 
 /// An editor that takes the whole width.
-fn block(editor: impl Into<Element>) -> Element {
+pub fn block(editor: impl Into<Element>) -> Element {
     Flex::column()
         .cross_align(Align::Fill)
         .padding(Insets::symmetric(12., 4.))
