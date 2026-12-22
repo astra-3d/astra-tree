@@ -1,0 +1,225 @@
+struct Scene {
+    view: mat4x4<f32>,
+    /// From the picture back into the world.
+    back: mat4x4<f32>,
+    light: mat4x4<f32>,
+    eye: vec4<f32>,
+    /// Towards the sun, and whether there are shadows.
+    sun: vec4<f32>,
+    /// Where the wind blows to, and how strong it is.
+    wind: vec4<f32>,
+    /// Seconds, the selected generator or -1, the size of the plant, whether there is a ground.
+    now: vec4<f32>,
+}
+@group(0) @binding(0) var<uniform> scene: Scene;
+@group(1) @binding(0) var pictures: texture_2d<f32>;
+@group(1) @binding(1) var bumps: texture_2d<f32>;
+@group(1) @binding(2) var smooth_sampler: sampler;
+@group(2) @binding(0) var shadow_map: texture_depth_2d;
+@group(2) @binding(1) var shadow_sampler: sampler_comparison;
+
+struct In {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+    /// With the plant, with the branch, by itself, and when.
+    @location(4) wind: vec4<f32>,
+    @builtin(instance_index) generator: u32,
+}
+struct Out {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+    @location(4) @interpolate(flat) chosen: f32,
+}
+
+/// The way the wind moves a corner. `docs/wind.md` describes it for other engines.
+fn blown(p: vec3<f32>, w: vec4<f32>) -> vec3<f32> {
+    let t = scene.now.x;
+    let to = scene.wind.xyz;
+    let side = vec3(-to.z, 0., to.x);
+    let gust = 0.6 + 0.25 * sin(t * 0.7) + 0.15 * sin(t * 1.9 + 1.);
+    let turn = w.w * 6.2832;
+    let whole = to * gust + side * 0.12 * sin(t * 1.1);
+    let branch = to * (0.35 + 0.5 * sin(t * 1.7 + turn))
+        + side * 0.4 * sin(t * 1.3 + turn * 2.)
+        + vec3(0., 0.35 * sin(t * 2.3 + turn * 3.), 0.);
+    let leaf = vec3(
+        sin(t * 7.1 + p.x * 9. + p.y * 5.),
+        sin(t * 8.3 + p.y * 7. + p.z * 11.),
+        sin(t * 6.7 + p.z * 8. + p.x * 6.),
+    );
+    return p + (whole * w.x + branch * w.y * gust + leaf * w.z * gust) * scene.wind.w;
+}
+
+@vertex
+fn plant(v: In) -> Out {
+    var o: Out;
+    o.position = blown(v.position, v.wind);
+    o.clip = scene.view * vec4(o.position, 1.);
+    o.normal = v.normal;
+    o.uv = v.uv;
+    o.color = v.color;
+    o.chosen = select(0., 1., f32(v.generator) == scene.now.y);
+    return o;
+}
+
+fn linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(c, vec3(2.2));
+}
+/// Rolls off bright light, and writes it for the screen.
+fn shown(c: vec3<f32>) -> vec4<f32> {
+    let m = c * (1. + c * 0.12) / (1. + c * 0.55);
+    return vec4(pow(max(m, vec3(0.)), vec3(1. / 2.2)), 1.);
+}
+fn hash(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.547);
+}
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3. - 2. * f);
+    return mix(
+        mix(hash(i), hash(i + vec2(1., 0.)), u.x),
+        mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x),
+        u.y,
+    );
+}
+
+/// How much of the sun gets here.
+fn sunlit(p: vec3<f32>, n: vec3<f32>) -> f32 {
+    if scene.sun.w == 0. {
+        return 1.;
+    }
+    let size = 2048.;
+    // Away from the surface, or it would shade itself.
+    let at = scene.light * vec4(p + n * scene.now.z * 0.0022, 1.);
+    let uv = at.xy * vec2(0.5, -0.5) + 0.5;
+    var sum = 0.;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let off = vec2(f32(x), f32(y)) * 1.25 / size;
+            sum += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + off, at.z - 0.0012);
+        }
+    }
+    let outside = any(uv < vec2(0.)) || any(uv > vec2(1.)) || at.z > 1.;
+    return select(sum / 9., 1., outside);
+}
+
+const SUN = vec3<f32>(3.1, 2.75, 2.25);
+const SKY = vec3<f32>(0.62, 0.76, 1.);
+const EARTH = vec3<f32>(0.26, 0.22, 0.17);
+
+fn around(n: vec3<f32>, open: f32) -> vec3<f32> {
+    return mix(EARTH, SKY, n.y * 0.5 + 0.5) * open;
+}
+fn marked(c: vec3<f32>, chosen: f32) -> vec3<f32> {
+    return mix(c, c * 0.55 + vec3(0.95, 0.42, 0.06) * 0.55, chosen * 0.6);
+}
+
+@fragment
+fn bark(v: Out) -> @location(0) vec4<f32> {
+    let n = normalize(v.normal);
+    let look = normalize(scene.eye.xyz - v.position);
+    // Furrows along the branch, until models bring textures of their own.
+    let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
+    let base = linear(v.color.rgb) * (0.72 + 0.5 * rough);
+    let sun = max(dot(n, scene.sun.xyz), 0.) * sunlit(v.position, n);
+    let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 18.) * 0.05 * sun;
+    return shown(marked(base * (SUN * sun + around(n, v.color.a)) + SUN * shine, v.chosen));
+}
+
+fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
+    let look = normalize(scene.eye.xyz - v.position);
+    let n = normalize(normal);
+    let facing = dot(n, scene.sun.xyz);
+    let open = sunlit(v.position, n * sign(facing));
+    // Light runs around soft crowns, and through leaves that are lit from behind.
+    let front = max(facing * 0.8 + 0.2, 0.);
+    let through = max(-facing, 0.) * 0.45 + pow(max(dot(-look, scene.sun.xyz), 0.), 4.) * 0.5;
+    let glow = base * vec3(1.15, 1.2, 0.5) * through;
+    let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 24.) * 0.06;
+    let light = (base * front + glow + shine) * SUN * open * mix(0.45, 1., v.color.a);
+    return shown(marked(light + base * around(n, v.color.a), v.chosen));
+}
+@fragment
+fn leaf(v: Out) -> @location(0) vec4<f32> {
+    return foliage(v, linear(v.color.rgb), v.normal);
+}
+@fragment
+fn card(v: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let uv = vec2(v.uv.x, 1. - v.uv.y);
+    let picture = textureSample(pictures, smooth_sampler, uv);
+    let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
+    // The way the picture lies on the card.
+    let dx = dpdx(v.position);
+    let dy = dpdy(v.position);
+    let du = dpdx(v.uv);
+    let dv = dpdy(v.uv);
+    let across = normalize(dx * dv.y - dy * du.y + vec3(1e-7));
+    let along = normalize(dy * du.x - dx * dv.x + vec3(1e-7));
+    let sharp = fwidth(picture.a);
+    let edge = clamp((picture.a - 0.4) / max(sharp, 0.001) + 0.5, 0., 1.);
+    if edge < 0.05 {
+        discard;
+    }
+    let turn = sign(du.x * dv.y - du.y * dv.x);
+    let n = normalize(v.normal) * max(bump.z, 0.2) + (across * bump.x + along * bump.y) * turn * 0.8;
+    let c = foliage(v, linear(picture.rgb * v.color.rgb), n);
+    return vec4(c.rgb, edge);
+}
+
+struct Shade {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+}
+@vertex
+fn shade(v: In) -> Shade {
+    return Shade(scene.light * vec4(blown(v.position, v.wind), 1.), v.uv);
+}
+@fragment
+fn shade_card(v: Shade) {
+    if textureSampleLevel(pictures, smooth_sampler, vec2(v.uv.x, 1. - v.uv.y), 0.).a < 0.4 {
+        discard;
+    }
+}
+
+struct Back {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) at: vec2<f32>,
+}
+@vertex
+fn backdrop(@builtin(vertex_index) i: u32) -> Back {
+    let at = vec2(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1.);
+    return Back(vec4(at, 1., 1.), at);
+}
+struct Behind {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
+@fragment
+fn behind(v: Back) -> Behind {
+    let far = scene.back * vec4(v.at, 1., 1.);
+    let ray = normalize(far.xyz / far.w - scene.eye.xyz);
+    let sky = mix(vec3(0.36, 0.4, 0.45), vec3(0.13, 0.19, 0.29), pow(max(ray.y, 0.), 0.55));
+    let distance = -scene.eye.y / ray.y;
+    if scene.now.w == 0. || ray.y >= -1e-4 || distance < 0. {
+        return Behind(shown(sky), 1.);
+    }
+    let p = scene.eye.xyz + ray * distance;
+    // Lines every metre, and stronger ones every ten, that fade where they are too close.
+    let wide = fwidth(p.xz);
+    let one = abs(fract(p.xz - 0.5) - 0.5) / max(wide, vec2(1e-5));
+    let ten = abs(fract(p.xz / 10. - 0.5) - 0.5) * 10. / max(wide, vec2(1e-5));
+    let thin = (1. - min(min(one.x, one.y), 1.)) * clamp(0.25 - max(wide.x, wide.y), 0., 0.25) * 0.5;
+    let thick = (1. - min(min(ten.x, ten.y), 1.)) * clamp(2.5 - max(wide.x, wide.y), 0., 1.) * 0.16;
+    let earth = vec3(0.115, 0.112, 0.105) * (0.93 + 0.14 * noise(p.xz * 3.));
+    let light = SUN * scene.sun.y * sunlit(p, vec3(0., 1., 0.)) * 0.62 + SKY * 0.55;
+    let ground = (earth + vec3(max(thin, thick)) * 0.55) * light;
+    let haze = 1. - exp(-distance / (scene.now.z * 9. + 25.));
+    let clip = scene.view * vec4(p, 1.);
+    return Behind(shown(mix(ground, sky, haze)), clip.z / clip.w);
+}

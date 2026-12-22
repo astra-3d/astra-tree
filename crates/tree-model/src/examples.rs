@@ -13,7 +13,7 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 4] = [
+pub const EXAMPLES: [Example; 10] = [
     Example {
         name: "Oak",
         about: "A wide crown on a short trunk with a flared foot.",
@@ -34,7 +34,295 @@ pub const EXAMPLES: [Example; 4] = [
         about: "Many stems from one place.",
         model: shrub,
     },
+    Example {
+        name: "Palm",
+        about: "Fronds with many leaflets on a ringed trunk.",
+        model: palm,
+    },
+    Example {
+        name: "Grass",
+        about: "A clump of single blades.",
+        model: grass,
+    },
+    Example {
+        name: "Ivy trunk",
+        about: "A broken trunk with vines that carry leaves.",
+        model: ivy,
+    },
+    Example {
+        name: "Low-poly tree",
+        about: "Forks with faceted leaf clouds, in a few hundred triangles.",
+        model: low_poly,
+    },
+    Example {
+        name: "Toy pine",
+        about: "A stylized conifer made of cones.",
+        model: toy_pine,
+    },
+    Example {
+        name: "Game maple",
+        about: "Twigs that are cards at a distance, ready for a game.",
+        model: game_maple,
+    },
 ];
+
+/// A generator from a preset, with other settings where they differ.
+fn from_preset(
+    model: &mut Model,
+    (preset, name, parent): (&str, &str, GeneratorId),
+    numbers: Numbers<'_>,
+    choices: &[(&str, &str)],
+) -> GeneratorId {
+    let preset = crate::presets::preset(preset).expect("examples name presets that exist");
+    let id = model
+        .add(preset.kind, name, parent)
+        .expect("examples are put together correctly");
+    let g = model.generator_mut(id).expect("just added");
+    preset.apply(g);
+    for &(key, name) in choices {
+        g.set_choice(key, name);
+    }
+    for &(key, value, variance) in numbers {
+        g.set_number(key, value);
+        g.change(key, |s| s.variance = Some(variance));
+    }
+    id
+}
+
+fn palm() -> Model {
+    let mut m = Model::new("Palm");
+    let root = m.root();
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Trunk", root),
+        &[
+            ("length", 7.5, 0.),
+            ("angle", 9., 0.),
+            ("radius", 0.17, 0.),
+            ("gravity", -0.12, 0.),
+            ("gnarl", 10., 0.),
+            ("flare", 0.6, 0.),
+        ],
+        &[("color", "#8b7358")],
+    );
+    let g = m.generator_mut(trunk).expect("just added");
+    g.change("radius", |s| {
+        s.along = Curve::new([[0., 1.], [0.3, 0.8], [1., 0.62]])
+    });
+    let ribs = from_preset(
+        &mut m,
+        ("Stalks", "Ribs", trunk),
+        &[
+            ("count", 26., 0.),
+            ("first", 0.965, 0.),
+            ("angle", 62., 0.55),
+            ("length", 2.9, 0.12),
+            ("gravity", 0.42, 0.25),
+            ("gnarl", 5., 0.),
+            ("radius", 0.022, 0.),
+            ("sides", 4., 0.),
+        ],
+        &[("color", "#7d8a45")],
+    );
+    from_preset(&mut m, ("Palm frond", "Fronds", ribs), &[], &[]);
+    m
+}
+
+fn grass() -> Model {
+    let mut m = Model::new("Grass");
+    let root = m.root();
+    m.generator_mut(root)
+        .expect("every model has one")
+        .set_number("ground", 0.22);
+    let stalks = from_preset(
+        &mut m,
+        ("Stalks", "Stalks", root),
+        &[("count", 90., 0.), ("length", 0.55, 0.4)],
+        &[("color", "#71863c")],
+    );
+    from_preset(
+        &mut m,
+        ("Blade", "Blades", stalks),
+        &[],
+        &[("color", "#76983f")],
+    );
+    m
+}
+
+fn ivy() -> Model {
+    let mut m = Model::new("Ivy trunk");
+    let root = m.root();
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Trunk", root),
+        &[
+            ("length", 7., 0.),
+            ("radius", 0.36, 0.),
+            ("gnarl", 26., 0.),
+            ("ridges", 0.3, 0.),
+            ("flare", 0.8, 0.),
+            ("broken", 1., 0.),
+            ("broken_at", 0.55, 0.),
+            ("sides", 24., 0.),
+        ],
+        &[],
+    );
+    from_preset(&mut m, ("Roots", "Roots", trunk), &[], &[]);
+    from_preset(
+        &mut m,
+        ("Boughs", "Dead boughs", trunk),
+        &[
+            ("count", 5., 0.),
+            ("first", 0.4, 0.),
+            ("length", 1.6, 0.5),
+            ("broken", 0.7, 0.),
+        ],
+        &[],
+    );
+    let vines = from_preset(
+        &mut m,
+        ("Climber", "Ivy", trunk),
+        &[
+            ("count", 7., 0.),
+            ("turns", 1.4, 0.8),
+            ("last", 0.95, 0.4),
+            ("wander", 1.1, 0.),
+        ],
+        &[],
+    );
+    let shoots = from_preset(
+        &mut m,
+        ("Twigs", "Shoots", vines),
+        &[
+            ("interval", 0.16, 0.),
+            ("first", 0., 0.),
+            ("length", 0.22, 0.5),
+            ("radius", 0.003, 0.),
+            ("angle", 70., 0.3),
+        ],
+        &[],
+    );
+    from_preset(
+        &mut m,
+        ("Leaves", "Ivy leaves", shoots),
+        &[
+            ("interval", 0.035, 0.),
+            ("size", 0.075, 0.3),
+            ("width", 1., 0.),
+            ("droop", 40., 0.5),
+            ("sky", 0.35, 0.),
+        ],
+        &[("outline", "maple"), ("color", "#3f6b35")],
+    );
+    m
+}
+
+fn low_poly() -> Model {
+    let mut m = Model::new("Low-poly tree");
+    let root = m.root();
+    let g = m.generator_mut(root).expect("every model has one");
+    g.set_choice("shading", "faceted");
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Trunk", root),
+        &[
+            ("length", 2.2, 0.),
+            ("radius", 0.24, 0.),
+            ("sides", 6., 0.),
+            ("gnarl", 14., 0.),
+        ],
+        &[("color", "#8a5a3c")],
+    );
+    let forks = from_preset(
+        &mut m,
+        ("Fork", "Boughs", trunk),
+        &[
+            ("count", 3., 0.),
+            ("repeat", 1., 0.),
+            ("angle", 38., 0.25),
+            ("length", 1.3, 0.2),
+            ("sides", 5., 0.),
+            ("detail", 0.3, 0.),
+        ],
+        &[("color", "#8a5a3c")],
+    );
+    from_preset(
+        &mut m,
+        ("Leaf cloud", "Leaf clouds", forks),
+        &[("size", 1.5, 0.3), ("rounds", 1., 0.), ("tones", 0.25, 0.)],
+        &[("color", "#7db648")],
+    );
+    m
+}
+
+fn toy_pine() -> Model {
+    let mut m = Model::new("Toy pine");
+    let root = m.root();
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Trunk", root),
+        &[
+            ("length", 4.4, 0.),
+            ("radius", 0.2, 0.),
+            ("angle", 0., 0.),
+            ("gnarl", 4., 0.),
+            ("sides", 10., 0.),
+        ],
+        &[("color", "#7a4f37")],
+    );
+    from_preset(
+        &mut m,
+        ("Cone tiers", "Tiers", trunk),
+        &[],
+        &[("color", "#3f8f62")],
+    );
+    m
+}
+
+fn game_maple() -> Model {
+    let mut m = Model::new("Game maple");
+    let root = m.root();
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Trunk", root),
+        &[
+            ("length", 7.5, 0.),
+            ("radius", 0.26, 0.),
+            ("gnarl", 16., 0.),
+            ("flare", 0.7, 0.),
+            ("sides", 14., 0.),
+        ],
+        &[],
+    );
+    let boughs = from_preset(
+        &mut m,
+        ("Boughs", "Boughs", trunk),
+        &[
+            ("count", 20., 0.),
+            ("first", 0.24, 0.),
+            ("length", 3.9, 0.15),
+            ("sides", 7., 0.),
+        ],
+        &[("crown", "ball")],
+    );
+    let twigs = from_preset(
+        &mut m,
+        ("Twig cards", "Twigs", boughs),
+        &[
+            ("interval", 0.2, 0.),
+            ("first", 0.12, 0.),
+            ("length", 0.95, 0.3),
+        ],
+        &[],
+    );
+    from_preset(
+        &mut m,
+        ("Maple leaves", "Leaves", twigs),
+        &[("interval", 0.1, 0.)],
+        &[("color", "#a8662c")],
+    );
+    m
+}
 
 /// A setting by its key: a number with a variance.
 type Numbers<'a> = &'a [(&'a str, f32, f32)];

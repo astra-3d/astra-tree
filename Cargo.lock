@@ -344,6 +344,7 @@ version = "0.0.0"
 dependencies = [
  "astra",
  "bytemuck",
+ "glam",
  "png",
  "tree-export",
  "tree-grow",
