@@ -306,10 +306,10 @@ fn keep(
 
 /// Where the editors of a line start.
 fn split(r: Rect, sizes: Sizes) -> f32 {
-    r.x() + (sizes.label - 40.).min(r.width() * 0.42).round()
+    r.x() + (sizes.label - 40.).min(r.width() * 0.4).round()
 }
 const VARIANCE: f32 = 46.;
-const BUTTON: f32 = 20.;
+const BUTTON: f32 = 18.;
 
 /// A property with its name at the left, then its editors, its curves, and a button that puts
 /// the default back when it was changed.
@@ -549,8 +549,8 @@ fn plot(document: Document, g: &Generator, p: &'static Property, which: Which) -
         })
     });
     let label = match which {
-        Which::Across => format!("{}: first to last place on the parent", p.label),
-        Which::Along => format!("{}: base to tip", p.label),
+        Which::Across => format!("{} over the parent", p.label),
+        Which::Along => format!("{} from base to tip", p.label),
     };
     Some(block(CurveEditor::new(label, value)))
 }
