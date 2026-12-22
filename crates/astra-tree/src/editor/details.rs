@@ -1,7 +1,7 @@
 //! The panel on the right: everything that can be set on the selected generator.
 use super::design::{DOCK, Face, Sizes, look};
 use super::document::Document;
-use super::parts::{Paint, Pins, Press};
+use super::parts::{Folds, Paint, Pins, Press, fold};
 use super::{Panels, close_button, icons, strip_button};
 use astra::layout::Align;
 use astra::nodegraph::Edit;
@@ -27,7 +27,6 @@ enum Which {
     Along,
 }
 type Open = Signal<BTreeSet<(&'static str, Which)>>;
-type Folds = Signal<BTreeSet<&'static str>>;
 
 pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
     // Sections about the surface are long, and most are fine as they are.
@@ -236,7 +235,7 @@ fn sheet(
     }
     for (title, items) in sections {
         let shown = !folds.contains(title);
-        out.push(section_head(title, shown, folded, sizes));
+        out.push(fold(title, None, shown, folded, sizes.section));
         if !shown {
             continue;
         }
@@ -349,39 +348,6 @@ fn labelled(name: &'static str, editor: impl Into<Element>, sizes: Sizes) -> Ele
                 Rect::from_xywh(x, r.center().y - 11., r.max.x - 26. - x, 22.)
             },
             editor,
-        )
-        .build()
-}
-
-fn section_head(title: &'static str, open: bool, folded: Folds, sizes: Sizes) -> Element {
-    let height = sizes.section;
-    Pins::layout()
-        .height(height)
-        .at(
-            |r| r,
-            Press::new(
-                title,
-                Size::new(100., height),
-                move |pen, state| {
-                    let r = pen.rect();
-                    let t = pen.tones;
-                    let y = r.center().y;
-                    let bar = Rect::from_xywh(r.x(), r.y(), r.width(), r.height() - 1.);
-                    pen.fill(bar, 0., if state.hovered { t.hover } else { t.header });
-                    let (ink, bright) = (pen.ink(), pen.bright());
-                    let arrow = if open { icons::DOWN } else { icons::RIGHT };
-                    pen.icon(arrow, r.x() + 15., y, 12., ink);
-                    pen.text(r.x() + 30., y, title, Face::Strong, bright);
-                },
-                move |_| {
-                    folded.update(|f| {
-                        if !f.remove(title) {
-                            f.insert(title);
-                        }
-                    });
-                },
-            )
-            .on(open),
         )
         .build()
 }

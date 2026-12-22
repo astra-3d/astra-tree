@@ -1,17 +1,26 @@
 //! The panel on the left: generators to add, and whole plants to start from.
 use super::design::{At, DOCK, Face, Sizes, look};
 use super::document::Document;
-use super::parts::{Paint, Pins, Press};
+use super::parts::{Folds, Paint, Pins, Press, fold};
 use super::{Panels, close_button, icons};
 use astra::layout::Align;
 use astra::reactive::signal;
 use astra::ui::{Element, EventCx};
-use astra::widgets::{Dropdown, Dynamic, Flex, Icon, MenuEntry, ScrollArea, TextField, Tooltip};
+use astra::widgets::{Dropdown, Dynamic, Flex, MenuEntry, ScrollArea, TextField, Tooltip};
 use astra::{Color, Rect, Size};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use tree_model::Kind;
 use tree_model::examples::EXAMPLES;
 use tree_model::presets::PRESETS;
+
+const WHOLE: &str = "Whole plants";
+/// Groups that are open at first: what most plants begin with.
+const OPEN: [Kind; 2] = [Kind::Branch, Kind::Leaf];
+/// Tiles beside each other, their height, and the room around them.
+const COLUMNS: usize = 2;
+const TILE: f32 = 28.;
+const ROOM: f32 = 4.;
 
 /// What the heading of a kind says.
 fn heading(kind: Kind) -> &'static str {
@@ -34,9 +43,11 @@ fn heading(kind: Kind) -> &'static str {
 
 pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
     let query = signal(String::new());
+    let shut = Kind::ALL.into_iter().filter(|k| !OPEN.contains(k));
+    let folded: Folds = signal(shut.map(heading).chain([WHOLE]).collect());
     let list = Dynamic::new(
-        move || query.get().trim().to_lowercase(),
-        move |query| rows(document, query, sizes),
+        move || (query.get().trim().to_lowercase(), folded.get()),
+        move |(query, folds)| groups(document, query, (folded, folds), sizes),
     );
     Pins::layout()
         .at(
@@ -77,113 +88,111 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
         .build()
 }
 
-fn rows(document: Document, query: &str, sizes: Sizes) -> Element {
+/// Everything that fits the search, in groups that fold. While someone searches, all of them
+/// are open.
+fn groups(
+    document: Document,
+    query: &str,
+    (folded, folds): (Folds, &BTreeSet<&'static str>),
+    sizes: Sizes,
+) -> Element {
     let found = |name: &str, about: &str| {
         name.to_lowercase().contains(query) || about.to_lowercase().contains(query)
     };
     let mut out = Vec::new();
+    let mut group = |title, icon, tint, tiles: Vec<Element>| {
+        if tiles.is_empty() {
+            return;
+        }
+        let open = !query.is_empty() || !folds.contains(title);
+        let mark = Some((icon, tint, tiles.len()));
+        out.push(fold(title, mark, open, folded, sizes.section));
+        if open {
+            out.push(grid(tiles));
+        }
+    };
     for kind in Kind::ALL {
-        let mut presets = (PRESETS.iter().enumerate())
+        let look = look(kind);
+        let presets = (PRESETS.iter().enumerate())
             .filter(|(_, p)| p.kind == kind && found(p.name, p.about))
-            .peekable();
-        if presets.peek().is_some() {
-            out.push(title(heading(kind), look(kind).accent, sizes));
-        }
-        for (i, p) in presets {
-            let look = look(kind);
-            out.push(entry(
-                p.name,
-                p.about,
-                (look.icon, look.accent),
-                sizes,
-                move |_| {
+            .map(|(i, p)| {
+                tile(p.name, p.about, look.accent, move |_| {
                     document.add(i, None);
-                },
-            ));
-        }
+                })
+            });
+        group(heading(kind), look.icon, look.accent, presets.collect());
     }
-    let mut examples = (EXAMPLES.iter())
+    let tint = Color::from_hex(0xA6DC69);
+    let examples = (EXAMPLES.iter())
         .filter(|e| found(e.name, e.about))
-        .peekable();
-    if examples.peek().is_some() {
-        out.push(title("Whole plants", Color::from_hex(0xA6DC69), sizes));
-    }
-    for e in examples {
-        let tint = Color::from_hex(0xA6DC69);
-        out.push(entry(
-            e.name,
-            e.about,
-            (icons::GROUND, tint),
-            sizes,
-            move |_| {
+        .map(|e| {
+            tile(e.name, e.about, tint, move |_| {
                 document.replace((e.model)(), None);
-            },
-        ));
-    }
+            })
+        });
+    group(WHOLE, icons::GROUND, tint, examples.collect());
     if out.is_empty() {
-        out.push(title("Nothing found", Color::from_hex(0x9A9A9A), sizes));
+        out.push(nothing(sizes));
     }
     Flex::column().cross_align(Align::Fill).with(out)
 }
 
-fn title(name: &'static str, color: Color, sizes: Sizes) -> Element {
+/// Tiles in columns of the same width.
+fn grid(tiles: Vec<Element>) -> Element {
+    let lines = tiles.len().div_ceil(COLUMNS) as f32;
+    let mut out = Pins::layout().height(lines * (TILE + ROOM) + 3. * ROOM);
+    for (i, tile) in tiles.into_iter().enumerate() {
+        let (column, line) = ((i % COLUMNS) as f32, (i / COLUMNS) as f32);
+        let spot = move |r: Rect| {
+            let columns = COLUMNS as f32;
+            let free = r.width() - 4. * ROOM - (columns - 1.) * ROOM;
+            let wide = (free / columns).max(0.);
+            let x = r.x() + 2. * ROOM + column * (wide + ROOM);
+            Rect::from_xywh(x, r.y() + 2. * ROOM + line * (TILE + ROOM), wide, TILE)
+        };
+        out = out.at(spot, tile);
+    }
+    out.build()
+}
+
+fn nothing(sizes: Sizes) -> Element {
     Pins::layout()
-        .height(sizes.tree_row + 4.)
+        .height(sizes.section)
         .at(
             |r| r,
-            Paint::with(move |pen| {
-                let r = pen.rect();
-                let y = r.center().y + 2.;
-                let wide = pen.text(r.x() + 12., y, name, Face::Caption, color);
-                let rule = pen.tones.rule;
-                let x = r.x() + 20. + wide;
-                pen.fill(
-                    Rect::from_xywh(x, y, (r.max.x - 12. - x).max(0.), 1.),
-                    0.,
-                    rule,
-                );
+            Paint::with(|pen| {
+                let (r, dim) = (pen.rect(), pen.dim());
+                pen.text(r.x() + 12., r.center().y, "Nothing found", Face::Ui, dim);
             }),
         )
         .build()
 }
 
-fn entry(
+fn tile(
     name: &'static str,
     about: &'static str,
-    (icon, tint): (Icon, Color),
-    sizes: Sizes,
+    tint: Color,
     action: impl FnMut(&mut EventCx<'_>) + 'static,
 ) -> Element {
     let press = Press::new(
         name,
-        Size::new(100., sizes.tree_row),
+        Size::new(100., TILE),
         move |pen, state| {
             let r = pen.rect();
-            if state.hovered || state.pressed {
-                let hover = pen.tones.hover;
-                pen.fill(r.inflate(-6., -1.), 3., hover);
-            }
-            let ink = if state.hovered {
-                pen.bright()
-            } else {
-                pen.ink()
+            let t = pen.tones;
+            let (fill, edge, ink) = match (state.pressed, state.hovered) {
+                (true, _) => (t.pressed, tint, pen.bright()),
+                (_, true) => (t.hover, tint, pen.bright()),
+                _ => (t.button, t.rule, pen.ink()),
             };
-            pen.icon(icon, r.x() + 22., r.center().y, 16., tint);
-            pen.fit(
-                r.x() + 38.,
-                r.center().y,
-                r.width() - 50.,
-                name,
-                Face::Ui,
-                ink,
-            );
+            pen.frame(r, 3., fill, edge);
+            let room = r.width() - 10.;
+            pen.fit(r.x() + 7., r.center().y, room, name, Face::Ui, ink);
         },
         action,
     );
-    Pins::layout()
-        .height(sizes.tree_row)
-        .at(|r| r, Tooltip::new(about).with(press))
-        .build()
+    // The name as well, as it may be cut in a narrow window.
+    Tooltip::new(format!("{name}: {about}")).with(press)
 }
 
 /// Offers presets in a menu with a search field. `offers` are a place in the table and
@@ -205,4 +214,61 @@ pub fn picker<T: Clone + 'static>(
         .width(244.)
         .searchable("Search the library", "Nothing found")
         .open_at(cx, anchor);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::design::WIDE;
+    use super::*;
+    use astra::ui::{InputEvent, Ui};
+    use astra::{Point, PointerButton};
+    use std::time::Duration;
+
+    #[test]
+    fn groups_fold_and_tiles_add() {
+        let document = Document::new((EXAMPLES[0].model)());
+        let folded: Folds = signal([heading(Kind::Vine)].into());
+        let query = signal(String::new());
+        let list = Dynamic::new(
+            move || (query.get(), folded.get()),
+            move |(query, folds)| groups(document, query, (folded, folds), WIDE),
+        );
+        let mut ui = Ui::new(astra::text::FontSystem::new(), list);
+        ui.set_size(Size::new(248., 900.));
+        let mut click = |x, y| {
+            ui.frame(Duration::ZERO);
+            ui.handle_input(InputEvent::PointerMove(Point::new(x, y)));
+            for pressed in [true, false] {
+                ui.handle_input(InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed,
+                });
+                ui.frame(Duration::ZERO);
+            }
+        };
+        let last = || {
+            document
+                .model
+                .with(|m| m.generators().last().unwrap().name.clone())
+        };
+        let (head, first) = (WIDE.section * 0.5, WIDE.section + 2. * ROOM + TILE * 0.5);
+        click(60., first);
+        assert_eq!(last(), "Trunk");
+        click(190., first);
+        assert_eq!(last(), "Rough trunk", "in the second column");
+        // The branches fold, so the heads of vines and fronds move up.
+        click(60., head);
+        assert!(folded.with(|f| f.contains("Branches")));
+        click(60., head + WIDE.section);
+        assert!(folded.with(|f| !f.contains("Vines")));
+        // What is found shows also in folded groups.
+        folded.update(|f| {
+            f.insert("Leaves");
+        });
+        query.set("ivy".into());
+        let count = || document.model.with(|m| m.generators().len());
+        let before = count();
+        click(60., first);
+        assert_eq!((count(), last()), (before + 1, "Ivy leaves".into()));
+    }
 }

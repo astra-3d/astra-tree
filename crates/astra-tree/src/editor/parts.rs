@@ -1,6 +1,7 @@
 //! Small pieces the window is put together from: free placement, painted parts and buttons,
 //! and the handles between panels. From Astra Terrain, like `design`.
-use super::design::{Face, Pen, Texts};
+use super::design::{At, Face, Pen, Texts};
+use super::icons;
 use astra::layout::{Axis, Extent, SizeHint};
 use astra::reactive::Signal;
 use astra::render::Border;
@@ -9,7 +10,8 @@ use astra::ui::{
     AccessState, ArrangeCx, Element, Event, EventCx, MeasureCx, PaintCx, Propagation, Role, Widget,
 };
 use astra::widgets::{Icon, Prop, Tooltip};
-use astra::{CursorIcon, NamedKey, Point, PointerButton, Rect, Size};
+use astra::{Color, CursorIcon, NamedKey, Point, PointerButton, Rect, Size};
+use std::collections::BTreeSet;
 
 type Spot = Box<dyn Fn(Rect) -> Rect>;
 
@@ -208,6 +210,53 @@ impl Widget for Press {
     }
 }
 
+/// The titles of what is folded.
+pub type Folds = Signal<BTreeSet<&'static str>>;
+
+/// A bar that folds and unfolds what is below it. `mark` is an icon with its colour, and how
+/// many things there are.
+pub fn fold(
+    title: &'static str,
+    mark: Option<(Icon, Color, usize)>,
+    open: bool,
+    folded: Folds,
+    height: f32,
+) -> Element {
+    let bar = Press::new(
+        title,
+        Size::new(100., height),
+        move |pen, state| {
+            let r = pen.rect();
+            let t = pen.tones;
+            let y = r.center().y;
+            let bar = Rect::from_xywh(r.x(), r.y(), r.width(), r.height() - 1.);
+            pen.fill(bar, 0., if state.hovered { t.hover } else { t.header });
+            let (ink, bright, dim) = (pen.ink(), pen.bright(), pen.dim());
+            let arrow = if open { icons::DOWN } else { icons::RIGHT };
+            pen.icon(arrow, r.x() + 15., y, 12., ink);
+            let mut x = r.x() + 30.;
+            if let Some((icon, tint, count)) = mark {
+                pen.icon(icon, x + 8., y, 16., tint);
+                x += 24.;
+                let count = count.to_string();
+                pen.text_at(At::End, r.max.x - 12., y, &count, Face::Small, dim);
+            }
+            pen.text(x, y, title, Face::Strong, bright);
+        },
+        move |_| {
+            folded.update(|f| {
+                if !f.remove(title) {
+                    f.insert(title);
+                }
+            });
+        },
+    );
+    Pins::layout()
+        .height(height)
+        .at(|r| r, bar.on(open))
+        .build()
+}
+
 /// An invisible handle between two panels.
 pub struct Grip {
     axis: Axis,
@@ -276,7 +325,7 @@ pub enum Look {
     Main,
 }
 /// Fills the button being drawn and returns the colour for what is on it.
-pub fn backdrop(pen: &mut Pen<'_, '_>, state: State, look: Look) -> astra::Color {
+pub fn backdrop(pen: &mut Pen<'_, '_>, state: State, look: Look) -> Color {
     let t = pen.tones;
     let lit = look == Look::Main || state.on;
     let fill = match (state.disabled, state.pressed, state.hovered) {
@@ -326,7 +375,7 @@ pub fn button(
                 pen.icon(icon, r.x() + 16., y, 16., ink);
                 pen.text(r.x() + 30., y, text, Face::Button, ink);
                 if drop {
-                    pen.icon(super::icons::DOWN, r.max.x - 13., y, 12., ink);
+                    pen.icon(icons::DOWN, r.max.x - 13., y, 12., ink);
                 }
             }
         },

@@ -39,7 +39,7 @@ cargo run --release -- --help
 
 | In the hierarchy | Input |
 |---|---|
-| Add a generator to the selected one | Click it in the library |
+| Add a generator to the selected one | Click it in the library, where groups fold |
 | Add one anywhere | Double-click empty canvas, or drop a link there |
 | Let a generator grow on another | Drag a link between them |
 
