@@ -30,6 +30,8 @@ pub const fn look(kind: Kind) -> Appearance {
         Kind::Knot => (icons::KNOT, 0xE59A86, 0x85402F),
         Kind::Shell => (icons::SHELL, 0xA9C77A, 0x4E6A26),
         Kind::Fin => (icons::FIN, 0xF0B6C1, 0x8A3F52),
+        Kind::Zone => (icons::ZONE, 0x8FC1F0, 0x2F5F92),
+        Kind::Reference => (icons::REFERENCE, 0xB8C0CC, 0x4C5563),
     };
     Appearance {
         icon,

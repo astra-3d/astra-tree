@@ -198,7 +198,7 @@ const PLACEMENT: [Property; 9] = [
         0.5,
         (0.005, 20.0),
         (3, " m"),
-        "Distance between groups along the parent.",
+        "Distance between groups along the parent, or between neighbours on a zone.",
     )
     .only("mode", &["interval"]),
     Property::number(
@@ -214,7 +214,7 @@ const PLACEMENT: [Property; 9] = [
         0.0,
         (0.0, 1.0),
         (2, ""),
-        "Lowest place on the parent, from its base at 0 to its tip at 1.",
+        "Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim.",
     )
     .only("mode", &["count", "interval"]),
     Property::number(
@@ -1102,6 +1102,62 @@ const FIN_LOOK: [Property; 3] = [
     ),
 ];
 
+/// A place for others.
+const ZONE: [Property; 7] = [
+    Property::number(
+        (AIM, "angle", "Angle"),
+        0.0,
+        (0.0, 180.0),
+        (0, "°"),
+        "Which way it looks: along the parent at 0, away from it at 90.",
+    )
+    .varies(),
+    Property::number(
+        (AIM, "upright", "Upright"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Turns it to look at the sky.",
+    ),
+    Property::number(
+        (FORM, "radius", "Radius"),
+        1.0,
+        (0.001, 200.0),
+        (3, " m"),
+        "From its middle to its rim.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (FORM, "hole", "Hole"),
+        0.0,
+        (0.0, 0.99),
+        (2, ""),
+        "Share of the radius that stays empty in the middle.",
+    ),
+    Property::number(
+        (FORM, "dome", "Dome"),
+        0.0,
+        (-2.0, 2.0),
+        (2, "×"),
+        "Raises the middle compared to the radius, or makes a bowl if it is negative.",
+    ),
+    Property::number(
+        (FORM, "rise", "Rise"),
+        0.0,
+        (-10.0, 10.0),
+        (3, " m"),
+        "Distance from its parent.",
+    ),
+    Property::number(
+        (PLACE, "scatter", "Scatter"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "Even like the seeds of a sunflower at 0, entirely by chance at 1.",
+    ),
+];
+
 /// The surface of branches and vines.
 const BARK_LOOK: [Property; 2] = [
     Property::of(
@@ -1264,6 +1320,9 @@ pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone
         Kind::Knot => [&PLACEMENT, &KNOT, &KNOT_LOOK, &[]],
         Kind::Shell => [&SHELL, &SHELL_LOOK, &[], &[]],
         Kind::Fin => [&PLACEMENT, &FIN, &FIN_LOOK, &[]],
+        Kind::Zone => [&PLACEMENT, &ZONE, &[], &[]],
+        // It has a target instead of settings.
+        Kind::Reference => [&[]; 4],
     };
     tables.into_iter().flatten()
 }

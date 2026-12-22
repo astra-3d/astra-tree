@@ -225,6 +225,19 @@ impl Document {
             Ok(())
         });
     }
+    /// Lets a reference repeat another generator, or nothing.
+    pub fn refer(self, id: GeneratorId, to: Option<GeneratorId>) {
+        self.step(|m| m.refer(id, to));
+    }
+    /// What a reference could repeat.
+    pub fn targets(self, id: GeneratorId) -> Vec<(GeneratorId, String)> {
+        let mut model = (*self.model.get_untracked()).clone();
+        let all: Vec<_> = (model.generators().iter())
+            .map(|g| (g.id, g.name.clone()))
+            .collect();
+        let fits = |to: &(GeneratorId, String)| model.refer(id, Some(to.0)).is_ok();
+        all.into_iter().filter(fits).collect()
+    }
     pub fn rename(self, id: GeneratorId, name: &str) {
         let name: String = name.trim().chars().take(80).collect();
         if !name.is_empty() {
@@ -475,7 +488,7 @@ fn ports(kind: Kind) -> (Vec<Port>, Vec<Port>) {
         } else {
             port("on")
         },
-        if kind == Kind::Tree || kind.carries() {
+        if kind.is_ground() {
             port("parts")
         } else {
             vec![]

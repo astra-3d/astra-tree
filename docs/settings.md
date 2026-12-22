@@ -22,9 +22,9 @@ In the library: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehea
 |---|---|---|---|---|---|---|
 | Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
 | Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
-| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
 | Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
-| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
 | Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
 | Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
 | Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
@@ -101,15 +101,15 @@ In the library: Blade, Palm frond, Banana leaf.
 
 ## Leaf
 
-In the library: Leaves, Needles, Maple leaves, Leaf cards, Petals.
+In the library: Leaves, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|
 | Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
 | Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
-| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
 | Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
-| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
 | Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
 | Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
 | Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
@@ -136,9 +136,9 @@ In the library: Leaf cloud, Cone tiers, Fruit.
 |---|---|---|---|---|---|---|
 | Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
 | Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
-| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
 | Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
-| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
 | Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
 | Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
 | Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
@@ -182,9 +182,9 @@ In the library: Burls, Branch scars, Tree hollow.
 |---|---|---|---|---|---|---|
 | Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
 | Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
-| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
 | Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
-| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
 | Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
 | Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
 | Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
@@ -227,9 +227,9 @@ In the library: Shelf mushrooms, Peeling bark.
 |---|---|---|---|---|---|---|
 | Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
 | Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
-| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
 | Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
-| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
 | Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
 | Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
 | Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
@@ -250,6 +250,36 @@ In the library: Shelf mushrooms, Peeling bark.
 | Look | Colour | `color` | #b98a5a | a colour |  | The colour above, or outside. |
 | Look | Colour below | `under` | #e6d5b4 | a colour |  | The colour below, or inside. |
 | Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
+
+## Zone
+
+In the library: Scatter area, Flower head.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
+| Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
+| Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
+| Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
+| Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
+| Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
+| Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the parts that are left out by chance. |
+| Orientation | Angle | `angle` | 0° | 0 to 180 | ± | Which way it looks: along the parent at 0, away from it at 90. |
+| Orientation | Upright | `upright` | 0 | 0 to 1 |  | Turns it to look at the sky. |
+| Shape | Radius | `radius` | 1 m | 0.001 to 200 | ± P | From its middle to its rim. |
+| Shape | Hole | `hole` | 0 | 0 to 0.99 |  | Share of the radius that stays empty in the middle. |
+| Shape | Dome | `dome` | 0× | -2 to 2 |  | Raises the middle compared to the radius, or makes a bowl if it is negative. |
+| Shape | Rise | `rise` | 0 m | -10 to 10 |  | Distance from its parent. |
+| Generation | Scatter | `scatter` | 0.5 | 0 to 1 |  | Even like the seeds of a sunflower at 0, entirely by chance at 1. |
+
+## Reference
+
+In the library: Reference.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
 
 ## Examples
 

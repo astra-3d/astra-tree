@@ -14,7 +14,7 @@ use astra::widgets::{
 use astra::{Color, Insets, Point, Rect, Size};
 use std::collections::BTreeSet;
 use tree_model::properties::{Holds, Property, properties};
-use tree_model::{Curve, Generator, GeneratorId, Setting, Value};
+use tree_model::{Curve, Generator, GeneratorId, Kind, Setting, Value};
 
 /// Height of the head with the name and of the row of actions.
 const HEAD: f32 = 52.;
@@ -159,6 +159,8 @@ fn about(document: Document, g: &Generator) -> Element {
                 });
                 let text = match (root, made) {
                     (true, _) | (_, None) => kind.name().to_string(),
+                    // Its parts count as those of what it repeats.
+                    _ if kind == Kind::Reference => kind.name().to_string(),
                     (_, Some(1)) => format!("{}, 1 part", kind.name()),
                     (_, Some(n)) => format!("{}, {} parts", kind.name(), grouped(n)),
                 };
@@ -226,6 +228,9 @@ fn sheet(
         }
     }
     let mut out: Vec<Element> = Vec::new();
+    if g.kind == Kind::Reference {
+        out.push(target(document, g, sizes));
+    }
     for (title, items) in sections {
         let shown = !folds.contains(title);
         out.push(section_head(title, shown, folded, sizes));
@@ -252,6 +257,42 @@ fn sheet(
         );
     }
     Flex::column().cross_align(Align::Fill).with(out)
+}
+
+/// What a reference repeats.
+fn target(document: Document, g: &Generator, sizes: Sizes) -> Element {
+    let id = g.id;
+    let targets = document.targets(id);
+    let now = targets.iter().position(|t| Some(t.0) == g.target);
+    let value = signal(now.map_or(0, |i| i + 1));
+    let mut names = vec!["Nothing".to_string()];
+    names.extend(targets.iter().map(|t| t.1.clone()));
+    let mut started = false;
+    effect(move || {
+        let to = value.get().checked_sub(1).and_then(|i| targets.get(i));
+        let to = to.map(|t| t.0);
+        if std::mem::replace(&mut started, true) {
+            untrack(|| document.refer(id, to));
+        }
+    });
+    Pins::layout()
+        .height(sizes.row + 8.)
+        .at(
+            |r| r,
+            Paint::with(move |pen| {
+                let r = pen.rect();
+                let ink = pen.ink();
+                pen.text(r.x() + 14., r.center().y, "Repeats", Face::Ui, ink);
+            }),
+        )
+        .at(
+            move |r| {
+                let x = split(r, sizes) + 8.;
+                Rect::from_xywh(x, r.center().y - 11., r.max.x - 26. - x, 22.)
+            },
+            ComboBox::new(names, value).named("What it repeats"),
+        )
+        .build()
 }
 
 fn section_head(title: &'static str, open: bool, folded: Folds, sizes: Sizes) -> Element {

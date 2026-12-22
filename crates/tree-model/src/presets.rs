@@ -41,7 +41,7 @@ pub fn preset(name: &str) -> Option<&'static Preset> {
 }
 
 /// All presets, from the ground up. Numbers are a key, a value and a variance.
-pub const PRESETS: [Preset; 33] = [
+pub const PRESETS: [Preset; 37] = [
     Preset {
         name: "Trunk",
         about: "One upright stem with a flared foot.",
@@ -563,6 +563,48 @@ pub const PRESETS: [Preset; 33] = [
             ("curl_in", 70.0, 0.0),
             ("thickness", 0.06, 0.0),
         ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Scatter area",
+        about: "A disc on the ground for grass, fallen leaves or stones.",
+        kind: Kind::Zone,
+        choices: &[],
+        numbers: &[("radius", 2.5, 0.0), ("scatter", 1.0, 0.0)],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Flower head",
+        about: "A small dome on a tip, for petals and seeds.",
+        kind: Kind::Zone,
+        choices: &[],
+        numbers: &[
+            ("first", 1.0, 0.0),
+            ("last", 1.0, 0.0),
+            ("radius", 0.04, 0.1),
+            ("dome", 0.35, 0.0),
+            ("scatter", 0.0, 0.0),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Fallen leaves",
+        about: "Leaves that lie flat. Put them on an area.",
+        kind: Kind::Leaf,
+        choices: &[("mode", "interval")],
+        numbers: &[("interval", 0.12, 0.0), ("angle", 86.0, 0.08)],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Reference",
+        about: "Repeats another part of the tree on this parent.",
+        kind: Kind::Reference,
+        choices: &[],
+        numbers: &[],
         across: &[],
         along: &[],
     },

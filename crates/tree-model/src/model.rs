@@ -28,10 +28,14 @@ pub enum Kind {
     Shell,
     /// Shelf mushrooms and peeling bark.
     Fin,
+    /// Areas that others are scattered on.
+    Zone,
+    /// The parts of another generator once more, on another parent.
+    Reference,
 }
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Tree,
         Self::Branch,
         Self::Vine,
@@ -42,15 +46,23 @@ impl Kind {
         Self::Knot,
         Self::Shell,
         Self::Fin,
+        Self::Zone,
+        Self::Reference,
     ];
     /// Whether this can grow on a generator of kind `parent`.
     pub fn grows_on(self, parent: Self) -> bool {
         match self {
             Self::Tree => false,
-            Self::Branch | Self::Blob => parent == Self::Tree || parent.carries(),
+            Self::Branch | Self::Blob | Self::Reference => parent.is_ground(),
+            Self::Zone => parent == Self::Tree || parent.carries(),
+            Self::Leaf => parent == Self::Zone || parent.carries(),
             Self::Vine | Self::Cap => parent == Self::Branch,
-            Self::Frond | Self::Leaf | Self::Knot | Self::Shell | Self::Fin => parent.carries(),
+            Self::Frond | Self::Knot | Self::Shell | Self::Fin => parent.carries(),
         }
+    }
+    /// Whether anything can grow on it.
+    pub fn is_ground(self) -> bool {
+        matches!(self, Self::Tree | Self::Zone) || self.carries()
     }
     /// Whether it makes stems, on which other parts can grow.
     pub fn carries(self) -> bool {
@@ -73,6 +85,8 @@ impl Kind {
             Self::Knot => "Knot",
             Self::Shell => "Shell",
             Self::Fin => "Fin",
+            Self::Zone => "Zone",
+            Self::Reference => "Reference",
         }
     }
 }
@@ -161,6 +175,10 @@ pub struct Generator {
     /// What its parts grow on. Only the tree has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<GeneratorId>,
+    /// For a [`Kind::Reference`], whose parts it repeats, with everything on them.
+    /// [`Model::refer`] changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<GeneratorId>,
     /// Another seed makes other parts in the same style.
     #[serde(default)]
     pub seed: u32,
@@ -329,6 +347,7 @@ impl Model {
             kind: Kind::Tree,
             name: "Tree".into(),
             parent: None,
+            target: None,
             seed: 0,
             hidden: false,
             at: [0.; 2],
@@ -355,7 +374,7 @@ impl Model {
         self.generators.iter().find(|g| g.id == id)
     }
     /// The generator with this id, to change it. Its place in the hierarchy is changed with
-    /// [`Model::move_to`] only; another `id`, `kind` or `parent` set here breaks the model.
+    /// [`Model::move_to`] only; another `id`, `kind`, `parent` or `target` set here breaks the model.
     pub fn generator_mut(&mut self, id: GeneratorId) -> Option<&mut Generator> {
         self.generators.iter_mut().find(|g| g.id == id)
     }
@@ -384,6 +403,7 @@ impl Model {
             kind,
             name: name.into(),
             parent: Some(parent),
+            target: None,
             seed: id.0,
             hidden: false,
             at,
@@ -413,10 +433,75 @@ impl Model {
         if self.is_within(parent, id) {
             return Err(ModelError::Hierarchy("a part cannot grow on itself"));
         }
+        let before = self.generators.clone();
         if let Some(moved) = self.generator_mut(id) {
             moved.parent = Some(parent);
         }
         self.sort();
+        self.check_references()
+            .inspect_err(|_| self.generators = before)
+    }
+    /// Lets a reference repeat another generator, or nothing.
+    pub fn refer(&mut self, id: GeneratorId, to: Option<GeneratorId>) -> Result<(), ModelError> {
+        let Some(reference) = self.generator_mut(id) else {
+            return Err(ModelError::Hierarchy("there is no such generator"));
+        };
+        let before = std::mem::replace(&mut reference.target, to);
+        self.check_references().inspect_err(|_| {
+            if let Some(reference) = self.generator_mut(id) {
+                reference.target = before;
+            }
+        })
+    }
+    /// Whether references lead to something that can grow where they are, and never back to
+    /// themselves.
+    fn check_references(&self) -> Result<(), ModelError> {
+        let wrong = |why| Err(ModelError::Hierarchy(why));
+        let places: BTreeMap<_, _> = (self.generators.iter().enumerate())
+            .map(|(i, g)| (g.id, i))
+            .collect();
+        let find = |id: GeneratorId| places.get(&id).copied();
+        // Growing goes from parents to children and from references to what they repeat. That
+        // ends if everything can be put in an order in which all of these ways lead forwards.
+        let mut ways: Vec<Vec<usize>> = vec![Vec::new(); self.generators.len()];
+        let mut before = vec![0; self.generators.len()];
+        for (i, g) in self.generators.iter().enumerate() {
+            let parent = g.parent.and_then(find);
+            if let Some(parent) = parent {
+                ways[parent].push(i);
+                before[i] += 1;
+            }
+            let Some(target) = g.target else { continue };
+            if g.kind != Kind::Reference {
+                return wrong("something that is no reference repeats others");
+            }
+            let Some(target) = find(target) else {
+                return wrong("a reference repeats something that is missing");
+            };
+            let kind = self.generators[target].kind;
+            if kind == Kind::Reference {
+                return wrong("a reference cannot repeat a reference");
+            }
+            if !parent.is_some_and(|p| kind.grows_on(self.generators[p].kind)) {
+                return wrong("what a reference repeats does not grow on its parent");
+            }
+            ways[i].push(target);
+            before[target] += 1;
+        }
+        let mut ready: Vec<usize> = (0..before.len()).filter(|&i| before[i] == 0).collect();
+        let mut done = 0;
+        while let Some(i) = ready.pop() {
+            done += 1;
+            for &next in &ways[i] {
+                before[next] -= 1;
+                if before[next] == 0 {
+                    ready.push(next);
+                }
+            }
+        }
+        if done < self.generators.len() {
+            return wrong("a reference cannot repeat what it grows on");
+        }
         Ok(())
     }
     /// Removes generators with everything that grows on them. The tree always stays.
@@ -429,6 +514,9 @@ impl Model {
             })
             .collect();
         self.generators.retain(|g| !gone.contains(&g.id));
+        for g in &mut self.generators {
+            g.target = g.target.filter(|t| !gone.contains(t));
+        }
     }
     /// Copies a generator with everything on it, beside the original.
     pub fn duplicate(&mut self, id: GeneratorId) -> Result<GeneratorId, ModelError> {
@@ -455,6 +543,12 @@ impl Model {
             copy.at[1] += 120.;
             self.generators.push(copy);
         }
+        // References within the copy repeat what is in it.
+        for g in &mut self.generators {
+            if names.values().any(|&new| new == g.id) {
+                g.target = g.target.map(|t| *names.get(&t).unwrap_or(&t));
+            }
+        }
         Ok(names[&id])
     }
     /// Puts parents before their children and keeps the order otherwise.
@@ -463,11 +557,15 @@ impl Model {
         let mut placed = BTreeSet::new();
         while !rest.is_empty() {
             let before = rest.len();
-            let (ready, waiting) = rest
-                .into_iter()
-                .partition::<Vec<_>, _>(|g| g.parent.is_none_or(|p| placed.contains(&p)));
-            placed.extend(ready.iter().map(|g| g.id));
-            self.generators.extend(ready);
+            let mut waiting = Vec::new();
+            for g in rest {
+                if g.parent.is_none_or(|p| placed.contains(&p)) {
+                    placed.insert(g.id);
+                    self.generators.push(g);
+                } else {
+                    waiting.push(g);
+                }
+            }
             rest = waiting;
             if rest.len() == before {
                 // A circle. `check` reports it, as these are not after their parents.
@@ -535,13 +633,47 @@ impl Model {
                 }
             }
         }
-        Ok(())
+        self.check_references()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reference that leads to itself would grow for ever.
+    #[test]
+    fn references_never_lead_in_a_circle() {
+        let (mut m, [trunk, twig, leaf]) = sample();
+        let other = m.add(Kind::Branch, "Other", m.root()).unwrap();
+        let on_other = m.add(Kind::Reference, "", other).unwrap();
+        let on_twig = m.add(Kind::Reference, "", twig).unwrap();
+        assert!(m.refer(on_twig, Some(trunk)).is_err(), "it grows on this");
+        assert!(m.refer(on_twig, Some(m.root())).is_err());
+        assert!(m.refer(on_twig, Some(on_other)).is_err());
+        assert!(m.refer(leaf, Some(other)).is_err(), "no reference");
+        m.refer(on_other, Some(twig)).unwrap();
+        assert!(m.refer(on_twig, Some(other)).is_err(), "around two corners");
+        assert_eq!(m.generator(on_twig).unwrap().target, None);
+        m.refer(on_twig, Some(leaf)).unwrap();
+        // Moving must not close a circle either, and leaves everything as it was.
+        let before = m.clone();
+        assert!(m.move_to(on_other, twig).is_err());
+        assert_eq!(m, before);
+        assert_eq!(Model::from_json(&m.to_json()).unwrap(), m);
+        // A copy repeats what was copied with it.
+        let copy = m.duplicate(twig).unwrap();
+        let inside = |g: &&Generator| g.kind == Kind::Reference && g.parent == Some(copy);
+        let target = m.generators().iter().find(inside).unwrap().target.unwrap();
+        assert!(target != leaf && m.is_within(target, copy));
+        m.remove(&[twig]);
+        assert_eq!(m.generator(on_other).unwrap().target, None);
+        let text = m.to_json().replace(
+            "\"kind\": \"reference\"",
+            "\"kind\": \"reference\", \"target\": 99",
+        );
+        assert!(Model::from_json(&text).is_err());
+    }
 
     fn sample() -> (Model, [GeneratorId; 3]) {
         let mut m = Model::new("Test");

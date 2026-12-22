@@ -1,8 +1,9 @@
 use crate::chance::{child, salt, share, signed, wander};
-use crate::{Blob, Branch, Frond, Leaf, Mark, Part, Plant, Point, Shape};
+use crate::{Blob, Branch, Frond, Leaf, Mark, Part, Plant, Point, Shape, Zone};
 use glam::{Quat, Vec2, Vec3};
+use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use tree_model::{Curve, Generator, Kind, Model};
+use tree_model::{Curve, Generator, GeneratorId, Kind, Model};
 
 /// Where growing stops, as models can come from anyone and small numbers can ask for billions
 /// of leaves.
@@ -53,6 +54,8 @@ struct Host {
     /// None is the ground.
     part: Option<u32>,
     length: f32,
+    /// That of a zone, or 0.
+    area: f32,
     phase: f32,
 }
 
@@ -71,6 +74,8 @@ struct Seat {
 /// What a generator knows about its place in the model.
 struct Stage {
     index: u32,
+    /// The name that those of its parts come from.
+    own: u64,
     /// The radius of the ground.
     ground: f32,
     /// Something grows on the tips, so they must be thick enough to carry it.
@@ -79,38 +84,110 @@ struct Stage {
     fade: f32,
 }
 
+/// Parts to make: those of a generator where it stands in the model, or where a reference
+/// repeats it.
+struct Job {
+    index: usize,
+    /// The job whose parts these grow on. Only the ground has none.
+    on: Option<usize>,
+    /// Makes the parts of a reference differ from those that it repeats.
+    salt: Option<u64>,
+}
+/// How many jobs there may be. References can repeat references, which adds up fast.
+const MOST_JOBS: usize = 4096;
+
+/// Lists all jobs, parents before their children.
+struct Plan<'a> {
+    generators: &'a [Generator],
+    jobs: Vec<Job>,
+    /// How many jobs and references are still allowed.
+    left: usize,
+}
+impl<'a> Plan<'a> {
+    /// Adds everything, or what a reference repeats: a generator with all that is on it, on the
+    /// parts of a job.
+    fn add(&mut self, only: Option<(GeneratorId, usize, u64)>) {
+        let mut jobs = BTreeMap::new();
+        for (index, g) in self.generators.iter().enumerate() {
+            let (on, salt) = match (g.parent, only) {
+                (_, Some((id, on, salt))) if id == g.id => (Some(on), Some(salt)),
+                (None, None) => (None, None),
+                (parent, _) => match parent.and_then(|p| jobs.get(&p)) {
+                    Some(&on) => (Some(on), None),
+                    None => continue,
+                },
+            };
+            if g.hidden {
+                continue;
+            }
+            if self.left == 0 {
+                return;
+            }
+            self.left -= 1;
+            if g.kind == Kind::Reference {
+                if let (Some(target), Some(on)) = (g.target, on) {
+                    self.add(Some((target, on, name(g))));
+                }
+                continue;
+            }
+            jobs.insert(g.id, self.jobs.len());
+            self.jobs.push(Job { index, on, salt });
+        }
+    }
+}
+/// A name for a generator and its seed, from which those of its parts are made.
+fn name(g: &Generator) -> u64 {
+    child(u64::from(g.id.0), u64::from(g.seed))
+}
+
 /// Grows a plant. Equal models give equal plants, to the last bit.
 pub fn grow(model: &Model, limits: Limits) -> Plant {
     let generators = model.generators();
-    let mut plant = Plant::default();
-    // The parts of each generator, which are one range.
-    let mut made: Vec<std::ops::Range<usize>> = Vec::with_capacity(generators.len());
-    let mut place_of = std::collections::BTreeMap::new();
+    let mut plan = Plan {
+        generators,
+        jobs: Vec::with_capacity(generators.len()),
+        left: MOST_JOBS,
+    };
+    plan.add(None);
+    let mut plant = Plant {
+        cut: plan.left == 0,
+        ..Plant::default()
+    };
+    // The parts of each job, which are one range.
+    let mut made: Vec<std::ops::Range<usize>> = Vec::with_capacity(plan.jobs.len());
     let is_fork = |g: &Generator| g.kind == Kind::Branch && g.choice("mode") == "tip";
-    for (i, g) in generators.iter().enumerate() {
-        place_of.insert(g.id, i);
+    for job in &plan.jobs {
+        let g = &generators[job.index];
         let start = plant.parts.len();
-        let parent = g.parent.map(|p| place_of[&p]);
-        if let Some(parent) = parent.filter(|_| !g.hidden) {
-            let mut hosts = if generators[parent].kind != Kind::Tree {
-                hosts(&plant, made[parent].clone())
-            } else if generators[parent].hidden {
-                Vec::new()
-            } else {
+        if let Some(on) = job.on {
+            let mut hosts = if generators[plan.jobs[on].index].kind == Kind::Tree {
                 vec![Host {
                     key: child(0, u64::from(model.seed)),
                     part: None,
                     length: 0.,
+                    area: 0.,
                     phase: 0.,
                 }]
+            } else {
+                hosts(&plant, made[on].clone())
             };
             let carries_fork = (generators.iter())
-                .any(|child| child.parent == Some(g.id) && !child.hidden && is_fork(child));
+                .filter(|child| child.parent == Some(g.id) && !child.hidden)
+                .any(|child| {
+                    is_fork(
+                        child
+                            .target
+                            .and_then(|t| model.generator(t))
+                            .unwrap_or(child),
+                    )
+                });
+            let own = job.salt.map_or(name(g), |salt| child(name(g), salt));
             let repeats = g.number("repeat") as i32;
             for repeat in 0..=repeats {
                 let from = plant.parts.len();
                 let stage = Stage {
-                    index: i as u32,
+                    index: job.index as u32,
+                    own,
                     ground: generators[0].number("ground"),
                     forked: carries_fork || is_fork(g) && repeat < repeats,
                     fade: (0..repeat).fold(1., |f, _| f * g.number("shrink")),
@@ -136,13 +213,21 @@ pub fn grow(model: &Model, limits: Limits) -> Plant {
     plant
 }
 
-/// The branches among some parts, for others to grow on.
+/// The branches and zones among some parts, for others to grow on.
 fn hosts(plant: &Plant, parts: std::ops::Range<usize>) -> Vec<Host> {
     let hosts = parts.filter_map(|at| match plant.parts[at].shape {
         Shape::Branch(b) => Some(Host {
             key: plant.parts[at].key,
             part: Some(at as u32),
             length: b.length,
+            area: 0.,
+            phase: plant.parts[at].phase,
+        }),
+        Shape::Zone(z) => Some(Host {
+            key: plant.parts[at].key,
+            part: Some(at as u32),
+            length: 0.,
+            area: PI * z.radius * z.radius * (1. - z.hole * z.hole),
             phase: plant.parts[at].phase,
         }),
         _ => None,
@@ -172,6 +257,11 @@ fn resize(plant: &mut Plant, scale: f32) {
                 b.position *= scale;
                 b.size *= scale;
                 b.swing *= scale;
+            }
+            Shape::Zone(z) => {
+                z.position *= scale;
+                z.radius *= scale;
+                z.swing *= scale;
             }
             Shape::Cap | Shape::Shell(_) => {}
             Shape::Knot(m) | Shape::Fin(m) => m.size *= scale,
@@ -217,6 +307,34 @@ fn seat(plant: &Plant, host: &Host, place: f32) -> Point {
     })
 }
 
+/// The place of something new on a zone, and its turn there. Zones share out their area by the
+/// place from 0 in the middle to 1 at the rim, so parts are as dense everywhere.
+fn seat_on(zone: &Zone, key: u64, place: f32, turn: f32) -> (Point, f32) {
+    let by_chance = |what: &str| zone.scatter * signed(key, salt(what));
+    let mut place = place + 0.5 * by_chance("scatter");
+    if !(0. ..=1.).contains(&place) {
+        place -= place.floor();
+    }
+    let hole = zone.hole * zone.hole;
+    let r = (hole + (1. - hole) * place).sqrt();
+    let turn = turn + PI * by_chance("scatter turn");
+    // What leans away from a zone leans outwards.
+    let (cos, sin) = libm::sincosf(turn);
+    let (x, y) = (cos, -sin);
+    // Round like a shield or a bowl, so that it is still not upright at the rim.
+    let slope = 2. * r * zone.dome;
+    let up = Vec3::new(x * slope, y * slope, 1.).normalize();
+    let local = Vec3::new(x * r, y * r, (1. - r * r) * zone.dome) * zone.radius;
+    let on = Point {
+        position: zone.position + zone.rotation * local,
+        rotation: (zone.rotation * Quat::from_rotation_arc(Vec3::Z, up)).normalize(),
+        radius: f32::INFINITY,
+        ridge: 0.,
+        swing: zone.swing,
+    };
+    (on, turn + PI * by_chance("scatter lean"))
+}
+
 /// Makes the parts of one generator on all of its parents.
 fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
     let count = Number::of(g, "count");
@@ -232,15 +350,16 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
     let range = last - first;
     let spread = g.number("spread") * 0.5;
     let maker = Maker::new(g, stage);
-    let own = child(u64::from(g.id.0), u64::from(g.seed));
     for host in hosts {
-        let family = child(host.key, own);
+        let family = child(host.key, stage.own);
         let many = (count.at(family, 0.) + 0.5) as usize;
         let (groups, together, step) = match mode {
             "tip" => (1, many, f32::INFINITY),
             "interval" => {
                 // Relative to the parent, where the ground is a single place.
-                let step = if host.length > 0. {
+                let step = if host.area > 0. {
+                    interval * interval / host.area
+                } else if host.length > 0. {
                     interval / host.length
                 } else {
                     f32::INFINITY
@@ -279,11 +398,15 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                     let (sin, cos) = libm::sincosf(share(key, salt("ground turn")) * TAU);
                     on.position = Vec3::new(cos * r, 0., sin * r);
                 }
+                let mut around = phase + turn.to_radians() + TAU * member as f32 / together as f32;
+                if let Some(Shape::Zone(zone)) = host.part.map(|p| plant.parts[p as usize].shape) {
+                    (on, around) = seat_on(&zone, key, place, around);
+                }
                 let mut seat = Seat {
                     key,
                     within,
                     on,
-                    around: phase + turn.to_radians() + TAU * member as f32 / together as f32,
+                    around,
                     phase: host.phase,
                 };
                 // Something new begins to swing where its parent stands still. The gap this
@@ -317,9 +440,8 @@ fn climb(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits
     let lift_along = g.along("lift");
     let stray = g.number("wander") * FRAC_PI_2;
     let first = g.number("first");
-    let own = child(u64::from(g.id.0), u64::from(g.seed));
     for host in hosts {
-        let family = child(host.key, own);
+        let family = child(host.key, stage.own);
         let many = (count.at(family, 0.) + 0.5) as usize;
         for i in 0..many {
             if plant.is_full(limits) {
@@ -388,12 +510,11 @@ fn unroll(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limit
     let width_share = g.number("width_share");
     let roll = Number::of(g, "roll");
     let (start, end) = (g.number("start"), g.number("end"));
-    let own = child(u64::from(g.id.0), u64::from(g.seed));
     for host in hosts {
         if plant.is_full(limits) {
             return;
         }
-        let key = child(host.key, own);
+        let key = child(host.key, stage.own);
         // Where the parent itself grows is what its size may depend on.
         let place = (host.part).map_or(0., |p| plant.parts[p as usize].place);
         plant.parts.push(Part {
@@ -416,12 +537,11 @@ fn cover(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits
     let end = Number::of(g, "end");
     let knockout = Number::of(g, "knockout");
     let start = g.number("start");
-    let own = child(u64::from(g.id.0), u64::from(g.seed));
     for host in hosts {
         if plant.is_full(limits) {
             return;
         }
-        let key = child(host.key, own);
+        let key = child(host.key, stage.own);
         // Where the parent itself grows is what decides whether it has one.
         let place = (host.part).map_or(0., |p| plant.parts[p as usize].place);
         if share(key, knockout.salt) < knockout.at(key, place) {
@@ -442,7 +562,6 @@ fn cover(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits
 /// Puts a cap on the end of every parent, or of those that broke.
 fn close(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
     let all = g.choice("ends") == "all";
-    let own = child(u64::from(g.id.0), u64::from(g.seed));
     for host in hosts {
         if plant.is_full(limits) {
             return;
@@ -454,7 +573,7 @@ fn close(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits
         plant.parts.push(Part {
             generator: stage.index,
             parent: host.part,
-            key: child(host.key, own),
+            key: child(host.key, stage.own),
             place: 1.,
             phase: host.phase,
             shape: Shape::Cap,
@@ -468,6 +587,7 @@ enum Maker<'a> {
     Leaf(LeafMaker<'a>),
     Blob(BlobMaker<'a>),
     Mark(MarkMaker<'a>),
+    Zone(ZoneMaker<'a>),
 }
 struct BranchMaker<'a> {
     fade: f32,
@@ -519,6 +639,15 @@ struct MarkMaker<'a> {
     hang: f32,
     fin: bool,
 }
+struct ZoneMaker<'a> {
+    angle: Number<'a>,
+    upright: f32,
+    radius: Number<'a>,
+    rise: f32,
+    hole: f32,
+    dome: f32,
+    scatter: f32,
+}
 impl<'a> Maker<'a> {
     fn new(g: &'a Generator, stage: &Stage) -> Self {
         let angle = Number::of(g, "angle");
@@ -538,6 +667,15 @@ impl<'a> Maker<'a> {
                 height: Number::of(g, "height"),
                 upright: g.number("upright"),
                 sink: g.number("sink"),
+            }),
+            Kind::Zone => Self::Zone(ZoneMaker {
+                angle: Number::of(g, "angle"),
+                upright: g.number("upright"),
+                radius: Number::of(g, "radius"),
+                rise: g.number("rise"),
+                hole: g.number("hole"),
+                dome: g.number("dome"),
+                scatter: g.number("scatter"),
             }),
             Kind::Knot | Kind::Fin => Self::Mark(MarkMaker {
                 fin: g.kind == Kind::Fin,
@@ -580,6 +718,7 @@ impl<'a> Maker<'a> {
             Self::Branch(maker) => Shape::Branch(maker.make(points, seat, host)),
             Self::Leaf(maker) => Shape::Leaf(maker.make(seat)),
             Self::Blob(maker) => Shape::Blob(maker.make(seat)),
+            Self::Zone(maker) => Shape::Zone(maker.make(seat)),
             Self::Mark(maker) if maker.fin => Shape::Fin(maker.make(seat)),
             Self::Mark(maker) => Shape::Knot(maker.make(seat)),
         }
@@ -711,13 +850,19 @@ impl LeafMaker<'_> {
         let branch = seat.on.rotation * Vec3::Z;
         // Away from the middle of the branch, or along it for a leaf at its tip.
         let away = (direction - branch * direction.dot(branch)).normalize_or(direction);
+        // Zones are flat, and have no bark to stand on.
+        let bark = if seat.on.radius.is_finite() {
+            seat.on.radius
+        } else {
+            0.
+        };
         // The upper side is towards the tip of the branch, and turns to the sky.
         let grown = (branch - direction * branch.dot(direction)).normalize_or(rotation * Vec3::Y);
         let sky = Vec3::Y - direction * direction.y;
         let up = (grown * (1. - self.sky) + sky.normalize_or(grown) * self.sky).normalize_or(grown);
         let side = up.cross(direction);
         Leaf {
-            position: seat.on.position + away * seat.on.radius + direction * (self.stalk * length),
+            position: seat.on.position + away * bark + direction * (self.stalk * length),
             rotation: Quat::from_mat3(&glam::Mat3::from_cols(side, up, direction)).normalize(),
             size: Vec2::new(width, length),
             fold: self.fold,
@@ -739,6 +884,30 @@ impl BlobMaker<'_> {
             position: seat.on.position + up * (height * (0.5 - self.sink)),
             rotation: (Quat::from_rotation_arc(Vec3::Z, up) * turn).normalize(),
             size: Vec3::new(width, width, height),
+            swing: seat.on.swing,
+        }
+    }
+}
+
+impl ZoneMaker<'_> {
+    fn make(&self, seat: &Seat) -> Zone {
+        let angle = self.angle.at(seat.key, seat.within).to_radians();
+        let rotation = aim(seat, &self.angle);
+        let direction = rotation * Vec3::Z;
+        let up = direction.lerp(Vec3::Y, self.upright).normalize_or(Vec3::Y);
+        // On the bark when it looks sideways, and on the tip when it looks along.
+        let bark = if seat.on.radius.is_finite() {
+            seat.on.radius * libm::fabsf(libm::sinf(angle))
+        } else {
+            0.
+        };
+        Zone {
+            position: seat.on.position + direction * bark + up * self.rise,
+            rotation: (Quat::from_rotation_arc(direction, up) * rotation).normalize(),
+            radius: self.radius.at(seat.key, seat.within).max(1e-4),
+            hole: self.hole,
+            dome: self.dome,
+            scatter: self.scatter,
             swing: seat.on.swing,
         }
     }
@@ -842,6 +1011,7 @@ mod tests {
             (Kind::Knot, trunk, 4.),
             (Kind::Fin, trunk, 4.),
             (Kind::Shell, twig, 0.),
+            (Kind::Zone, twig, 3.),
         ] {
             let id = m.add(kind, kind.name(), on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", count);
@@ -1030,6 +1200,74 @@ mod tests {
         assert_ne!(seeded.spine(&seeded.parts[1]), after.spine(&after.parts[1]));
         m.seed += 1;
         assert_ne!(plant(&m).points[5], seeded.points[5]);
+    }
+
+    #[test]
+    fn references_repeat_a_part_with_all_that_is_on_it() {
+        let (mut m, [_, twig, leaf]) = example();
+        let other = m.add(Kind::Branch, "Other", m.root()).unwrap();
+        let before = plant(&m);
+        let again = m.add(Kind::Reference, "", other).unwrap();
+        m.refer(again, Some(twig)).unwrap();
+        let both = plant(&m);
+        let place = |id| m.generators().iter().position(|g| g.id == id).unwrap() as u32;
+        let count = |p: &Plant, id| p.parts.iter().filter(|x| x.generator == place(id)).count();
+        for id in [twig, leaf] {
+            assert_eq!(count(&both, id), 2 * count(&before, id));
+        }
+        // What was there stays, and the others are not the same ones.
+        assert_eq!(both.parts[..before.parts.len()], before.parts);
+        let keys: std::collections::BTreeSet<_> = both.parts.iter().map(|p| p.key).collect();
+        assert_eq!(keys.len(), both.parts.len());
+    }
+
+    /// Thirty references, each to something with two more, would be a billion.
+    #[test]
+    fn references_cannot_run_away() {
+        let mut m = Model::new("");
+        let mut next = m.add(Kind::Branch, "", m.root()).unwrap();
+        for _ in 0..30 {
+            let on = m.add(Kind::Branch, "", m.root()).unwrap();
+            for _ in 0..2 {
+                let r = m.add(Kind::Reference, "", on).unwrap();
+                m.refer(r, Some(next)).unwrap();
+            }
+            next = on;
+        }
+        let p = plant(&m);
+        assert!(p.cut && p.parts.len() <= MOST_JOBS);
+    }
+
+    #[test]
+    fn zones_are_filled_evenly_within_their_rim() {
+        let mut m = Model::new("");
+        let zone = m.add(Kind::Zone, "", m.root()).unwrap();
+        let g = m.generator_mut(zone).unwrap();
+        g.set_number("radius", 2.);
+        g.set_number("hole", 0.5);
+        let leaf = m.add(Kind::Leaf, "", zone).unwrap();
+        let g = m.generator_mut(leaf).unwrap();
+        g.set_choice("mode", "interval");
+        g.set_number("interval", 0.05);
+        for scatter in [0., 0.5, 1.] {
+            m.generator_mut(zone)
+                .unwrap()
+                .set_number("scatter", scatter);
+            let p = plant(&m);
+            let r: Vec<f32> = (p.parts.iter())
+                .filter_map(|p| match p.shape {
+                    Shape::Leaf(l) => Some(Vec2::new(l.position.x, l.position.z).length()),
+                    _ => None,
+                })
+                .collect();
+            // The area of the ring for 5 by 5 cm each.
+            let wanted = PI * (4. - 1.) / 0.0025;
+            assert!((r.len() as f32 / wanted - 1.).abs() < 0.01, "{}", r.len());
+            assert!(r.iter().all(|r| (0.99..=2.01).contains(r)), "{scatter}");
+            // Half of the area is within this.
+            let inner = r.iter().filter(|r| **r < 2.5_f32.sqrt()).count() as f32;
+            assert!((inner / r.len() as f32 - 0.5).abs() < 0.03, "{scatter}");
+        }
     }
 
     #[test]

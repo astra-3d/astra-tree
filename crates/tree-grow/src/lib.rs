@@ -78,6 +78,8 @@ pub enum Shape {
     Shell([f32; 2]),
     /// Something thin that stands off the bark of its parent.
     Fin(Mark),
+    /// A place for others to grow on, which is not seen.
+    Zone(Zone),
 }
 
 /// The shape of a branch.
@@ -138,6 +140,25 @@ pub struct Frond {
     pub width: f32,
     /// Turn around the parent in radians.
     pub roll: f32,
+}
+
+/// A disc or ring, flat or like a dome.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zone {
+    /// Its middle.
+    pub position: Vec3,
+    /// Z is the way that parts on it point.
+    pub rotation: Quat,
+    /// To its rim.
+    pub radius: f32,
+    /// The part of the radius that is empty in the middle.
+    pub hole: f32,
+    /// Height of the middle over the rim, compared to the radius.
+    pub dome: f32,
+    /// How much chance there is in where parts stand on it, from 0 to 1.
+    pub scatter: f32,
+    /// How far it sways, in metres.
+    pub swing: f32,
 }
 
 /// Something on the bark of a branch, at the place of its part.

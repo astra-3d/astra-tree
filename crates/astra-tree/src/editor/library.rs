@@ -26,6 +26,8 @@ fn heading(kind: Kind) -> &'static str {
         Kind::Knot => "Knots",
         Kind::Shell => "Shells",
         Kind::Fin => "Fins",
+        Kind::Zone => "Zones",
+        Kind::Reference => "References",
     }
 }
 

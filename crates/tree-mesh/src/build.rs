@@ -92,6 +92,8 @@ enum Maker {
     Knot(KnotMaker),
     Shell(ShellMaker),
     Fin(FinMaker, Paint),
+    /// Places are not seen.
+    Nothing,
 }
 /// The bark that something sits on.
 struct Under {
@@ -122,7 +124,8 @@ impl<'a> Builder<'a> {
             Kind::Knot => Maker::Knot(KnotMaker::new(g, quality)),
             Kind::Shell => Maker::Shell(ShellMaker::new(g, quality)),
             Kind::Fin => Maker::Fin(FinMaker::new(g, quality), Paint::of(g, "under")),
-            _ => Maker::Bark(Bark::new(g, quality), Vec::new()),
+            Kind::Branch | Kind::Vine => Maker::Bark(Bark::new(g, quality), Vec::new()),
+            Kind::Tree | Kind::Zone | Kind::Reference => Maker::Nothing,
         };
         let share = if g.kind == Kind::Leaf {
             quality.leaves()
@@ -288,24 +291,30 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
         atlas,
         ..Mesh::default()
     };
+    // References repeat generators, so the parts of one can be in several places.
+    let mut runs: BTreeMap<u32, Vec<std::ops::Range<usize>>> = BTreeMap::new();
     let mut at = 0;
-    // Parts are in the order of their generators.
     for parts in plant.parts.chunk_by(|a, b| a.generator == b.generator) {
-        let index = parts[0].generator;
+        let run = at..at + parts.len();
+        at = run.end;
+        runs.entry(parts[0].generator).or_default().push(run);
+    }
+    for (index, runs) in runs {
         let generator = &generators[index as usize];
         let mut builder = Builder::new(generators, index, quality);
         let pictures = pictures.get(&index);
         let start = out.indices.len() as u32;
-        for (i, part) in parts.iter().enumerate() {
-            let owner = owners.get(at + i).copied().unwrap_or(NONE);
+        for i in runs.into_iter().flatten() {
+            let part = &plant.parts[i];
+            let owner = owners.get(i).copied().unwrap_or(NONE);
             if out.vertices.len() > MAX_VERTICES {
                 out.cut = true;
                 break;
             }
             if owner == NONE {
-                builder.add(&mut out, plant, part, open.contains(&((at + i) as u32)));
+                builder.add(&mut out, plant, part, open.contains(&(i as u32)));
             } else if let (true, Some(pictures), Some(card)) =
-                (owner as usize == at + i, pictures, cards[index as usize])
+                (owner as usize == i, pictures, cards[index as usize])
             {
                 if !builder.keeps(part) {
                     continue;
@@ -320,7 +329,6 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 pictures[pick].add(&mut out, &builder.paint, plant, part, how);
             }
         }
-        at += parts.len();
         let indices = start..out.indices.len() as u32;
         if !indices.is_empty() {
             out.sections.push(Section {
