@@ -51,7 +51,7 @@ pub const EXAMPLES: [Example; 10] = [
     },
     Example {
         name: "Low-poly tree",
-        about: "Forks with faceted leaf clouds, in a few hundred triangles.",
+        about: "Forks with faceted leaf clouds.",
         model: low_poly,
     },
     Example {

@@ -1,0 +1,59 @@
+# Astra Tree
+
+An open-source editor for trees and plants, for games and film. You connect a few generators (trunk, boughs, twigs, leaves) and it grows the plant, from a low-poly tree with a few hundred triangles to a film tree with millions, with wind and levels of detail built in.
+
+![Astra Tree: library, viewport with an oak, hierarchy and details](docs/images/astra-tree.png)
+
+It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework in pure Rust, and is the sister of [Astra Terrain](https://github.com/astra-3d/astra-terrain).
+
+![Ten example plants, from realistic to low-poly](docs/images/examples.png)
+
+## What it does
+
+- **Six kinds of generators** that grow on each other: Tree, Branch, Vine, Frond, Leaf and Blob, with 22 presets and ten example plants. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **One model, five qualities.** Cinematic, High, Medium, Low and Billboard come from the same skeleton, so a plant keeps its shape. The oak has 2.2 million triangles for film and 16 as a billboard.
+- **Cards by a switch.** Set a branch to *cards*, and the program draws its twigs into pictures and uses them instead of leaves. There is nothing to export and import again.
+- **Wind** for the whole plant, each branch and each leaf, stored in the mesh in metres. [docs/wind.md](docs/wind.md) has the formula for your engine.
+- **Low-poly and stylized** plants from the same tools: faceted shading, leaf clouds, cones.
+- **Export** to glTF with all levels in one file, and to OBJ. It also works without a window, for build scripts.
+- **The same plant everywhere.** A model and its seed give the same plant, to the last bit, on every system.
+
+It does not have bark and leaf textures yet: surfaces have colours, and only cards have pictures. [docs/status.md](docs/status.md) says what else is open.
+
+## Run
+
+Needs a stable Rust toolchain, and on Linux `pkg-config` and the development files of fontconfig (`libfontconfig1-dev` on Debian and Ubuntu). It is made for Linux, Windows and macOS; so far it has only run on macOS.
+
+```sh
+cargo run --release
+cargo run --release -- --example Spruce
+cargo run --release -- my-tree.astree --export tree.glb --levels   # no window
+cargo run --release -- --help
+```
+
+| In the viewport | Input |
+|---|---|
+| Turn, move, zoom | Drag, drag with Shift or another button, scroll |
+| See the whole plant | Double-click |
+
+| In the hierarchy | Input |
+|---|---|
+| Add a generator to the selected one | Click it in the library |
+| Add one anywhere | Double-click empty canvas, or drop a link there |
+| Let a generator grow on another | Drag a link between them |
+
+## Develop
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+[PROJECT.md](PROJECT.md) has the goals and the road ahead, [docs/architecture.md](docs/architecture.md) how it is built, [docs/decisions.md](docs/decisions.md) why. To work on Astra at the same time, point the dependency in `crates/astra-tree/Cargo.toml` at your checkout.
+
+## Licence
+
+MIT or Apache-2.0, at your choice. The bundled Inter font is under the [SIL Open Font License](assets/fonts/OFL-Inter.txt).
+
+Astra Tree is not affiliated with SpeedTree or Unity. SpeedTree is a trademark of its owner.
