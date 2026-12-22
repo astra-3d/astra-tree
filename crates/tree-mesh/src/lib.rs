@@ -2,7 +2,8 @@
 //!
 //! # Owns
 //!
-//! - Bark, leaves, fronds and blobs, from a few triangles to those of a film.
+//! - Bark with what sits on it, leaves, fronds and blobs, from a few triangles to those of
+//!   a film.
 //! - Cards: branches that are drawn into a picture, which a few triangles then show.
 //! - What every corner knows: its colour, how much light gets there, how the wind moves it.
 //! - [`Quality`]. The skeleton is the same at all of them, so a plant keeps its shape.
@@ -15,10 +16,14 @@ mod atlas;
 mod bark;
 mod blob;
 mod build;
+mod cap;
 mod card;
+mod knot;
 mod leaf;
+mod noise;
 mod paint;
 mod shade;
+mod skin;
 
 pub use atlas::Atlas;
 pub use build::{MAX_VERTICES, mesh};

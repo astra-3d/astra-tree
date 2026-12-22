@@ -129,6 +129,10 @@ pub const OUTLINES: &[&str] = &["oval", "lance", "drop", "heart", "oak", "maple"
 pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed"];
 /// Values of `form`: the shape of a blob.
 pub const FORMS: &[&str] = &["ball", "dome", "cone", "drop"];
+/// Values of `form` for knots.
+pub const KNOTS: &[&str] = &["burl", "scar", "hollow"];
+/// Values of `ends`: which ends of branches get a cap.
+pub const ENDS: &[&str] = &["broken", "all"];
 /// Values of `shading`: round, or every triangle flat.
 pub const SHADINGS: &[&str] = &["smooth", "faceted"];
 
@@ -170,7 +174,7 @@ const TREE: [Property; 5] = [
 ];
 
 /// Where the parts of a generator are.
-const PLACEMENT: [Property; 10] = [
+const PLACEMENT: [Property; 9] = [
     Property::of(
         (PLACE, "mode", "Mode"),
         Holds::Choice(MODES),
@@ -242,16 +246,17 @@ const PLACEMENT: [Property; 10] = [
         "Share of the parts that are left out by chance.",
     )
     .across(),
-    Property::number(
-        (AIM, "angle", "Angle"),
-        55.0,
-        (0.0, 180.0),
-        (1, "°"),
-        "Angle to the direction in which the parent grows.",
-    )
-    .varies()
-    .across(),
 ];
+/// Which way parts point.
+const ANGLE: [Property; 1] = [Property::number(
+    (AIM, "angle", "Angle"),
+    55.0,
+    (0.0, 180.0),
+    (1, "°"),
+    "Angle to the direction in which the parent grows.",
+)
+.varies()
+.across()];
 
 /// Trunks, boughs, twigs and roots.
 const BRANCH: [Property; 26] = [
@@ -731,6 +736,165 @@ const BLOB: [Property; 8] = [
     ),
 ];
 
+/// What closes the end of a branch.
+const CAP: [Property; 8] = [
+    Property::of(
+        (PLACE, "ends", "Ends"),
+        Holds::Choice(ENDS),
+        "Closes only the ends that broke off, or every end.",
+    ),
+    Property::number(
+        (FORM, "rim", "Rim"),
+        0.12,
+        (0.0, 0.9),
+        (2, ""),
+        "Width of the bark around the bare wood, as a share of the radius.",
+    ),
+    Property::number(
+        (FORM, "rim_height", "Rim height"),
+        0.12,
+        (0.0, 2.0),
+        (2, "×"),
+        "How far the bark stands up around the wood, compared to the radius.",
+    ),
+    Property::number(
+        (FORM, "depth", "Middle"),
+        0.1,
+        (-3.0, 3.0),
+        (2, "×"),
+        "Raises the wood in the middle, or hollows it out if it is negative.",
+    ),
+    Property::number(
+        (FORM, "slant", "Slant"),
+        0.0,
+        (0.0, 70.0),
+        (1, "°"),
+        "Tilts the end to one side, as a saw or a storm leaves it.",
+    ),
+    Property::number(
+        (FORM, "splinters", "Splinters"),
+        0.4,
+        (0.0, 2.0),
+        (2, "×"),
+        "How far torn wood stands out, compared to the radius.",
+    ),
+    Property::number(
+        (FORM, "splinter_size", "Splinter size"),
+        0.3,
+        (0.05, 2.0),
+        (2, "×"),
+        "Width of the splinters compared to the radius.",
+    ),
+    Property::number(
+        (MESH, "rings", "Rings"),
+        4.0,
+        (1.0, 16.0),
+        (0, ""),
+        "Rings of the wood at high quality.",
+    ),
+];
+/// The wood inside a branch.
+const WOOD_LOOK: [Property; 2] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#c9a97a"),
+        "The colour of the bare wood. The rim has that of the bark.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.12,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+];
+
+/// What swells or opens bark.
+const KNOT: [Property; 8] = [
+    Property::of(
+        (FORM, "form", "Form"),
+        Holds::Choice(KNOTS),
+        "A round burl, the scar of a lost branch, or a dark hollow.",
+    ),
+    Property::number(
+        (FORM, "size", "Size"),
+        0.15,
+        (0.0, 10.0),
+        (3, " m"),
+        "Width of a knot, never more than the branch has.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (FORM, "size_share", "+ Share of parent"),
+        0.0,
+        (0.0, 2.0),
+        (2, ""),
+        "Adds this share of the parent's radius at that place.",
+    ),
+    Property::number(
+        (FORM, "stretch", "Stretch"),
+        1.2,
+        (0.1, 6.0),
+        (2, "×"),
+        "Length along the branch compared to the width.",
+    )
+    .varies(),
+    Property::number(
+        (AIM, "roll", "Roll"),
+        0.0,
+        (-180.0, 180.0),
+        (0, "°"),
+        "Turns the knot on the bark.",
+    )
+    .varies(),
+    Property::number(
+        (FORM, "rise", "Rise"),
+        0.25,
+        (0.0, 1.5),
+        (2, "×"),
+        "How far it stands out compared to its width.",
+    ),
+    Property::number(
+        (FORM, "lumps", "Lumps"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How uneven the surface and the outline are.",
+    ),
+    Property::number(
+        (FORM, "lump_size", "Lump size"),
+        0.5,
+        (0.05, 2.0),
+        (2, "×"),
+        "Size of the lumps compared to the knot.",
+    ),
+];
+/// The middle of a knot.
+const KNOT_LOOK: [Property; 3] = [
+    Property::number(
+        (MESH, "rings", "Rings"),
+        6.0,
+        (2.0, 16.0),
+        (0, ""),
+        "Rings from the edge to the middle at high quality.",
+    ),
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#8a6a4a"),
+        "The colour of the wood in the middle. Around it is the bark of the branch.",
+    )
+    .only("form", &["scar", "hollow"]),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.12,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    )
+    .only("form", &["scar", "hollow"]),
+];
+
 /// The surface of branches and vines.
 const BARK_LOOK: [Property; 2] = [
     Property::of(
@@ -863,17 +1027,27 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "lumps",
     "lump_size",
     "rounds",
+    "rim",
+    "rim_height",
+    "depth",
+    "slant",
+    "splinters",
+    "splinter_size",
+    "rings",
+    "rise",
 ];
 
 /// Everything that can be set on a generator of this kind, in the order of the editor.
 pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone {
-    let tables: [&'static [Property]; 3] = match kind {
-        Kind::Tree => [&TREE, &[], &[]],
-        Kind::Branch => [&PLACEMENT, &BRANCH, &BARK_LOOK],
-        Kind::Vine => [&VINE, &BARK_LOOK, &[]],
-        Kind::Frond => [&FROND, &FROND_LOOK, &[]],
-        Kind::Leaf => [&PLACEMENT, &LEAF, &LEAF_LOOK],
-        Kind::Blob => [&PLACEMENT, &BLOB, &BLOB_LOOK],
+    let tables: [&'static [Property]; 4] = match kind {
+        Kind::Tree => [&TREE, &[], &[], &[]],
+        Kind::Branch => [&PLACEMENT, &ANGLE, &BRANCH, &BARK_LOOK],
+        Kind::Vine => [&VINE, &BARK_LOOK, &[], &[]],
+        Kind::Frond => [&FROND, &FROND_LOOK, &[], &[]],
+        Kind::Leaf => [&PLACEMENT, &ANGLE, &LEAF, &LEAF_LOOK],
+        Kind::Blob => [&PLACEMENT, &ANGLE, &BLOB, &BLOB_LOOK],
+        Kind::Cap => [&CAP, &WOOD_LOOK, &[], &[]],
+        Kind::Knot => [&PLACEMENT, &KNOT, &KNOT_LOOK, &[]],
     };
     tables.into_iter().flatten()
 }

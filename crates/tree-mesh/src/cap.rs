@@ -1,0 +1,81 @@
+//! Ends of branches: a rim of bark around bare wood.
+use crate::noise::noise;
+use crate::skin::{Skin, sheet};
+use crate::{Mesh, Quality, Vertex};
+use std::f32::consts::TAU;
+use tree_grow::chance::{child, salt, share};
+use tree_grow::{Part, Vec3};
+use tree_model::Generator;
+
+/// What caps of a generator are made of. Lengths are shares of the radius.
+pub struct CapMaker {
+    rim: f32,
+    rim_height: f32,
+    depth: f32,
+    slant: f32,
+    splinters: f32,
+    pitch: f32,
+    rings: usize,
+}
+impl CapMaker {
+    pub fn new(g: &Generator, quality: Quality) -> Self {
+        Self {
+            rim: g.number("rim"),
+            rim_height: g.number("rim_height"),
+            depth: g.number("depth"),
+            slant: libm::tanf(g.number("slant").to_radians()),
+            splinters: g.number("splinters"),
+            pitch: 1. / g.number("splinter_size"),
+            rings: ((g.number("rings") * quality.sides()).round() as usize).max(1),
+        }
+    }
+
+    /// Closes the end of a branch. `bark` is the colour of the branch, `wood` that inside.
+    pub fn add(&self, out: &mut Mesh, part: &Part, skin: &Skin, bark: [u8; 4], wood: [u8; 4]) {
+        let tip = skin.tip();
+        let up = tip.rotation * Vec3::Z;
+        let key = child(part.key, salt("splinters"));
+        let lean = share(part.key, salt("slant")) * TAU;
+        let radius = tip.radius;
+        // A corner at a share of the way from the middle to the bark, and how high it is.
+        let corner = |side: usize, f: f32, h: f32, rough: f32, color: [u8; 4]| {
+            let angle = (side % skin.sides) as f32 / skin.sides as f32 * TAU;
+            let (sin, cos) = libm::sincosf(angle);
+            let edge = skin.corner(&tip, side) - tip.position;
+            let slope = self.slant * (1. + f * libm::cosf(angle - lean));
+            let at = Vec3::new(cos * f, sin * f, 0.) * self.pitch + Vec3::splat(64.);
+            // Splinters stand up more than they go down.
+            let spike = noise(key, at) + 0.5 * noise(key, at * 2.3);
+            let height = h + (slope + self.splinters * rough * (spike + 0.35)) * rough.min(1.);
+            Vertex {
+                position: (tip.position + edge * f + up * (height * radius)).to_array(),
+                normal: [0.; 3],
+                uv: [0.5 + 0.5 * f * cos, 0.5 + 0.5 * f * sin],
+                color,
+                wind: [0., tip.swing, 0., part.phase],
+            }
+        };
+        let ring = |f: f32, h: f32, rough: f32, color| -> Vec<Vertex> {
+            (0..=skin.sides)
+                .map(|side| corner(side, f, h, rough, color))
+                .collect()
+        };
+        let inner = 1. - self.rim;
+        // The bark goes up from the last ring of the branch, and over the rim.
+        let edge = [
+            ring(1., 0., 0., bark),
+            ring(1. - 0.2 * self.rim, self.rim_height, 1., bark),
+            ring(inner, self.rim_height * 0.9, 1., bark),
+        ];
+        sheet(out, &edge, true, |_, _| true);
+        // Then down to the wood, which is hollow or raised.
+        let mut floor = vec![ring(inner, self.rim_height * 0.9, 1., wood)];
+        for i in 0..=self.rings {
+            let t = i as f32 / self.rings as f32;
+            let f = inner * (0.97 - 0.97 * t);
+            let h = self.depth * (1. - (1. - t) * (1. - t));
+            floor.push(ring(f, h, 1., wood));
+        }
+        sheet(out, &floor, true, |_, _| true);
+    }
+}

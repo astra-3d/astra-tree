@@ -1,0 +1,125 @@
+//! Knots: burls, the scars of lost branches, and hollows.
+use crate::noise::noise;
+use crate::skin::{Skin, sheet};
+use crate::{Mesh, Quality, Vertex};
+use std::f32::consts::TAU;
+use tree_grow::chance::{child, salt};
+use tree_grow::{Mark, Part, Vec3};
+use tree_model::Generator;
+
+/// How far from the middle the collar of bark ends and the wood begins.
+const INNER: f32 = 0.52;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    Burl,
+    Scar,
+    Hollow,
+}
+/// What knots of a generator are made of.
+pub struct KnotMaker {
+    form: Form,
+    rise: f32,
+    lumps: f32,
+    pitch: f32,
+    sides: usize,
+    rings: usize,
+}
+impl KnotMaker {
+    pub fn new(g: &Generator, quality: Quality) -> Self {
+        Self {
+            form: match g.choice("form") {
+                "scar" => Form::Scar,
+                "hollow" => Form::Hollow,
+                _ => Form::Burl,
+            },
+            rise: g.number("rise"),
+            lumps: g.number("lumps"),
+            pitch: 1. / g.number("lump_size"),
+            sides: ((14. * quality.sides()) as usize).max(5),
+            rings: ((g.number("rings") * quality.sides()).round() as usize).max(2),
+        }
+    }
+
+    /// Adds a knot. `bark` is the colour of the branch, `wood` that of the middle.
+    pub fn add(
+        &self,
+        out: &mut Mesh,
+        (part, mark): (&Part, &Mark),
+        skin: &Skin,
+        (bark, wood): ([u8; 4], [u8; 4]),
+    ) {
+        let key = child(part.key, salt("lumps"));
+        let middle = skin.at(part.place, mark.around);
+        let (roll_sin, roll_cos) = libm::sincosf(mark.roll);
+        let half = mark.size * 0.5;
+        // A corner at a share `f` of the way to the edge, `h` widths above the bark.
+        let corner = |side: usize, f: f32, h: f32, color: [u8; 4]| {
+            let angle = (side % self.sides) as f32 / self.sides as f32 * TAU;
+            let (sin, cos) = libm::sincosf(angle);
+            let at = Vec3::new(cos * f, sin * f, 0.) * self.pitch * 1.5 + Vec3::splat(64.);
+            // The outline is uneven too, and all rings follow it.
+            let ragged = noise(
+                key ^ 1,
+                Vec3::new(cos, sin, 0.) * self.pitch + Vec3::splat(64.),
+            );
+            let f = f * (1. + 0.3 * self.lumps * ragged);
+            let (x, y) = (cos * f * half.x, sin * f * half.y);
+            let (x, y) = (x * roll_cos - y * roll_sin, x * roll_sin + y * roll_cos);
+            let turn = (x / middle.radius.max(1e-5)).clamp(-1.4, 1.4);
+            let on = skin.at(part.place + y / skin.length, mark.around + turn);
+            // The edge is a little under the bark, so that there is no gap.
+            let edge = 0.012 * (h <= 0.) as u8 as f32;
+            let height = h * (1. + self.lumps * noise(key, at)) - edge;
+            // Light runs over the edge as if there were none.
+            let lean = ((f - 0.7) / 0.3).clamp(0., 1.);
+            Vertex {
+                position: (on.position + on.out * (height * mark.size.x)).to_array(),
+                normal: (on.out * lean).to_array(),
+                uv: on.uv,
+                color,
+                wind: [0., on.swing, 0., part.phase],
+            }
+        };
+        let ring = |f: f32, h: f32, color| -> Vec<Vertex> {
+            (0..=self.sides)
+                .map(|side| corner(side, f, h, color))
+                .collect()
+        };
+        let smooth = |t: f32| t * t * (3. - 2. * t);
+        let steps = |n: usize| (0..=n).map(move |i| i as f32 / n as f32);
+        if self.form == Form::Burl {
+            let rows: Vec<_> = steps(self.rings)
+                .map(|t| ring(1. - t, self.rise * smooth(1. - (1. - t) * (1. - t)), bark))
+                .collect();
+            sheet(out, &rows, true, |_, _| true);
+            return;
+        }
+        // The collar grows around the wound, and is highest just before its edge.
+        let collar = self.rings.div_ceil(2) + 1;
+        let rows: Vec<_> = steps(collar)
+            .map(|t| {
+                let h = smooth((t / 0.75).min(1.)) - 0.25 * smooth((t * 4. - 3.).max(0.));
+                ring(1. - (1. - INNER) * t, self.rise * h, bark)
+            })
+            .collect();
+        sheet(out, &rows, true, |_, _| true);
+        let (floor, dome, dark) = match self.form {
+            Form::Hollow => (0.02, 0., 0.22),
+            _ => (0.45, 0.2, 1.),
+        };
+        let mut rows = vec![ring(INNER, self.rise * 0.75, wood)];
+        for t in steps((self.rings / 2).max(1)) {
+            let deep = 1. + (dark - 1.) * (0.6 + 0.4 * t);
+            let [r, g, b, a] = wood;
+            let color = [r, g, b].map(|c| (f32::from(c) * deep) as u8);
+            let h = self.rise * (floor + dome * smooth(t));
+            rows.push(ring(
+                INNER * 0.88 * (1. - t),
+                h,
+                [color[0], color[1], color[2], a],
+            ));
+        }
+        sheet(out, &rows, true, |_, _| true);
+    }
+}

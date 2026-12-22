@@ -70,6 +70,10 @@ pub enum Shape {
     Leaf(Leaf),
     /// A rounded mass.
     Blob(Blob),
+    /// What closes the end of its parent.
+    Cap,
+    /// A swelling, scar or hole in the bark of its parent.
+    Knot(Mark),
 }
 
 /// The shape of a branch.
@@ -129,6 +133,17 @@ pub struct Frond {
     /// At the widest place, from edge to edge.
     pub width: f32,
     /// Turn around the parent in radians.
+    pub roll: f32,
+}
+
+/// Something on the bark of a branch, at the place of its part.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    /// Angle around the parent, in radians.
+    pub around: f32,
+    /// Width, and length along the parent.
+    pub size: Vec2,
+    /// How far it is turned on the bark, in radians.
     pub roll: f32,
 }
 

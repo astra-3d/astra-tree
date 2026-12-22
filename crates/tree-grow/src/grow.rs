@@ -1,5 +1,5 @@
 use crate::chance::{child, salt, share, signed, wander};
-use crate::{Blob, Branch, Frond, Leaf, Part, Plant, Point, Shape};
+use crate::{Blob, Branch, Frond, Leaf, Mark, Part, Plant, Point, Shape};
 use glam::{Quat, Vec2, Vec3};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tree_model::{Curve, Generator, Kind, Model};
@@ -118,6 +118,7 @@ pub fn grow(model: &Model, limits: Limits) -> Plant {
                 match g.kind {
                     Kind::Vine => climb(&mut plant, g, &stage, &hosts, limits),
                     Kind::Frond => unroll(&mut plant, g, &stage, &hosts, limits),
+                    Kind::Cap => close(&mut plant, g, &stage, &hosts, limits),
                     _ => populate(&mut plant, g, &stage, &hosts, limits),
                 }
                 if repeat < repeats {
@@ -171,6 +172,8 @@ fn resize(plant: &mut Plant, scale: f32) {
                 b.size *= scale;
                 b.swing *= scale;
             }
+            Shape::Cap => {}
+            Shape::Knot(m) => m.size *= scale,
         }
     }
 }
@@ -407,11 +410,35 @@ fn unroll(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limit
     }
 }
 
+/// Puts a cap on the end of every parent, or of those that broke.
+fn close(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let all = g.choice("ends") == "all";
+    let own = child(u64::from(g.id.0), u64::from(g.seed));
+    for host in hosts {
+        if plant.is_full(limits) {
+            return;
+        }
+        let shape = host.part.map(|p| plant.parts[p as usize].shape);
+        if !matches!(shape, Some(Shape::Branch(b)) if all || b.broken) {
+            continue;
+        }
+        plant.parts.push(Part {
+            generator: stage.index,
+            parent: host.part,
+            key: child(host.key, own),
+            place: 1.,
+            phase: host.phase,
+            shape: Shape::Cap,
+        });
+    }
+}
+
 /// The settings of a generator that shape its parts.
 enum Maker<'a> {
     Branch(Box<BranchMaker<'a>>),
     Leaf(LeafMaker<'a>),
     Blob(BlobMaker<'a>),
+    Mark(MarkMaker<'a>),
 }
 struct BranchMaker<'a> {
     fade: f32,
@@ -455,6 +482,12 @@ struct BlobMaker<'a> {
     upright: f32,
     sink: f32,
 }
+struct MarkMaker<'a> {
+    size: Number<'a>,
+    size_share: f32,
+    stretch: Number<'a>,
+    roll: Number<'a>,
+}
 impl<'a> Maker<'a> {
     fn new(g: &'a Generator, stage: &Stage) -> Self {
         let angle = Number::of(g, "angle");
@@ -474,6 +507,12 @@ impl<'a> Maker<'a> {
                 height: Number::of(g, "height"),
                 upright: g.number("upright"),
                 sink: g.number("sink"),
+            }),
+            Kind::Knot => Self::Mark(MarkMaker {
+                size: Number::of(g, "size"),
+                size_share: g.number("size_share"),
+                stretch: Number::of(g, "stretch"),
+                roll: Number::of(g, "roll"),
             }),
             _ => Self::Branch(Box::new(BranchMaker {
                 fade: stage.fade,
@@ -508,6 +547,7 @@ impl<'a> Maker<'a> {
             Self::Branch(maker) => Shape::Branch(maker.make(points, seat, host)),
             Self::Leaf(maker) => Shape::Leaf(maker.make(seat)),
             Self::Blob(maker) => Shape::Blob(maker.make(seat)),
+            Self::Mark(maker) => Shape::Knot(maker.make(seat)),
         }
     }
 }
@@ -670,6 +710,20 @@ impl BlobMaker<'_> {
     }
 }
 
+impl MarkMaker<'_> {
+    fn make(&self, seat: &Seat) -> Mark {
+        let (key, within) = (seat.key, seat.within);
+        let width = self.size.at(key, within) + self.size_share * seat.on.radius;
+        // Not wider than the branch, or it would reach around it.
+        let width = width.clamp(1e-4, seat.on.radius.max(1e-4) * 2.);
+        Mark {
+            around: seat.around,
+            size: Vec2::new(width, width * self.stretch.at(key, within).max(0.05)),
+            roll: self.roll.at(key, within).to_radians(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -745,6 +799,8 @@ mod tests {
             (Kind::Vine, trunk, 2.),
             (Kind::Frond, twig, 0.),
             (Kind::Blob, twig, 3.),
+            (Kind::Cap, trunk, 0.),
+            (Kind::Knot, trunk, 4.),
         ] {
             let id = m.add(kind, kind.name(), on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", count);
@@ -889,7 +945,7 @@ mod tests {
                     Shape::Branch(_) => p.spine(part)[0].swing,
                     Shape::Leaf(l) => l.swing,
                     Shape::Blob(b) => b.swing,
-                    Shape::Frond(_) => continue,
+                    Shape::Frond(_) | Shape::Cap | Shape::Knot(_) => continue,
                 };
                 let gap = if part.phase == parent.phase {
                     (swing - on.swing).abs()

@@ -5,11 +5,19 @@ use std::f32::consts::TAU;
 use tree_grow::{Branch, Part, Point, Vec3};
 use tree_model::Generator;
 
+/// Where bark is at an angle around a point: the direction away from the middle, and how far.
+pub fn around(p: &Point, ridges: u32, angle: f32) -> (Vec3, f32) {
+    let (sin, cos) = libm::sincosf(angle);
+    let wave = libm::cosf(angle * ridges as f32);
+    let radius = p.radius * (1. - p.ridge * (0.5 - 0.5 * wave));
+    (p.rotation * Vec3::new(cos, sin, 0.), radius)
+}
+
 /// The settings of a generator for its bark.
 pub struct Bark {
-    sides: usize,
+    pub sides: usize,
     slack: f32,
-    tiling: f32,
+    pub tiling: f32,
     blend: f32,
 }
 impl Bark {
@@ -53,14 +61,14 @@ impl Bark {
     }
 
     /// Adds a branch. `on` is its parent at the place where it grows, and `keep` the points
-    /// that `simplify` chose.
+    /// that `simplify` chose. Something else closes the end of an `open` one.
     pub fn add(
         &self,
         out: &mut Mesh,
         paint: &Paint,
         (part, branch): (&Part, &Branch),
         (spine, keep): (&[Point], &[usize]),
-        on: Option<Point>,
+        (on, open): (Option<Point>, bool),
     ) {
         let sides = self.sides;
         let color = paint.tint(part.key);
@@ -124,6 +132,9 @@ impl Bark {
                 let (b, c, d) = (a + 1, a + row, a + row + 1);
                 out.indices.extend([a, b, d, a, d, c]);
             }
+        }
+        if open {
+            return;
         }
         let end = if branch.broken { paint.wood() } else { color };
         self.close(out, spine[spine.len() - 1], end);

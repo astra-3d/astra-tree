@@ -1,11 +1,14 @@
 use crate::atlas::{Shot, draw};
 use crate::bark::Bark;
 use crate::blob::BlobMaker;
+use crate::cap::CapMaker;
 use crate::card::{Picture, billboards, frame};
+use crate::knot::KnotMaker;
 use crate::leaf::{FrondMaker, LeafMaker};
 use crate::paint::Paint;
+use crate::skin::Skin;
 use crate::{Mesh, Quality, Section, Surface, shade};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use tree_grow::chance::{salt, share};
 use tree_grow::{Part, Plant, Shape, Vec3};
 use tree_model::{Generator, Kind, Model};
@@ -83,8 +86,21 @@ enum Maker {
     Leaf(LeafMaker),
     Frond(FrondMaker),
     Blob(BlobMaker),
+    Cap(CapMaker),
+    Knot(KnotMaker),
+}
+/// The bark that something sits on.
+struct Under {
+    /// The place of the branch in the plant.
+    part: u32,
+    skin: Skin,
+    color: [u8; 4],
 }
 struct Builder<'a> {
+    generators: &'a [Generator],
+    quality: Quality,
+    /// What the part before sat on, as the next one often sits on it too.
+    under: Option<Under>,
     generator: &'a Generator,
     paint: Paint,
     maker: Maker,
@@ -92,12 +108,14 @@ struct Builder<'a> {
     keep: (f32, f32),
 }
 impl<'a> Builder<'a> {
-    fn new(generator: &'a Generator, quality: Quality) -> Self {
-        let g = generator;
+    fn new(generators: &'a [Generator], index: u32, quality: Quality) -> Self {
+        let g = &generators[index as usize];
         let maker = match g.kind {
             Kind::Leaf => Maker::Leaf(LeafMaker::new(g, quality)),
             Kind::Frond => Maker::Frond(FrondMaker::new(g, quality)),
             Kind::Blob => Maker::Blob(BlobMaker::new(g, quality)),
+            Kind::Cap => Maker::Cap(CapMaker::new(g, quality)),
+            Kind::Knot => Maker::Knot(KnotMaker::new(g, quality)),
             _ => Maker::Bark(Bark::new(g, quality), Vec::new()),
         };
         let share = if g.kind == Kind::Leaf {
@@ -106,7 +124,10 @@ impl<'a> Builder<'a> {
             1.
         };
         Self {
-            generator,
+            generators,
+            quality,
+            under: None,
+            generator: g,
             paint: Paint::new(g),
             maker,
             keep: (share, 1. / share.sqrt()),
@@ -115,8 +136,29 @@ impl<'a> Builder<'a> {
     fn keeps(&self, part: &Part) -> bool {
         share(part.key, salt("keep")) < self.keep.0
     }
-    fn add(&mut self, out: &mut Mesh, plant: &Plant, part: &Part) {
+    /// Finds the bark under a part.
+    fn look_under(&mut self, plant: &Plant, part: &Part) {
+        let Some(index) = part.parent else { return };
+        if self.under.as_ref().is_some_and(|u| u.part == index) {
+            return;
+        }
+        let on = &plant.parts[index as usize];
+        let Shape::Branch(branch) = on.shape else {
+            return;
+        };
+        let g = &self.generators[on.generator as usize];
+        self.under = Some(Under {
+            part: index,
+            skin: Skin::new(&Bark::new(g, self.quality), &branch, plant.spine(on)),
+            color: Paint::new(g).tint(on.key),
+        });
+    }
+    /// Adds a part. The end of an `open` branch is closed by another part.
+    fn add(&mut self, out: &mut Mesh, plant: &Plant, part: &Part, open: bool) {
         let keeps = self.keeps(part);
+        if self.generator.kind.sits_on_bark() {
+            self.look_under(plant, part);
+        }
         match (&mut self.maker, part.shape) {
             (Maker::Bark(bark, keep), Shape::Branch(branch)) => {
                 let spine = plant.spine(part);
@@ -125,7 +167,7 @@ impl<'a> Builder<'a> {
                 // Vines lie on their parents and keep their own shading.
                 let on = parent.filter(|_| self.generator.kind == Kind::Branch);
                 let on = on.and_then(|p| plant.sample(p, part.place));
-                bark.add(out, &self.paint, (part, &branch), (spine, keep), on);
+                bark.add(out, &self.paint, (part, &branch), (spine, keep), (on, open));
             }
             (Maker::Leaf(maker), Shape::Leaf(leaf)) => {
                 if keeps {
@@ -138,9 +180,36 @@ impl<'a> Builder<'a> {
             (Maker::Blob(maker), Shape::Blob(blob)) => {
                 maker.add(out, &self.paint, part, &blob);
             }
+            (Maker::Cap(maker), Shape::Cap) => {
+                if let Some(under) = &self.under {
+                    let wood = self.paint.tint(part.key);
+                    maker.add(out, part, &under.skin, under.color, wood);
+                }
+            }
+            (Maker::Knot(maker), Shape::Knot(mark)) => {
+                if let Some(under) = &self.under {
+                    let colors = (under.color, self.paint.tint(part.key));
+                    maker.add(out, (part, &mark), &under.skin, colors);
+                }
+            }
             _ => {}
         }
     }
+}
+
+/// What a kind is made of when it is no card.
+fn surface(kind: Kind) -> Surface {
+    if kind.carries() || kind.sits_on_bark() {
+        Surface::Bark
+    } else {
+        Surface::Leaf
+    }
+}
+
+/// The branches whose ends have a cap.
+fn capped(plant: &Plant) -> BTreeSet<u32> {
+    let caps = plant.parts.iter().filter(|p| p.shape == Shape::Cap);
+    caps.filter_map(|p| p.parent).collect()
 }
 
 /// How the parts of a generator become cards, if they do.
@@ -195,7 +264,8 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
             NONE
         };
     }
-    let (atlas, pictures) = photograph(model, plant, &owners, &members, &cards, quality);
+    let open = capped(plant);
+    let (atlas, pictures) = photograph(model, plant, (&owners, &open), &members, &cards, quality);
 
     let mut out = Mesh {
         atlas,
@@ -206,7 +276,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     for parts in plant.parts.chunk_by(|a, b| a.generator == b.generator) {
         let index = parts[0].generator;
         let generator = &generators[index as usize];
-        let mut builder = Builder::new(generator, quality);
+        let mut builder = Builder::new(generators, index, quality);
         let pictures = pictures.get(&index);
         let start = out.indices.len() as u32;
         for (i, part) in parts.iter().enumerate() {
@@ -216,7 +286,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 break;
             }
             if owner == NONE {
-                builder.add(&mut out, plant, part);
+                builder.add(&mut out, plant, part, open.contains(&((at + i) as u32)));
             } else if let (true, Some(pictures), Some(card)) =
                 (owner as usize == at + i, pictures, cards[index as usize])
             {
@@ -240,8 +310,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 generator: index,
                 surface: match generator.kind {
                     _ if pictures.is_some() => Surface::Card,
-                    kind if kind.carries() => Surface::Bark,
-                    _ => Surface::Leaf,
+                    kind => surface(kind),
                 },
                 indices,
             });
@@ -255,7 +324,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
 fn photograph(
     model: &Model,
     plant: &Plant,
-    owners: &[u32],
+    (owners, open): (&[u32], &BTreeSet<u32>),
     members: &BTreeMap<u32, Vec<u32>>,
     cards: &[Option<Cards>],
     quality: Quality,
@@ -289,25 +358,20 @@ fn photograph(
         Quality::High
     };
     let mut builder: Option<(u32, Builder<'_>)> = None;
-    for (part, owner) in plant.parts.iter().zip(owners) {
+    for (i, (part, owner)) in plant.parts.iter().zip(owners).enumerate() {
         let Some(shot) = shots.get_mut(owner) else {
             continue;
         };
         let index = part.generator;
         if builder.as_ref().is_none_or(|b| b.0 != index) {
-            let generator = &model.generators()[index as usize];
-            builder = Some((index, Builder::new(generator, fine)));
+            builder = Some((index, Builder::new(model.generators(), index, fine)));
         }
         let Some((_, builder)) = &mut builder else {
             continue;
         };
         let start = shot.mesh.indices.len() as u32;
-        builder.add(&mut shot.mesh, plant, part);
-        let surface = if builder.generator.kind.carries() {
-            Surface::Bark
-        } else {
-            Surface::Leaf
-        };
+        builder.add(&mut shot.mesh, plant, part, open.contains(&(i as u32)));
+        let surface = surface(builder.generator.kind);
         let end = shot.mesh.indices.len() as u32;
         match shot.mesh.sections.last_mut() {
             Some(last) if last.generator == index => last.indices.end = end,
@@ -449,9 +513,12 @@ mod tests {
             (Kind::Frond, twig),
             (Kind::Leaf, twig),
             (Kind::Blob, twig),
+            (Kind::Cap, trunk),
+            (Kind::Knot, trunk),
         ] {
             let id = m.add(kind, "", on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", 5.);
+            m.generator_mut(id).unwrap().set_choice("ends", "all");
         }
         m
     }
@@ -522,7 +589,7 @@ mod tests {
         g.set_choice("cards", "always");
         g.set_number("pictures", 6.);
         let cards = mesh(&m, &plant, Quality::High);
-        assert_eq!(cards.sections.len(), 3, "trunk, cards and vine");
+        assert_eq!(cards.sections.len(), 5, "trunk, cards, vine, cap and knots");
         assert_eq!(cards.sections[1].surface, Surface::Card);
         assert_eq!(cards.sections[1].range().len(), 6 * 6);
         assert!(cards.triangles() * 2 < full.triangles());

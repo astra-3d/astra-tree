@@ -157,6 +157,50 @@ In the library: Leaf cloud, Cone tiers, Fruit.
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
 | Wind | Flutter | `flutter` | 0.05 | 0 to 1 |  | How far it trembles at full wind, as a share of its size. |
 
+## Cap
+
+In the library: Torn end, Sawn end, Hollow end.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Ends | `ends` | broken | broken, all |  | Closes only the ends that broke off, or every end. |
+| Shape | Rim | `rim` | 0.12 | 0 to 0.9 |  | Width of the bark around the bare wood, as a share of the radius. |
+| Shape | Rim height | `rim_height` | 0.12× | 0 to 2 |  | How far the bark stands up around the wood, compared to the radius. |
+| Shape | Middle | `depth` | 0.1× | -3 to 3 |  | Raises the wood in the middle, or hollows it out if it is negative. |
+| Shape | Slant | `slant` | 0° | 0 to 70 |  | Tilts the end to one side, as a saw or a storm leaves it. |
+| Shape | Splinters | `splinters` | 0.4× | 0 to 2 |  | How far torn wood stands out, compared to the radius. |
+| Shape | Splinter size | `splinter_size` | 0.3× | 0.05 to 2 |  | Width of the splinters compared to the radius. |
+| Segments | Rings | `rings` | 4 | 1 to 16 |  | Rings of the wood at high quality. |
+| Look | Colour | `color` | #c9a97a | a colour |  | The colour of the bare wood. The rim has that of the bark. |
+| Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. |
+
+## Knot
+
+In the library: Burls, Branch scars, Tree hollow.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
+| Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
+| Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
+| Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
+| Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the parts that are left out by chance. |
+| Shape | Form | `form` | burl | burl, scar, hollow |  | A round burl, the scar of a lost branch, or a dark hollow. |
+| Shape | Size | `size` | 0.15 m | 0 to 10 | ± P | Width of a knot, never more than the branch has. |
+| Shape | + Share of parent | `size_share` | 0 | 0 to 2 |  | Adds this share of the parent's radius at that place. |
+| Shape | Stretch | `stretch` | 1.2× | 0.1 to 6 | ± | Length along the branch compared to the width. |
+| Orientation | Roll | `roll` | 0° | -180 to 180 | ± | Turns the knot on the bark. |
+| Shape | Rise | `rise` | 0.25× | 0 to 1.5 |  | How far it stands out compared to its width. |
+| Shape | Lumps | `lumps` | 0.3 | 0 to 1 |  | How uneven the surface and the outline are. |
+| Shape | Lump size | `lump_size` | 0.5× | 0.05 to 2 |  | Size of the lumps compared to the knot. |
+| Segments | Rings | `rings` | 6 | 2 to 16 |  | Rings from the edge to the middle at high quality. |
+| Look | Colour | `color` | #8a6a4a | a colour |  | The colour of the wood in the middle. Around it is the bark of the branch. Only when `form` is scar or hollow. |
+| Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. Only when `form` is scar or hollow. |
+
 ## Examples
 
 - **Oak**: A wide crown on a short trunk with a flared foot.
