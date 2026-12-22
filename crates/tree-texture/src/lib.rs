@@ -93,8 +93,20 @@ impl PartialEq for Photo {
             return true;
         }
         match (&self.source, &other.source) {
-            (Source::Own { color: a, .. }, Source::Own { color: b, .. }) => {
-                self.name == other.name && self.mean == other.mean && a == b
+            (
+                Source::Own {
+                    color: a,
+                    normal: n,
+                    surface: s,
+                },
+                Source::Own {
+                    color: b,
+                    normal: m,
+                    surface: t,
+                },
+            ) => {
+                let same = self.name == other.name && self.mean == other.mean;
+                same && a == b && n == m && s == t
             }
             _ => false,
         }

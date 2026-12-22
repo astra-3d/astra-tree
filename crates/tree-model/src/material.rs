@@ -34,6 +34,8 @@ pub enum Step {
     Noise,
     /// Certain places of the plant: its foot, its cracks, its upper side.
     Place,
+    /// Short lines across the bark, as on cherries and birches.
+    Marks,
     /// Two masks as one.
     Combine,
 }
@@ -214,6 +216,36 @@ const PLACE: [Property; 3] = [
         "How wide its edge is.",
     ),
 ];
+const MARKS: [Property; 4] = [
+    Property::number(
+        (NODE, "size", "Length"),
+        0.08,
+        (0.005, 2.0),
+        (3, " m"),
+        "How far a line runs around the trunk.",
+    ),
+    Property::number(
+        (NODE, "thin", "Thinness"),
+        8.0,
+        (1.0, 40.0),
+        (1, "×"),
+        "How much longer than high they are.",
+    ),
+    Property::number(
+        (NODE, "amount", "Amount"),
+        0.35,
+        (0.0, 1.0),
+        (2, ""),
+        "How much they cover.",
+    ),
+    Property::number(
+        (NODE, "soft", "Softness"),
+        0.2,
+        (0.0, 1.0),
+        (2, ""),
+        "How wide their edges are.",
+    ),
+];
 const COMBINE: [Property; 1] = [Property::of(
     (NODE, "how", "How"),
     Holds::Choice(COMBINES),
@@ -222,7 +254,7 @@ const COMBINE: [Property; 1] = [Property::of(
 
 impl Step {
     /// Every kind of node.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Output,
         Self::Scan,
         Self::Plain,
@@ -231,6 +263,7 @@ impl Step {
         Self::Adjust,
         Self::Noise,
         Self::Place,
+        Self::Marks,
         Self::Combine,
     ];
     /// Its name in the editor.
@@ -244,6 +277,7 @@ impl Step {
             Self::Adjust => "Adjust",
             Self::Noise => "Noise",
             Self::Place => "Place",
+            Self::Marks => "Marks",
             Self::Combine => "Combine",
         }
     }
@@ -275,7 +309,7 @@ impl Step {
             Self::Adjust => ADJUST,
             Self::Combine => COMBINE,
             Self::Place => PLACE,
-            Self::Scan | Self::Plain | Self::Noise => &[],
+            Self::Scan | Self::Plain | Self::Noise | Self::Marks => &[],
         }
     }
     /// What it hands on. Nothing takes the output.
@@ -285,7 +319,7 @@ impl Step {
             Self::Scan | Self::Plain | Self::Blend | Self::Settle | Self::Adjust => {
                 Some(Wire::Layer)
             }
-            Self::Noise | Self::Place | Self::Combine => Some(Wire::Mask),
+            Self::Noise | Self::Place | Self::Marks | Self::Combine => Some(Wire::Mask),
         }
     }
     /// What can be set on it.
@@ -299,6 +333,7 @@ impl Step {
             Self::Adjust => &ADJUST,
             Self::Noise => &NOISE,
             Self::Place => &PLACE,
+            Self::Marks => &MARKS,
             Self::Combine => &COMBINE,
         }
     }
@@ -414,10 +449,19 @@ fn fits(value: &Value, p: &Property) -> Result<(), &'static str> {
 /// More than a material needs, and few enough to paint quickly.
 pub const MAX_NODES: usize = 64;
 
+/// Identifies a material within its model.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct MaterialId(pub u32);
+
 /// A surface as nodes and the wires between them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Material {
+    /// Its identity, which [`Model::add_material`](crate::Model::add_material) gives it.
+    pub(crate) id: MaterialId,
     /// What people call it.
     pub name: String,
     /// The id for the next node.
@@ -428,6 +472,7 @@ impl Material {
     /// A scan and the output that shows it.
     pub fn new(name: impl Into<String>) -> Self {
         let mut out = Self {
+            id: MaterialId::default(),
             name: name.into(),
             next: 0,
             nodes: Vec::new(),
@@ -450,6 +495,10 @@ impl Material {
             settings: BTreeMap::new(),
         });
         id
+    }
+    /// Its identity in the model.
+    pub fn id(&self) -> MaterialId {
+        self.id
     }
     /// All nodes.
     pub fn nodes(&self) -> &[Node] {

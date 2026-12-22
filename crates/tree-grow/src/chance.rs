@@ -1,6 +1,7 @@
 //! Random numbers that are looked up instead of drawn one after the other.
 
 /// Mixes the bits of a number (the finaliser of SplitMix64).
+#[inline]
 const fn mix(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -8,6 +9,7 @@ const fn mix(mut z: u64) -> u64 {
 }
 
 /// The key of something that belongs to `key`.
+#[inline]
 pub const fn child(key: u64, part: u64) -> u64 {
     mix(key ^ mix(part.wrapping_add(0x9E37_79B9_7F4A_7C15)))
 }
@@ -25,12 +27,14 @@ pub const fn salt(name: &str) -> u64 {
 }
 
 /// The random number from 0 to below 1 that `key` has for `salt`.
+#[inline]
 pub fn share(key: u64, salt: u64) -> f32 {
     // 24 bits are what an `f32` holds exactly.
     (child(key, salt) >> 40) as f32 / (1u32 << 24) as f32
 }
 
 /// The same from -1 to below 1.
+#[inline]
 pub fn signed(key: u64, salt: u64) -> f32 {
     share(key, salt) * 2. - 1.
 }

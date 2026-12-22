@@ -53,3 +53,5 @@
 | 2026-12-23 | Limbs can be drawn: a path with a thickness, in the file. The skeleton of Sakura is. | Chance never gave the few limbs that make a certain tree what it is, however many seeds were tried. |
 | 2026-12-23 | Sakura shows every group of blossoms where it grows at High, and twigs become cards only from Medium on. Groups have two to five large flowers. | Pictures of whole twigs looked like paddles from the side, and round groups of twenty flowers had one outline. |
 | 2026-12-23 | The sun of the viewport stands in front, and its sky is less blue. | Trunks were in their own shade, and pale petals looked lilac. |
+| 2026-12-23 | A material is worked out node by node for every pixel, and all scans in it lie in the same pieces. | Heights of all layers are known at every place, so one can lie in the cracks of another. Without a material, bark is painted as before. |
+| 2026-12-23 | A node makes short lines across the bark. | Cherries and birches are known by them, and scans are too small to show how they gather. |

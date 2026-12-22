@@ -169,7 +169,8 @@ struct Under {
 type Strips = BTreeMap<u32, (Photo, [f32; 3])>;
 
 /// Paints bark for the generators that want it and whose branches are not all sculpted.
-fn strips(generators: &[Generator], plant: &Plant, owners: &[u32], quality: Quality) -> Strips {
+fn strips(model: &Model, plant: &Plant, owners: &[u32], quality: Quality) -> Strips {
+    let generators = model.generators();
     let mut widest: BTreeMap<u32, f32> = BTreeMap::new();
     for (i, part) in plant.parts.iter().enumerate() {
         let Shape::Branch(branch) = part.shape else {
@@ -177,7 +178,7 @@ fn strips(generators: &[Generator], plant: &Plant, owners: &[u32], quality: Qual
         };
         let g = &generators[part.generator as usize];
         let shown = owners.get(i).is_none_or(|o| *o == NONE);
-        if shown && g.kind == Kind::Branch && Form::wanted(g) && !sculpted(generators, plant, i) {
+        if shown && g.kind == Kind::Branch && painted(g) && !sculpted(generators, plant, i) {
             let widest = widest.entry(part.generator).or_default();
             *widest = widest.max(branch.radius);
         }
@@ -188,6 +189,9 @@ fn strips(generators: &[Generator], plant: &Plant, owners: &[u32], quality: Qual
             .collect()
     };
     let alike = |a: &Generator, b: &Generator| {
+        if a.material.is_some() || b.material.is_some() {
+            return a.material == b.material && a.number("tiling") == b.number("tiling");
+        }
         let numbers = ["tiling", "second_share", "relief", "tint"];
         numbers.iter().all(|k| a.number(k) == b.number(k))
             && a.choice("second") == b.choice("second")
@@ -218,7 +222,13 @@ fn strips(generators: &[Generator], plant: &Plant, owners: &[u32], quality: Qual
             .collect();
         let key = child(salt("strip"), u64::from(g.id.0));
         let color = Paint::new(g).tint(key);
-        let (photo, _) = paint(&Form::strip(key, radius), g, &layers, color, quality);
+        let (photo, _) = paint(
+            &Form::strip(key, radius),
+            (g, g.material.and_then(|m| model.material(m))),
+            &layers,
+            color,
+            quality,
+        );
         let shade = [0, 1, 2].map(|i| f32::from(photo.mean[i]) / f32::from(color[i].max(1)));
         out.insert(index, (Photo::Own(photo.into()), shade));
     }
@@ -226,6 +236,7 @@ fn strips(generators: &[Generator], plant: &Plant, owners: &[u32], quality: Qual
 }
 
 struct Builder<'a> {
+    model: &'a Model,
     generators: &'a [Generator],
     strips: &'a Strips,
     quality: Quality,
@@ -244,7 +255,8 @@ struct Builder<'a> {
     viewer: Option<Vec3>,
 }
 impl<'a> Builder<'a> {
-    fn new(generators: &'a [Generator], strips: &'a Strips, index: u32, quality: Quality) -> Self {
+    fn new(model: &'a Model, strips: &'a Strips, index: u32, quality: Quality) -> Self {
+        let generators = model.generators();
         let g = &generators[index as usize];
         let shade = strips.get(&index).map(|s| s.1);
         let maker = match g.kind {
@@ -268,6 +280,7 @@ impl<'a> Builder<'a> {
             1.
         };
         Self {
+            model,
             generators,
             strips,
             quality,
@@ -348,7 +361,16 @@ impl<'a> Builder<'a> {
             })
             .collect();
         let color = self.paint.tint(part.key);
-        let (photo, relief) = paint(&form, self.generator, &layers, color, self.quality);
+        let (photo, relief) = paint(
+            &form,
+            (
+                self.generator,
+                (self.generator.material).and_then(|m| self.model.material(m)),
+            ),
+            &layers,
+            color,
+            self.quality,
+        );
         let mesh = form.mesh(self.quality, part.phase, photo.mean, &relief);
         self.bodies.push((mesh, Photo::Own(photo.into())));
     }
@@ -456,6 +478,11 @@ impl<'a> Builder<'a> {
             _ => {}
         }
     }
+}
+
+/// Whether its bark is painted, and no picture that repeats as it is.
+fn painted(g: &Generator) -> bool {
+    Form::wanted(g) || g.material.is_some()
 }
 
 /// Whether a part is a trunk of one piece.
@@ -584,7 +611,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     let open = capped(plant);
     let (atlas, pictures) = photograph(model, plant, (&owners, &open), &members, &cards, quality);
 
-    let strips = strips(generators, plant, &owners, quality);
+    let strips = strips(model, plant, &owners, quality);
     let mut out = Mesh {
         atlas,
         ..Mesh::default()
@@ -599,7 +626,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     }
     for (index, runs) in runs {
         let generator = &generators[index as usize];
-        let mut builder = Builder::new(generators, &strips, index, quality);
+        let mut builder = Builder::new(model, &strips, index, quality);
         let pictures = pictures.get(&index);
         let start = out.indices.len() as u32;
         for i in runs.into_iter().flatten() {
@@ -715,7 +742,7 @@ fn photograph(
         };
         let index = part.generator;
         if builder.as_ref().is_none_or(|b| b.0 != index) {
-            builder = Some((index, Builder::new(model.generators(), &plain, index, fine)));
+            builder = Some((index, Builder::new(model, &plain, index, fine)));
         }
         let Some((_, builder)) = &mut builder else {
             continue;

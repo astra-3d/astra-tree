@@ -1,4 +1,4 @@
-use crate::material::Material;
+use crate::material::{Material, MaterialId};
 use crate::properties::{Holds, Property, parse_color, properties, property};
 use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared};
 use serde::{Deserialize, Serialize};
@@ -199,6 +199,9 @@ pub struct Generator {
     /// those that would grow by chance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawn: Vec<Limb>,
+    /// For a [`Kind::Branch`], the surface it wears in place of its texture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<MaterialId>,
     /// Another seed makes other parts in the same style.
     #[serde(default)]
     pub seed: u32,
@@ -336,7 +339,7 @@ pub struct Model {
     generators: Vec<Generator>,
     /// Surfaces that people made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub materials: Vec<Material>,
+    materials: Vec<Material>,
 }
 
 /// More than a model for people needs, and few enough to handle quickly.
@@ -391,6 +394,7 @@ impl Model {
             form: None,
             picture: None,
             drawn: Vec::new(),
+            material: None,
             seed: 0,
             hidden: false,
             at: [0.; 2],
@@ -451,6 +455,7 @@ impl Model {
             form: None,
             picture: None,
             drawn: Vec::new(),
+            material: None,
             seed: id.0,
             hidden: false,
             at,
@@ -620,6 +625,36 @@ impl Model {
             }
         }
     }
+    /// The surfaces that people made.
+    pub fn materials(&self) -> &[Material] {
+        &self.materials
+    }
+    /// The material with this id.
+    pub fn material(&self, id: MaterialId) -> Option<&Material> {
+        self.materials.iter().find(|m| m.id == id)
+    }
+    /// The material with this id, to change it.
+    pub fn material_mut(&mut self, id: MaterialId) -> Option<&mut Material> {
+        self.materials.iter_mut().find(|m| m.id == id)
+    }
+    /// Keeps a material, for generators to wear.
+    pub fn add_material(&mut self, mut material: Material) -> Result<MaterialId, ModelError> {
+        let last = self.materials.iter().map(|m| m.id.0).max();
+        let id = last.map_or(Some(1), |id| id.checked_add(1));
+        let Some(id) = id.filter(|_| self.materials.len() < MAX_MATERIALS) else {
+            return Err(ModelError::Material("there are too many"));
+        };
+        material.id = MaterialId(id);
+        self.materials.push(material);
+        Ok(MaterialId(id))
+    }
+    /// Removes a material. What wore it shows its texture again.
+    pub fn remove_material(&mut self, id: MaterialId) {
+        self.materials.retain(|m| m.id != id);
+        for g in &mut self.generators {
+            g.material = g.material.filter(|m| *m != id);
+        }
+    }
     /// All different pictures in it.
     pub fn pictures(&self) -> Vec<&Picture> {
         let mut out: Vec<&Picture> = Vec::new();
@@ -700,6 +735,11 @@ impl Model {
             if g.form.is_some() && g.kind != Kind::Mesh {
                 return wrong("something else has a mesh of its own");
             }
+            if g.material
+                .is_some_and(|id| g.kind != Kind::Branch || self.material(id).is_none())
+            {
+                return wrong("a material is missing, or on something that wears none");
+            }
             if !g.drawn.is_empty() && g.kind != Kind::Branch {
                 return wrong("something else has drawn limbs");
             }
@@ -722,6 +762,10 @@ impl Model {
         }
         if self.materials.len() > MAX_MATERIALS {
             return wrong("there are too many materials");
+        }
+        let same = |i: usize, m: &Material| self.materials[..i].iter().any(|o| o.id == m.id);
+        if self.materials.iter().enumerate().any(|(i, m)| same(i, m)) {
+            return wrong("two materials have the same id");
         }
         self.materials.iter().try_for_each(Material::check)?;
         self.check_references()
@@ -764,6 +808,31 @@ mod tests {
             "\"kind\": \"reference\", \"target\": 99",
         );
         assert!(Model::from_json(&text).is_err());
+    }
+
+    #[test]
+    fn materials_are_worn_and_taken_off() {
+        let (mut m, [trunk, _, leaf]) = sample();
+        let a = m.add_material(Material::new("A")).unwrap();
+        let b = m.add_material(Material::new("B")).unwrap();
+        assert_ne!(a, b);
+        m.generator_mut(trunk).unwrap().material = Some(b);
+        assert_eq!(Model::from_json(&m.to_json()).unwrap(), m);
+        let mut bad = m.clone();
+        bad.generator_mut(leaf).unwrap().material = Some(a);
+        assert!(
+            Model::from_json(&bad.to_json()).is_err(),
+            "leaves have none"
+        );
+        let mut bad = m.clone();
+        bad.materials[0].id = b;
+        assert!(Model::from_json(&bad.to_json()).is_err(), "the same id");
+        m.remove_material(b);
+        assert_eq!(m.generator(trunk).unwrap().material, None);
+        m.generator_mut(trunk).unwrap().material = Some(b);
+        assert!(Model::from_json(&m.to_json()).is_err(), "it is missing");
+        while m.add_material(Material::new("")).is_ok() {}
+        assert_eq!(m.materials().len(), MAX_MATERIALS);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Plants to start from. Each is made of the same few generators, with other settings.
 
-use crate::{Curve, GeneratorId, Kind, Limb, Model};
+use crate::material::{Material, Step};
+use crate::{Curve, GeneratorId, Kind, Limb, Model, Value};
 
 /// A plant to start from.
 pub struct Example {
@@ -1071,6 +1072,209 @@ fn grown(
     id
 }
 
+/// A node of a material: what it does, its inputs by the number of the node that they come from,
+/// its numbers, and its colours and choices. The first one has the number 1.
+type Made<'a> = (
+    Step,
+    &'a [(&'a str, u32)],
+    &'a [(&'a str, f32)],
+    &'a [(&'a str, &'a str)],
+);
+/// Puts a material together. The last node is what is seen.
+fn made(name: &str, nodes: &[Made<'_>]) -> Material {
+    let mut m = Material::new(name);
+    let scan = m.nodes()[1].id;
+    m.remove(&[scan]);
+    // Each stands to the right of what it takes, below the others there.
+    let mut places: Vec<[f32; 2]> = Vec::new();
+    let mut ids = Vec::new();
+    for (step, inputs, numbers, texts) in nodes {
+        let id = m.add(*step).expect("there are few");
+        let from = |i: u32| i as usize - 1;
+        for &(key, i) in *inputs {
+            m.connect(id, key, Some(ids[from(i)]))
+                .expect("materials are put together correctly");
+        }
+        let after = inputs.iter().map(|&(_, i)| places[from(i)][0] + 1.);
+        let column = after.fold(0., f32::max);
+        let row = places.iter().filter(|p| p[0] == column).count();
+        places.push([column, row as f32]);
+        ids.push(id);
+        let node = m.node_mut(id).expect("just added");
+        node.at = [column * 220., row as f32 * 150.];
+        for &(key, v) in *numbers {
+            node.set(key, Value::Number(v));
+        }
+        for &(key, v) in *texts {
+            node.set(key, Value::Text(v.into()));
+        }
+    }
+    let output = m.output().id;
+    m.connect(output, "layer", ids.last().copied())
+        .expect("the last one is a layer");
+    let right = places.iter().map(|p| p[0]).fold(0., f32::max) + 1.;
+    m.node_mut(output).expect("every material has one").at = [right * 220., 0.];
+    m
+}
+
+/// The bark of an old cherry: reddish and silvery with pale lines across it, dark and cracked in
+/// its folds, with a little moss at its foot.
+fn old_cherry() -> Material {
+    made(
+        "Old cherry",
+        &[
+            (
+                Step::Scan,
+                &[],
+                &[("tint", 0.8), ("depth", 1.6)],
+                &[("scan", "cherry"), ("color", "#3c231c")],
+            ),
+            (
+                Step::Noise,
+                &[],
+                &[("size", 0.22), ("amount", 0.36), ("soft", 0.6)],
+                &[],
+            ),
+            (
+                Step::Adjust,
+                &[("layer", 1), ("mask", 2)],
+                &[("light", 1.3), ("colorful", 1.3)],
+                &[],
+            ),
+            (
+                Step::Noise,
+                &[],
+                &[("size", 0.4), ("amount", 0.52), ("soft", 0.7)],
+                &[],
+            ),
+            (
+                Step::Adjust,
+                &[("layer", 3), ("mask", 4)],
+                &[("light", 1.35), ("colorful", 0.25), ("rough", 0.85)],
+                &[],
+            ),
+            (
+                Step::Plain,
+                &[],
+                &[("rough", 0.75), ("grain", 0.9)],
+                &[("color", "#8f8078")],
+            ),
+            (
+                Step::Plain,
+                &[],
+                &[("rough", 0.8), ("grain", 0.7)],
+                &[("color", "#766660")],
+            ),
+            (
+                Step::Marks,
+                &[],
+                &[
+                    ("size", 0.07),
+                    ("thin", 9.),
+                    ("amount", 0.31),
+                    ("soft", 0.9),
+                ],
+                &[],
+            ),
+            (
+                Step::Settle,
+                &[("on", 5), ("top", 7), ("mask", 8)],
+                &[("amount", 0.62), ("thick", 2.)],
+                &[],
+            ),
+            (
+                Step::Marks,
+                &[],
+                &[
+                    ("size", 0.13),
+                    ("thin", 11.),
+                    ("amount", 0.27),
+                    ("soft", 0.6),
+                ],
+                &[],
+            ),
+            (
+                Step::Settle,
+                &[("on", 9), ("top", 6), ("mask", 10)],
+                &[("amount", 0.65), ("thick", 3.)],
+                &[],
+            ),
+            (
+                Step::Scan,
+                &[],
+                &[("tint", 0.85), ("depth", 1.1), ("size", 0.8)],
+                &[("scan", "craggy"), ("color", "#35231d")],
+            ),
+            (
+                Step::Place,
+                &[],
+                &[("amount", 0.45), ("soft", 0.5)],
+                &[("where", "hollows")],
+            ),
+            (
+                Step::Noise,
+                &[],
+                &[("size", 0.35), ("amount", 0.55), ("soft", 0.8)],
+                &[],
+            ),
+            (
+                Step::Combine,
+                &[("first", 13), ("second", 14)],
+                &[],
+                &[("how", "both")],
+            ),
+            (
+                Step::Blend,
+                &[("first", 11), ("second", 12), ("mask", 15)],
+                &[("share", 0.8), ("soft", 0.45)],
+                &[],
+            ),
+            (
+                Step::Place,
+                &[],
+                &[("amount", 0.42), ("soft", 0.6)],
+                &[("where", "hollows")],
+            ),
+            (
+                Step::Adjust,
+                &[("layer", 16), ("mask", 17)],
+                &[("light", 0.45)],
+                &[],
+            ),
+            (
+                Step::Place,
+                &[],
+                &[("amount", 0.4), ("soft", 0.8)],
+                &[("where", "foot")],
+            ),
+            (
+                Step::Place,
+                &[("layer", 16)],
+                &[("amount", 0.55), ("soft", 0.6)],
+                &[("where", "cracks")],
+            ),
+            (
+                Step::Combine,
+                &[("first", 19), ("second", 20)],
+                &[],
+                &[("how", "both")],
+            ),
+            (
+                Step::Scan,
+                &[],
+                &[("tint", 0.85), ("size", 0.5)],
+                &[("scan", "moss"), ("color", "#37331d")],
+            ),
+            (
+                Step::Settle,
+                &[("on", 18), ("top", 22), ("mask", 21)],
+                &[("amount", 0.6), ("thick", 6.)],
+                &[],
+            ),
+        ],
+    )
+}
+
 /// Limbs from points in metres and the radius there, each on the parent or on one before it.
 fn drawn(limbs: &[(Option<u16>, &[[f32; 4]])]) -> Vec<Limb> {
     let limb = |&(on, points): &(Option<u16>, &[[f32; 4]])| Limb {
@@ -1086,6 +1290,7 @@ fn sakura() -> Model {
     let mut m = Model::new("Sakura");
     m.seed = 7;
     let root = m.root();
+    let bark = m.add_material(old_cherry()).expect("it is the first");
     let g = m.generator_mut(root).expect("there is always a tree");
     g.set_number("ambient", 0.35);
     let trunk = grown(
@@ -1099,22 +1304,15 @@ fn sakura() -> Model {
             ("reach", 1.15, 0.),
             ("root_height", 0.75, 0.),
             ("uneven", 1., 0.),
-            ("dirt", 0.5, 0.),
+            ("dirt", 0., 0.),
             ("tiling", 2., 0.),
             ("sides", 28., 0.),
             ("winding", 38., 0.),
-            ("tint", 0.7, 0.),
-            ("second_share", 0.38, 0.),
-            ("relief", 1.8, 0.),
         ],
-        &[
-            ("texture", "cherry"),
-            ("color", "#50302a"),
-            ("body", "sculpted"),
-            ("second", "craggy"),
-        ],
+        &[("texture", "cherry"), ("body", "sculpted")],
         &[],
     );
+    m.generator_mut(trunk).expect("just added").material = Some(bark);
     m.generator_mut(trunk).expect("just added").drawn = drawn(&[(
         None,
         &[
@@ -1138,18 +1336,11 @@ fn sakura() -> Model {
             ("tiling", 1., 0.),
             ("ridges", 0.12, 0.),
             ("ridge_count", 4., 0.),
-            ("tint", 0.7, 0.),
-            ("second_share", 0.38, 0.),
-            ("relief", 1.8, 0.),
         ],
-        &[
-            ("texture", "cherry"),
-            ("color", "#50302a"),
-            ("body", "sculpted"),
-            ("second", "craggy"),
-        ],
+        &[("texture", "cherry"), ("body", "sculpted")],
         &[],
     );
+    m.generator_mut(limbs).expect("just added").material = Some(bark);
     m.generator_mut(limbs).expect("just added").drawn = drawn(&[
         (
             None,
@@ -1352,15 +1543,10 @@ fn sakura() -> Model {
             ("radius_share", 0.32, 0.),
             ("sides", 3., 0.),
             ("detail", 0.45, 0.),
-            ("tint", 0.7, 0.),
-            ("second_share", 0.38, 0.),
-            ("relief", 1.8, 0.),
         ],
         &[
             ("texture", "cherry"),
-            ("color", "#50302a"),
             ("body", "sculpted"),
-            ("second", "craggy"),
             ("mode", "interval"),
         ],
         &[("length", &[[0., 0.8], [0.4, 1.], [1., 0.45]])],
@@ -1369,6 +1555,7 @@ fn sakura() -> Model {
     g.change("radius", |s| {
         s.along = Curve::new([[0., 1.], [0.6, 0.55], [1., 0.08]])
     });
+    m.generator_mut(boughs).expect("just added").material = Some(bark);
     let twigs = grown(
         &mut m,
         (Kind::Branch, "Twigs", boughs),
