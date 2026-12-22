@@ -21,6 +21,8 @@ pub struct ShellMaker {
     /// The side it prefers.
     towards: Option<Vec3>,
     patch: f32,
+    /// Moss, and not snow or lichen in one colour.
+    grows: bool,
     lumps: f32,
     /// How long edges may be.
     grain: f32,
@@ -39,6 +41,7 @@ impl ShellMaker {
                 _ => None,
             },
             patch,
+            grows: g.texture().is_some(),
             lumps: g.number("lumps"),
             grain: patch * 0.4 / (g.number("detail") * quality.sides()),
         }
@@ -46,12 +49,25 @@ impl ShellMaker {
 
     /// How far inside the cover a place with this direction is: 1 and more is fully covered,
     /// and less than 0 is bare.
-    fn mask(&self, key: u64, at: Vec3, out: Vec3) -> f32 {
-        let chance = (0.5 + 0.8 * noise(key, at / self.patch + Vec3::splat(512.))).clamp(0., 1.);
+    /// `inside` is how far it is from the ends of the shell, in patches.
+    fn mask(&self, key: u64, at: Vec3, out: Vec3, inside: f32) -> f32 {
+        let place = at / self.patch + Vec3::splat(512.);
+        let small = noise(key, place * 2.7 + Vec3::splat(64.));
+        let chance = (0.5 + 0.8 * noise(key, place) + 0.35 * small).clamp(0., 1.);
         let score = match self.towards {
-            Some(side) => 0.8 * out.dot(side).max(0.) + 0.2 * chance,
+            // Snow lies evenly; what grows does so in patches.
+            Some(side) => {
+                let even = if side.y > 0.5 && !self.grows {
+                    0.8
+                } else {
+                    0.5
+                };
+                even * out.dot(side).max(0.) + (1. - even) * chance
+            }
             None => chance,
         };
+        // It thins out towards its ends, where only the best places are left.
+        let score = score - 0.6 * (1. - inside).max(0.);
         // Everything at 1 and nothing at 0, with soft edges between.
         let limit = 1. - 1.2 * self.cover;
         if self.cover == 0. {
@@ -101,7 +117,11 @@ impl ShellMaker {
                 let mask = if r == 0 || r == last {
                     BARE
                 } else {
-                    self.mask(key, on.position, on.out)
+                    // The ends of the branch itself are no ends of what grows on it.
+                    let from = |bare: bool, gap: f32| if bare { gap } else { 1. };
+                    let inside = from(start > 0., place - start).min(from(end < 1., end - place));
+                    let patches = inside * skin.length / self.patch;
+                    self.mask(key, on.position, on.out, patches / 2.)
                 };
                 let small = on.position * (3. / self.patch) + Vec3::splat(512.);
                 let lump = 1. + self.lumps * noise(rough, small);

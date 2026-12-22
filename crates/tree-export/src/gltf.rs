@@ -207,7 +207,7 @@ impl File {
             "doubleSided": surface.is_thin(),
             "pbrMetallicRoughness": {
                 "metallicFactor": 0.,
-                "roughnessFactor": if surface == Surface::Bark { 0.95 } else { 0.65 },
+                "roughnessFactor": if surface == Surface::Bark || surface == Surface::Solid && of.texture.is_some() { 0.95 } else { 0.65 },
             },
         });
         const PNG: &str = "image/png";

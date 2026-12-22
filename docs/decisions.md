@@ -38,3 +38,5 @@
 | 2026-12-22 | Faces of cubes are joined, but for Cinematic, where they look alike and move alike. The picture brings the tones of single cubes. | A tree for a game should have 10,000 to 20,000 triangles; one face for each side of a cube took 90,000. |
 | 2026-12-23 | Cards fold along their branch, and always show the side of it that gets light. | Flat ones are thin lines from the side, and half of them were lit from behind. |
 | 2026-12-23 | The Oak is one model for games and films: cards from High down, every leaf at Cinematic. | A studio needs both of the same tree, and 20,000 to 40,000 triangles is what one near the camera may cost. |
+| 2026-12-23 | Moss grows in patches that thin out towards its ends; snow stays even. | Moss that followed the side of a trunk alone was a board with straight edges. |
+| 2026-12-23 | Layers of bark are mixed here and baked into plain textures on export. Engines add only light, wind, wetness and snow. | Only this program knows where roots, forks and shaded sides are, and a plain texture works in every engine. |
