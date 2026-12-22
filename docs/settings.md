@@ -53,10 +53,11 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Skin | Flare height | `flare_height` | 0.4 m | 0.01 to 5 |  | How high the wider base reaches. |
 | Skin | Ridges | `ridges` | 0 | 0 to 1 |  | Depth of the ridges that run up from the roots, strongest in the flare. |
 | Skin | Ridge count | `ridge_count` | 5 | 2 to 16 |  | Number of ridges around the base. |
-| Skin | Body | `body` | round | round, sculpted |  | Round with a texture that repeats, or sculpted: roots, knots and moss become one piece with the trunk, with a picture of its own. Only for what grows from the ground, up to three of each. |
+| Skin | Body | `body` | round | round, sculpted |  | Round with a texture that repeats, or sculpted: roots, knots and moss become one piece with the trunk, with a picture of its own. For what grows from the ground, up to three of each. Branches on it share one picture of the same kind. |
 | Skin | Root reach | `reach` | 1 m | 0 to 10 |  | How far roots run out from the trunk before they go under. The ridge count says how many there are. Only when `body` is sculpted. |
 | Skin | Root height | `root_height` | 0.7 m | 0 to 5 |  | How high up the trunk roots begin. Only when `body` is sculpted. |
 | Skin | Uneven | `uneven` | 0.5 | 0 to 1 |  | How far the trunk is from round. Only when `body` is sculpted. |
+| Skin | Twist | `winding` | 0° | -180 to 180 |  | How far its muscles and its bark wind around the trunk on each metre. Only when `body` is sculpted. |
 | Skin | Bark depth | `relief` | 1× | 0 to 4 |  | How deep the cracks of its bark are. Only when `body` is sculpted. |
 | Skin | Second bark | `second` | none | none, furrowed, plated, scaly, ridged, smooth, patchy, craggy, weathered, cherry, pine |  | Another bark that takes over in pieces, such as a weathered one. Only when `body` is sculpted. |
 | Skin | Second share | `second_share` | 0.3 | 0 to 1 |  | How much of the trunk has the second bark. Only when `second` is furrowed or plated or scaly or ridged or smooth or patchy or craggy or weathered or cherry or pine. |
@@ -142,8 +143,8 @@ In the library: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Nee
 | Shape | Droop | `droop` | 15° | -180 to 180 | ± | How far the leaf bends down towards its tip. |
 | Orientation | Face the sky | `sky` | 0.5 | 0 to 1 |  | Turns the upper side towards the light. |
 | Shape | Stalk | `stalk` | 0.1 | 0 to 2 |  | Distance to the surface of the branch, as a share of the size. |
-| Look | Texture | `texture` | drawn | drawn, own, oak, dry oak, maple, ivy, round, toothed, long, spray |  | Leaves from photos, drawn with the outline above, or a picture of your own. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or oak or dry oak or maple or ivy or round or toothed or long or spray. |
+| Look | Texture | `texture` | drawn | drawn, own, oak, dry oak, maple, ivy, round, toothed, long, spray, blossom |  | Leaves from photos, drawn with the outline above, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or oak or dry oak or maple or ivy or round or toothed or long or spray or blossom. |
 | Look | Colour | `color` | #55803a | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.3 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
@@ -369,3 +370,4 @@ In the library: Own mesh.
 - **Game maple**: Every twig is a card, ready for a game.
 - **Old stump**: Torn wood, moss, mushrooms and a hollow, among fallen leaves.
 - **Sunflower**: Petals and seeds on a zone, which side stems repeat.
+- **Sakura**: An old cherry in blossom, leaning and twisted, for games at High.

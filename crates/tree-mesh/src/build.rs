@@ -15,8 +15,8 @@ use crate::shell::ShellMaker;
 use crate::skin::Skin;
 use crate::{Mesh, Quality, Section, Surface, shade};
 use std::collections::{BTreeMap, BTreeSet};
-use tree_grow::chance::{salt, share};
-use tree_grow::{Part, Plant, Shape, Vec3};
+use tree_grow::chance::{child, salt, share};
+use tree_grow::{Part, Plant, Quat, Shape, Vec3};
 use tree_model::{Generator, Kind, Model};
 use tree_texture::Photo;
 
@@ -165,8 +165,69 @@ struct Under {
     skin: Skin,
     color: [u8; 4],
 }
+/// Pictures of layered bark that the branches of a generator share, by its place in the model.
+type Strips = BTreeMap<u32, (Photo, [f32; 3])>;
+
+/// Paints bark for the generators that want it and whose branches are not all sculpted.
+fn strips(generators: &[Generator], plant: &Plant, owners: &[u32], quality: Quality) -> Strips {
+    let mut widest: BTreeMap<u32, f32> = BTreeMap::new();
+    for (i, part) in plant.parts.iter().enumerate() {
+        let Shape::Branch(branch) = part.shape else {
+            continue;
+        };
+        let g = &generators[part.generator as usize];
+        let shown = owners.get(i).is_none_or(|o| *o == NONE);
+        if shown && g.kind == Kind::Branch && Form::wanted(g) && !sculpted(generators, plant, i) {
+            let widest = widest.entry(part.generator).or_default();
+            *widest = widest.max(branch.radius);
+        }
+    }
+    let covers = |on: &Generator| -> Vec<&Generator> {
+        let all = generators.iter();
+        all.filter(|g| g.kind == Kind::Shell && g.parent == Some(on.id))
+            .collect()
+    };
+    let alike = |a: &Generator, b: &Generator| {
+        let numbers = ["tiling", "second_share", "relief", "tint"];
+        numbers.iter().all(|k| a.number(k) == b.number(k))
+            && a.choice("second") == b.choice("second")
+            && a.color("color") == b.color("color")
+            && a.texture() == b.texture()
+    };
+    let mut out = Strips::new();
+    for (index, radius) in widest {
+        let g = &generators[index as usize];
+        // Branches with the bark of what they grow on share its picture as well.
+        let on = generators.iter().position(|o| Some(o.id) == g.parent);
+        let on = on.filter(|on| covers(g).is_empty() && alike(g, &generators[*on]));
+        if let Some(same) = on.and_then(|on| out.get(&(on as u32)).cloned()) {
+            out.insert(index, same);
+            continue;
+        }
+        let layers: Vec<Layer> = (covers(g).into_iter())
+            .map(|shell| {
+                let key = child(salt("strip"), u64::from(shell.id.0));
+                Layer {
+                    shell: ShellMaker::new(shell, quality),
+                    key,
+                    range: [0., 1.],
+                    color: Paint::new(shell).tint(key),
+                    photo: shell.texture(),
+                }
+            })
+            .collect();
+        let key = child(salt("strip"), u64::from(g.id.0));
+        let color = Paint::new(g).tint(key);
+        let (photo, _) = paint(&Form::strip(key, radius), g, &layers, color, quality);
+        let shade = [0, 1, 2].map(|i| f32::from(photo.mean[i]) / f32::from(color[i].max(1)));
+        out.insert(index, (Photo::Own(photo.into()), shade));
+    }
+    out
+}
+
 struct Builder<'a> {
     generators: &'a [Generator],
+    strips: &'a Strips,
     quality: Quality,
     /// What the part before sat on, as the next one often sits on it too.
     under: Option<Under>,
@@ -179,10 +240,13 @@ struct Builder<'a> {
     keep: (f32, f32),
     /// Sculpted trunks, which have a picture each.
     bodies: Vec<(Mesh, Photo)>,
+    /// Where a picture is taken from. Leaves turn towards it, or many would be slivers in it.
+    viewer: Option<Vec3>,
 }
 impl<'a> Builder<'a> {
-    fn new(generators: &'a [Generator], index: u32, quality: Quality) -> Self {
+    fn new(generators: &'a [Generator], strips: &'a Strips, index: u32, quality: Quality) -> Self {
         let g = &generators[index as usize];
+        let shade = strips.get(&index).map(|s| s.1);
         let maker = match g.kind {
             Kind::Leaf => Maker::Leaf(LeafMaker::new(g, quality)),
             Kind::Frond => Maker::Frond(FrondMaker::new(g, quality)),
@@ -193,7 +257,9 @@ impl<'a> Builder<'a> {
             Kind::Shell => Maker::Shell(ShellMaker::new(g, quality)),
             Kind::Fin => Maker::Fin(FinMaker::new(g, quality), Paint::of(g, "under")),
             Kind::Mesh => Maker::Own(OwnMaker::new(g, quality)),
-            Kind::Branch | Kind::Vine => Maker::Bark(Bark::new(g, quality), Vec::new()),
+            Kind::Branch | Kind::Vine => {
+                Maker::Bark(Bark::new(g, quality).wearing(shade), Vec::new())
+            }
             Kind::Tree | Kind::Zone | Kind::Reference => Maker::Nothing,
         };
         let share = if g.kind == Kind::Leaf {
@@ -203,6 +269,7 @@ impl<'a> Builder<'a> {
         };
         Self {
             generators,
+            strips,
             quality,
             under: None,
             generator: g,
@@ -211,6 +278,7 @@ impl<'a> Builder<'a> {
             wood: Mesh::default(),
             keep: (share, 1. / share.sqrt()),
             bodies: Vec::new(),
+            viewer: None,
         }
     }
     fn keeps(&self, part: &Part) -> bool {
@@ -227,21 +295,23 @@ impl<'a> Builder<'a> {
             return;
         };
         let g = &self.generators[on.generator as usize];
-        let mut skin = Skin::new(&Bark::new(g, self.quality), &branch, plant.spine(on));
+        let shade = self.strips.get(&on.generator).map(|s| s.1);
+        let bark = Bark::new(g, self.quality).wearing(shade);
+        let mut skin = Skin::new(&bark, &branch, plant.spine(on));
         if sculpted(self.generators, plant, index as usize) {
             skin = skin.on(self.form(plant, index as usize, &branch));
         }
         self.under = Some(Under {
             part: index,
             skin,
-            color: Paint::new(g).tint(on.key),
+            color: bark.color(&Paint::new(g), on.key),
         });
     }
     /// The form of a sculpted trunk, with its knots.
     fn form(&self, plant: &Plant, index: usize, branch: &tree_grow::Branch) -> Form {
         let part = &plant.parts[index];
         let g = &self.generators[part.generator as usize];
-        let mut form = Form::new(g, part.key, branch, plant.spine(part));
+        let mut form = Form::new(g, part.key, (branch, plant.spine(part)), self.quality);
         for on in plant
             .parts
             .iter()
@@ -304,6 +374,13 @@ impl<'a> Builder<'a> {
         {
             return;
         }
+        // The same for branches with a picture that has it.
+        if self.generator.kind == Kind::Shell
+            && (part.parent)
+                .is_some_and(|on| (self.strips).contains_key(&plant.parts[on as usize].generator))
+        {
+            return;
+        }
         let keeps = self.keeps(part);
         if self.generator.kind.sits_on_bark() {
             self.look_under(plant, part);
@@ -324,7 +401,15 @@ impl<'a> Builder<'a> {
                     (on, open),
                 );
             }
-            (Maker::Leaf(maker), Shape::Leaf(leaf)) => {
+            (Maker::Leaf(maker), Shape::Leaf(mut leaf)) => {
+                if let Some(viewer) = self.viewer {
+                    /// How far leaves turn: 1 is flat like in a herbarium.
+                    const TURN: f32 = 0.55;
+                    let up = leaf.rotation * Vec3::Y;
+                    let to = if up.dot(viewer) < 0. { -viewer } else { viewer };
+                    let turned = up.lerp(to, TURN).normalize_or(up);
+                    leaf.rotation = Quat::from_rotation_arc(up, turned) * leaf.rotation;
+                }
                 if keeps {
                     maker.add(out, &self.paint, part, &leaf, self.keep.1);
                 }
@@ -399,12 +484,16 @@ fn surface(g: &Generator) -> Surface {
 }
 
 /// The texture of a generator. What swells out of bark has that of the bark.
-fn texture(generators: &[Generator], g: &Generator) -> Option<Photo> {
+fn texture(generators: &[Generator], strips: &Strips, g: &Generator) -> Option<Photo> {
     let on = match g.kind {
-        Kind::Cap | Kind::Knot => generators.iter().find(|p| Some(p.id) == g.parent),
-        _ => Some(g),
+        Kind::Cap | Kind::Knot => g.parent?,
+        _ => g.id,
     };
-    on.and_then(Generator::texture)
+    let index = generators.iter().position(|p| p.id == on)?;
+    match strips.get(&(index as u32)) {
+        Some((photo, _)) => Some(photo.clone()),
+        None => generators[index].texture(),
+    }
 }
 
 /// The branches whose ends have a cap.
@@ -421,6 +510,8 @@ struct Cards {
     planes: usize,
     /// How far both halves bend down.
     fold: f32,
+    /// Rows along it, which let it bend that way as well.
+    rows: usize,
 }
 impl Cards {
     fn of(g: &Generator, quality: Quality) -> Option<Self> {
@@ -445,6 +536,7 @@ impl Cards {
                     } else {
                         0.
                     },
+                    rows: if quality >= Quality::High { 2 } else { 1 },
                 })
             }
             Kind::Leaf => match g.choice("style") {
@@ -457,6 +549,7 @@ impl Cards {
                 pictures: 1,
                 planes,
                 fold: 0.,
+                rows: 1,
             }),
             _ => None,
         }
@@ -488,6 +581,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     let open = capped(plant);
     let (atlas, pictures) = photograph(model, plant, (&owners, &open), &members, &cards, quality);
 
+    let strips = strips(generators, plant, &owners, quality);
     let mut out = Mesh {
         atlas,
         ..Mesh::default()
@@ -502,7 +596,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     }
     for (index, runs) in runs {
         let generator = &generators[index as usize];
-        let mut builder = Builder::new(generators, index, quality);
+        let mut builder = Builder::new(generators, &strips, index, quality);
         let pictures = pictures.get(&index);
         let start = out.indices.len() as u32;
         for i in runs.into_iter().flatten() {
@@ -526,7 +620,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                     // Of the leaves in the picture, which are small beside it.
                     _ => 0.02,
                 };
-                let how = (card.planes, card.fold, builder.keep.1, flutter);
+                let how = (card.planes, (card.fold, card.rows), builder.keep.1, flutter);
                 pictures[pick].add(&mut out, &builder.paint, plant, part, how);
             }
         }
@@ -542,7 +636,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 texture: if pictures.is_some() {
                     None
                 } else {
-                    texture(generators, generator)
+                    texture(generators, &strips, generator)
                 },
                 indices,
             });
@@ -610,6 +704,7 @@ fn photograph(
     } else {
         Quality::High
     };
+    let plain = Strips::new();
     let mut builder: Option<(u32, Builder<'_>)> = None;
     for (i, (part, owner)) in plant.parts.iter().zip(owners).enumerate() {
         let Some(shot) = shots.get_mut(owner) else {
@@ -617,15 +712,16 @@ fn photograph(
         };
         let index = part.generator;
         if builder.as_ref().is_none_or(|b| b.0 != index) {
-            builder = Some((index, Builder::new(model.generators(), index, fine)));
+            builder = Some((index, Builder::new(model.generators(), &plain, index, fine)));
         }
         let Some((_, builder)) = &mut builder else {
             continue;
         };
         let start = shot.mesh.indices.len() as u32;
+        builder.viewer = Some(shot.frame[2]);
         builder.add(&mut shot.mesh, plant, i, open.contains(&(i as u32)));
         let surface = surface(builder.generator);
-        let texture = texture(model.generators(), builder.generator);
+        let texture = texture(model.generators(), &plain, builder.generator);
         let end = shot.mesh.indices.len() as u32;
         match shot.mesh.sections.last_mut() {
             Some(last)
@@ -684,17 +780,20 @@ fn bounds(mesh: &Mesh) -> [[f32; 3]; 2] {
 mod tests {
     /// What games can afford, and a tree for films from the same model.
     #[test]
-    fn the_oak_fits_into_a_game_and_a_film() {
-        let oak = tree_model::examples::EXAMPLES
-            .iter()
-            .find(|e| e.name == "Oak");
-        let model = (oak.unwrap().model)();
-        let plant = grow(&model, Limits::default());
-        let count = |quality| super::finished(&model, &plant, quality, true).triangles();
-        assert!((20_000..40_000).contains(&count(Quality::High)));
-        assert!(count(Quality::Medium) < 20_000);
-        assert!(count(Quality::Low) < 10_000);
-        assert!(count(Quality::Cinematic) > 2_000_000);
+    fn large_trees_fit_into_a_game_and_a_film() {
+        for name in ["Oak", "Sakura"] {
+            let example = EXAMPLES.iter().find(|e| e.name == name);
+            let model = (example.unwrap().model)();
+            let plant = grow(&model, Limits::default());
+            let count = |quality| super::finished(&model, &plant, quality, true).triangles();
+            let high = count(Quality::High);
+            assert!((20_000..40_000).contains(&high), "{name}: {high}");
+            assert!(count(Quality::Medium) < 20_000, "{name}");
+            assert!(count(Quality::Low) < 10_000, "{name}");
+            // Every leaf is there, and the oak has the bark in its mesh as well.
+            let least = if name == "Oak" { 2_000_000 } else { 500_000 };
+            assert!(count(Quality::Cinematic) > least, "{name}");
+        }
     }
 
     use super::*;

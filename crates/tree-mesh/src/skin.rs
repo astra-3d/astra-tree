@@ -2,7 +2,7 @@
 //!
 //! At a low quality a round trunk has few sides, so what follows the ideal circle would float
 //! above some places and vanish under others. Everything here asks for the triangles instead.
-use crate::bark::{Bark, around};
+use crate::bark::{Bark, Lay, around};
 use crate::sculpt::Form;
 use crate::{Mesh, Vertex};
 use std::f32::consts::TAU;
@@ -20,6 +20,8 @@ pub struct Skin {
     square: f32,
     /// What a sculpted trunk has instead of rings.
     form: Option<Form>,
+    /// How a picture that goes around once lies on it.
+    lay: Option<Lay>,
 }
 /// A place on bark.
 #[derive(Clone, Copy)]
@@ -50,6 +52,7 @@ impl Skin {
             tiling: bark.tiling,
             square: TAU * branch.radius / bark.shape,
             form: None,
+            lay: bark.lay(branch, spine),
         }
     }
     /// The skin of a sculpted trunk.
@@ -102,10 +105,19 @@ impl Skin {
             radius: away.length(),
             swing: a.swing + (b.swing - a.swing) * t,
             // Not brought back into one turn, or a knot across the seam would tear.
-            uv: [
-                angle / TAU * self.tiling,
-                place * self.length / self.square * self.tiling,
-            ],
+            uv: match &self.lay {
+                Some(lay) => {
+                    let last = lay.along.len() - 1;
+                    let x = place * last as f32;
+                    let i = (x as usize).min(last - 1);
+                    let (a, b) = (lay.along[i], lay.along[i + 1]);
+                    [angle / TAU - lay.up, a + (b - a) * (x - i as f32)]
+                }
+                None => [
+                    angle / TAU * self.tiling,
+                    place * self.length / self.square * self.tiling,
+                ],
+            },
         }
     }
 }

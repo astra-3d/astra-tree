@@ -18,7 +18,7 @@
 pub mod chance;
 mod grow;
 
-pub use glam::{Quat, Vec2, Vec3};
+pub use glam::{Mat3, Quat, Vec2, Vec3};
 pub use grow::{Limits, grow};
 
 /// A plant before it has a surface.

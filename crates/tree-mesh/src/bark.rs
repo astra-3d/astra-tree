@@ -1,5 +1,6 @@
 //! The skin of branches: rings around their points.
 use crate::paint::Paint;
+use crate::sculpt::STRIP;
 use crate::{Mesh, Quality, Vertex};
 use std::f32::consts::TAU;
 use tree_grow::{Branch, Part, Point, Vec3};
@@ -21,8 +22,53 @@ pub struct Bark {
     /// Its picture, width compared to height.
     pub shape: f32,
     blend: f32,
+    /// How much darker than its colour is what it is painted with, if a picture goes around it
+    /// once.
+    strip: Option<[f32; 3]>,
+}
+/// Where a picture that goes around once lies on a branch.
+pub struct Lay {
+    /// Its upper side, as a share of a turn.
+    pub up: f32,
+    /// How far along the picture each point of the spine is.
+    pub along: Vec<f32>,
 }
 impl Bark {
+    /// Wears a picture that was painted for all branches of a generator.
+    pub fn wearing(mut self, strip: Option<[f32; 3]>) -> Self {
+        if strip.is_some() {
+            self.tiling = 1.;
+            self.strip = strip;
+        }
+        self
+    }
+    /// The colour of a corner.
+    pub fn color(&self, paint: &Paint, key: u64) -> [u8; 4] {
+        let [r, g, b, a] = paint.tint(key);
+        let [x, y, z] = self.strip.unwrap_or([1.; 3]);
+        let byte = |c: u8, share: f32| (f32::from(c) * share).round().min(255.) as u8;
+        [byte(r, x), byte(g, y), byte(b, z), a]
+    }
+    /// Bark gets finer where a branch gets thinner, so it is as long as it is wide everywhere.
+    pub fn lay(&self, branch: &Branch, spine: &[Point]) -> Option<Lay> {
+        self.strip?;
+        let step = branch.length / (spine.len() - 1) as f32;
+        // Not all branches start at the same place of the picture.
+        let start = branch.length * 7.31;
+        let mut at = start - start.floor();
+        let along = (spine.iter())
+            .map(|p| {
+                let now = at;
+                at += step / (TAU * p.radius.max(0.3 * branch.radius) * STRIP);
+                now
+            })
+            .collect();
+        let up = spine[spine.len() / 4].rotation.inverse() * Vec3::Y;
+        Some(Lay {
+            up: libm::atan2f(up.y, up.x) / TAU,
+            along,
+        })
+    }
     pub fn new(g: &Generator, quality: Quality) -> Self {
         let sides = (g.number("sides") * quality.sides()).round() as usize;
         Self {
@@ -32,6 +78,7 @@ impl Bark {
             tiling: g.number("tiling").round().max(1.),
             shape: g.texture().map_or(1., |t| t.wide),
             blend: g.number("blend"),
+            strip: None,
         }
     }
 
@@ -74,7 +121,8 @@ impl Bark {
         (on, open): (Option<Point>, bool),
     ) {
         let sides = self.sides;
-        let color = paint.tint(part.key);
+        let color = self.color(paint, part.key);
+        let lay = self.lay(branch, spine);
         // Close to the parent, normals become those of the parent, which hides the seam.
         let reach = self.blend * branch.radius;
         let joint = on.filter(|_| reach > 0.).map(|on| {
@@ -100,7 +148,11 @@ impl Bark {
             let slope = (spine[a].radius - spine[b].radius) / ((b - a).max(1) as f32 * step);
             let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| p.rotation * v);
             // Bark that is as wide as it is high at the base.
-            let v = i as f32 * step / around * self.tiling * self.shape;
+            let v = match &lay {
+                Some(lay) => lay.along[i],
+                None => i as f32 * step / around * self.tiling * self.shape,
+            };
+            let start = lay.as_ref().map_or(0., |l| l.up);
             for side in 0..=sides {
                 let u = side as f32 / sides as f32;
                 // The last corner is the first one again, with the other end of the bark.
@@ -122,7 +174,7 @@ impl Bark {
                 out.vertices.push(Vertex {
                     position: place.to_array(),
                     normal: normal.to_array(),
-                    uv: [u * self.tiling, v],
+                    uv: [u * self.tiling - start, v],
                     color,
                     turn: [0.; 2],
                     wind: [0., p.swing, 0., part.phase],

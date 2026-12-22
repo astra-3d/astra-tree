@@ -11,7 +11,7 @@ mod icons;
 mod library;
 mod overlay;
 mod parts;
-mod viewer;
+pub mod viewer;
 
 use astra::layout::Axis;
 use astra::reactive::{Signal, signal};
@@ -26,7 +26,7 @@ use grower::{Grower, Job};
 use parts::{Grip, Press};
 use std::sync::Arc;
 use tree_model::Model;
-use viewer::Options;
+use viewer::{Eye, Options};
 
 /// Panels, as the user sized and hid them.
 #[derive(Clone, Copy)]
@@ -260,16 +260,17 @@ impl Window {
 }
 
 /// The window with a model. `patient` waits for the plant before the second frame, for
-/// screenshots and tests.
+/// screenshots and tests. Without an `eye`, the whole plant is seen.
 pub fn root(
     model: Model,
     file: Option<std::path::PathBuf>,
-    quality: usize,
+    (quality, eye): (usize, Option<Eye>),
     patient: bool,
 ) -> Element {
     let document = Document::with_file(model, file);
     document.quality.set(quality);
     let options = Options::new();
+    options.eye.set(eye);
     let panels = Panels::new();
     let window = Window {
         document,

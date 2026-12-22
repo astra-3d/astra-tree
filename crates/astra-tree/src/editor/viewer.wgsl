@@ -147,10 +147,11 @@ fn embossed(v: Out, bump: vec3<f32>, much: f32) -> vec3<f32> {
     let du = dpdx(v.uv);
     let dv = dpdy(v.uv);
     let across = normalize(dx * dv.y - dy * du.y + vec3(1e-7));
-    let along = normalize(dy * du.x - dx * dv.x + vec3(1e-7));
     let turn = sign(du.x * dv.y - du.y * dv.x);
+    // At a right angle, as engines have it.
+    let along = cross(normalize(v.normal), across);
     return normalize(v.normal) * max(bump.z, 0.2)
-        + (across * bump.x + along * bump.y) * turn * much;
+        + (across * turn * bump.x + along * turn * bump.y) * much;
 }
 /// How much of the light a rough surface throws back like a mirror.
 fn shine(n: vec3<f32>, look: vec3<f32>, rough: f32) -> f32 {
@@ -209,7 +210,9 @@ fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
     // Light runs around soft crowns, and through leaves that are lit from behind.
     let front = max(facing * 0.8 + 0.2, 0.);
     let through = max(-facing, 0.) * 0.45 + pow(max(dot(-look, scene.sun.xyz), 0.), 4.) * 0.5;
-    let glow = base * vec3(1.15, 1.2, 0.5) * through;
+    // Green leaves glow yellowish, and petals in their own colour.
+    let green = clamp((base.g - max(base.r, base.b)) / max(base.g, 0.001) * 4., 0., 1.);
+    let glow = base * mix(vec3(1.), vec3(1.15, 1.2, 0.5), green) * through;
     let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 24.) * 0.06;
     let light = (base * front + glow + shine) * SUN * open * mix(0.45, 1., v.color.a);
     return shown(marked(light + base * around(n, v.color.a), v.chosen));
@@ -225,7 +228,11 @@ fn card(v: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
     let n = embossed(v, bump, 0.8);
     let sharp = fwidth(picture.a);
-    let edge = clamp((picture.a - 0.4) / max(sharp, 0.001) + 0.5, 0., 1.);
+    // Seen from its edge, a card is only streaks.
+    let flat_normal = normalize(cross(dpdx(v.position), dpdy(v.position)));
+    let seen = abs(dot(flat_normal, normalize(scene.eye.xyz - v.position)));
+    let limit = mix(1.6, 0.4, smoothstep(0.04, 0.28, seen));
+    let edge = clamp((picture.a - limit) / max(sharp, 0.001) + 0.5, 0., 1.);
     if edge < 0.05 {
         discard;
     }

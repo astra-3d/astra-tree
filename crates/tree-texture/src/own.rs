@@ -449,6 +449,7 @@ impl Texture {
                 surface: Some(surface),
             },
             pixels: OnceLock::new(),
+            bumps: OnceLock::new(),
         }
     }
     /// Makes a texture from what [`shrink`] gave. Bark covers all of the picture and repeats;
@@ -491,6 +492,7 @@ impl Texture {
                 surface: None,
             },
             pixels: OnceLock::new(),
+            bumps: OnceLock::new(),
         })
     }
 }

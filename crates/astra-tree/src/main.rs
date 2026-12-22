@@ -13,6 +13,7 @@
 //!                                            render offscreen to a PNG, no window; each
 //!                                            --click first clicks at a logical point,
 //!                                            then --hover moves the pointer once
+//!            [--look YAW,PITCH,DISTANCE,X,Y,Z]  from here, towards this place, in radians and m
 //! ```
 //!
 //! `ASTRA_UI_SCALE` sets the interface scale of the window, for example `1.25`.
@@ -29,6 +30,7 @@ use astra::text::FontSystem;
 use astra::ui::{InputEvent, Ui};
 use astra::{Color, FontFamily, Point, PointerButton, Size};
 use editor::files::{Export, export_to};
+use editor::viewer::Eye;
 use tree_mesh::Quality;
 use tree_model::Model;
 use tree_model::examples::EXAMPLES;
@@ -67,6 +69,7 @@ struct Args {
     idle: Option<f64>,
     clicks: Vec<Point>,
     hover: Option<Point>,
+    look: Option<Eye>,
     window_buttons: bool,
 }
 
@@ -85,6 +88,7 @@ fn parse_args() -> Result<Args, String> {
         idle: None,
         clicks: Vec::new(),
         hover: None,
+        look: None,
         window_buttons: false,
     };
     let mut it = std::env::args().skip(1);
@@ -106,6 +110,19 @@ fn parse_args() -> Result<Args, String> {
                 args.seed = Some(seed.map_err(|_| format!("--seed expects a number, got {v}"))?);
             }
             "--export" => args.export = Some(PathBuf::from(value()?)),
+            "--look" => {
+                let v = value()?;
+                let all: Vec<f32> = v.split(',').filter_map(|n| n.parse().ok()).collect();
+                let [yaw, pitch, distance, x, y, z] = all[..] else {
+                    return Err(format!("--look expects six numbers, got {v}"));
+                };
+                args.look = Some(Eye {
+                    yaw,
+                    pitch,
+                    distance,
+                    target: [x, y, z].into(),
+                });
+            }
             "--levels" => args.levels = true,
             "--screenshot" => args.screenshot = Some(PathBuf::from(value()?)),
             "--size" => {
@@ -267,7 +284,7 @@ fn windowed(args: &Args, model: Model) -> Result<(), String> {
         theme: theme(),
     };
     let (file, quality) = (args.file.clone(), quality(args));
-    let root = move || editor::root(model, file, quality, false);
+    let root = move || editor::root(model, file, (quality, None), false);
     let report = astra::run_ui(options, fonts, root).map_err(|e| e.to_string())?;
     println!("adapter: {}", report.adapter);
     println!(
@@ -293,7 +310,7 @@ fn screenshot(args: &Args, model: Model, path: &PathBuf) -> Result<(), String> {
         fonts(),
         theme(),
         // Waits for the plant instead of filling it in later.
-        editor::root(model, args.file.clone(), quality(args), true),
+        editor::root(model, args.file.clone(), (quality(args), args.look), true),
     );
     ui.set_size(Size::new(width as f32 / scale, height as f32 / scale));
     // The title bar as it is on Windows and Linux, which leave the buttons to it.
@@ -378,7 +395,7 @@ mod tests {
         let mut ui = Ui::with_theme(
             fonts(),
             theme(),
-            editor::root((EXAMPLES[3].model)(), None, 1, true),
+            editor::root((EXAMPLES[3].model)(), None, (1, None), true),
         );
         ui.set_size(Size::new(1440.0, 860.0));
         ui.frame(std::time::Duration::ZERO);

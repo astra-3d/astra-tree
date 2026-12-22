@@ -56,7 +56,7 @@ impl Picture {
         paint: &Paint,
         plant: &Plant,
         part: &Part,
-        (planes, fold, larger, flutter): (usize, f32, f32, f32),
+        (planes, (fold, rows), larger, flutter): (usize, (f32, usize), f32, f32),
     ) {
         if planes == 0 {
             return self.face(out, paint, plant, part, (larger, flutter));
@@ -81,19 +81,36 @@ impl Picture {
             let middle = low.x < 0. && high.x > 0. && fold > 0.;
             let columns = [Some(low.x), middle.then_some(0.), Some(high.x)];
             let (sink, narrow) = libm::sincosf(fold);
-            for (y, v) in [(low.y, 0), (high.y, 1)] {
+            // It hangs down towards its tip, so no card is seen from its edge as a whole.
+            let rows = if fold > 0. { rows } else { 1 };
+            for row in 0..=rows {
+                let t = row as f32 / rows as f32;
+                let (y, bend) = (low.y + (high.y - low.y) * t, t * fold);
+                let (down, along_it) = libm::sincosf(bend * 0.5);
                 for x in columns.into_iter().flatten() {
                     let cell = [self.cell.low, self.cell.high];
-                    let t = v as f32;
                     let u = (x - low.x) / (high.x - low.x);
                     let place = across * x * narrow - normal * x.abs() * sink;
                     // Round, as the leaves around a branch are.
                     let out_of = normal * narrow + across * x.signum() * sink;
                     let bent = if middle && x != 0. { out_of } else { normal };
+                    let bent = if rows > 1 {
+                        (bent + along * libm::sinf(bend)).normalize_or(bent)
+                    } else {
+                        bent
+                    };
+                    let place = if rows > 1 {
+                        place + (along * along_it - normal * down) * y
+                    } else {
+                        place + along * y
+                    };
                     out.vertices.push(Vertex {
-                        position: (origin + place + along * y).to_array(),
+                        position: (origin + place).to_array(),
                         normal: bent.to_array(),
-                        uv: [cell[0][0] + (cell[1][0] - cell[0][0]) * u, cell[v][1]],
+                        uv: [
+                            cell[0][0] + (cell[1][0] - cell[0][0]) * u,
+                            cell[0][1] + (cell[1][1] - cell[0][1]) * t,
+                        ],
                         color,
                         turn: [0.; 2],
                         wind: [0., base + (tip - base) * t, flutter * size * t, part.phase],
@@ -101,9 +118,9 @@ impl Picture {
                 }
             }
             let row = 2 + u32::from(middle);
-            for left in first..first + row - 1 {
+            for left in (0..rows as u32 * row).filter(|i| i % row != row - 1) {
                 out.indices
-                    .extend([0, 1, row + 1, 0, row + 1, row].map(|corner| left + corner));
+                    .extend([0, 1, row + 1, 0, row + 1, row].map(|corner| first + left + corner));
             }
         }
     }

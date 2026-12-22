@@ -165,6 +165,7 @@ pub const COVERS: &[&str] = &["plain", "own", "moss"];
 /// Values of `texture` for leaves. The first is none, but the outline.
 pub const PHOTOS: &[&str] = &[
     "drawn", "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+    "blossom",
 ];
 /// Values of `faces` for cubes: with edges and grain, or in one colour.
 pub const CUBES: &[&str] = &["worn", "plain"];
@@ -344,7 +345,7 @@ const ANGLE: [Property; 1] = [Property::number(
 .across()];
 
 /// Trunks, boughs, twigs and roots.
-const BRANCH: [Property; 36] = [
+const BRANCH: [Property; 37] = [
     Property::number(
         (PLACE, "repeat", "Repeat"),
         0.0,
@@ -486,7 +487,7 @@ const BRANCH: [Property; 36] = [
     Property::of(
         (SKIN, "body", "Body"),
         Holds::Choice(BODIES),
-        "Round with a texture that repeats, or sculpted: roots, knots and moss become one piece with the trunk, with a picture of its own. Only for what grows from the ground, up to three of each.",
+        "Round with a texture that repeats, or sculpted: roots, knots and moss become one piece with the trunk, with a picture of its own. For what grows from the ground, up to three of each. Branches on it share one picture of the same kind.",
     ),
     Property::number(
         (SKIN, "reach", "Root reach"),
@@ -510,6 +511,14 @@ const BRANCH: [Property; 36] = [
         (0.0, 1.0),
         (2, ""),
         "How far the trunk is from round.",
+    )
+    .only("body", &["sculpted"]),
+    Property::number(
+        (SKIN, "winding", "Twist"),
+        0.0,
+        (-180.0, 180.0),
+        (0, "°"),
+        "How far its muscles and its bark wind around the trunk on each metre.",
     )
     .only("body", &["sculpted"]),
     Property::number(
@@ -1610,7 +1619,7 @@ const LEAF_LOOK: [Property; 6] = [
     .only(
         "texture",
         &[
-            "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+            "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray", "blossom",
         ],
     ),
     Property::of(
@@ -1690,6 +1699,7 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "uneven",
     "dirt",
     "relief",
+    "winding",
     "second",
     "second_share",
     "cards",

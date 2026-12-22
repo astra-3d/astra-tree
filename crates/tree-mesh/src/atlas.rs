@@ -56,6 +56,9 @@ const MARGIN: usize = 4;
 /// Pictures that are drawn at the same time. Each needs memory for all its samples.
 const AT_ONCE: usize = 4;
 
+/// How much of the relief of leaves is in their pictures.
+const VEINS: f32 = 1.2;
+
 /// Colour and normal, or nothing.
 type Pixel = Option<([u8; 4], [u8; 4])>;
 
@@ -160,7 +163,16 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
             }
             // Colours are multiplied as they are stored, which is near enough to light.
             let bright = libm::powf(t.level, -1. / 2.2) / 255.;
-            (&t.pixels()[level], side, bright)
+            // The way its picture lies in this one, for its veins.
+            let (e, f) = (b - a, c - a);
+            let [p, q] =
+                [corners[1], corners[2]].map(|v| Vec2::from(v.uv) - Vec2::from(corners[0].uv));
+            let turn = p.perp_dot(q);
+            let turn = if turn.abs() < 1e-12 { 1e-12 } else { turn };
+            let flat = |v: Vec2| Vec3::new(v.x, -v.y, 0.).normalize_or_zero();
+            let right = flat((e * q.y - f * p.y) / turn);
+            let up = flat((f * p.x - e * q.x) / turn);
+            (&t.pixels()[level], side, bright, (t.bumps(), right, up))
         });
         let from = a.min(b).min(c);
         let to = a.max(b).max(c);
@@ -181,7 +193,9 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
                 }
                 let sum = |v: [f32; 3]| v[0] * share[0] + v[1] * share[1] + v[2] * share[2];
                 let mut color = [0, 1, 2].map(|i| sum(colors.map(|c| c[i])));
-                if let Some((pixels, side, bright)) = photo {
+                let mut normal =
+                    normals[0] * share[0] + normals[1] * share[1] + normals[2] * share[2];
+                if let Some((pixels, side, bright, (bumps, right, up))) = photo {
                     let [u, v] = [0, 1].map(|i| sum(corners.map(|c| c.uv[i])));
                     let last = side - 1;
                     let x = ((u * side as f32) as usize).min(last);
@@ -193,11 +207,18 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
                     for (c, p) in color.iter_mut().zip(pixel) {
                         *c = (*c * f32::from(p) * bright).min(255.);
                     }
+                    let whole = tree_texture::SIZE as f32;
+                    let at = |v: f32| ((v * whole) as usize).min(tree_texture::SIZE - 1);
+                    let bump = bumps[at(1. - v) * tree_texture::SIZE + at(u)];
+                    let [x, y] = [bump[0], bump[1]].map(|b| f32::from(b) / 127.5 - 1.);
+                    // Leaves that stand on their edge would be black specks from most sides.
+                    normal = normal.normalize_or(Vec3::Z) + Vec3::Z * 0.6;
+                    normal = normal.normalize_or(Vec3::Z) + (right * x + up * y) * VEINS;
                 }
                 *sample = Sample {
                     depth,
                     color,
-                    normal: normals[0] * share[0] + normals[1] * share[1] + normals[2] * share[2],
+                    normal: normal.normalize_or(Vec3::Z),
                 };
             }
         }

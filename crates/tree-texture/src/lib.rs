@@ -51,6 +51,7 @@ pub struct Texture {
     side: usize,
     source: Source,
     pixels: OnceLock<Vec<Vec<[u8; 4]>>>,
+    bumps: OnceLock<Vec<[u8; 4]>>,
 }
 
 enum Source {
@@ -122,6 +123,7 @@ macro_rules! texture {
                 surface: None,
             },
             pixels: OnceLock::new(),
+            bumps: OnceLock::new(),
         }
     };
 }
@@ -142,12 +144,13 @@ macro_rules! scan {
                 surface: Some(include_bytes!(concat!("../files/", $name, "_surface.jpg"))),
             },
             pixels: OnceLock::new(),
+            bumps: OnceLock::new(),
         }
     };
 }
 
 /// All of them.
-pub static ALL: [Texture; 21] = [
+pub static ALL: [Texture; 22] = [
     scan!("furrowed", SIZE, [0x84, 0x82, 0x7D], 0.3068, 0.0027),
     scan!("plated", SIZE, [0x93, 0x88, 0x81], 0.3644, 0.0575),
     scan!("scaly", SIZE, [0x75, 0x63, 0x4F], 0.3205, 0.0034),
@@ -181,6 +184,14 @@ pub static ALL: [Texture; 21] = [
     ),
     texture!("long", "long", "png", [0x7C, 0xA6, 0x4C], 0.1855, 0.423),
     texture!("spray", "spray", "png", [0x49, 0x6E, 0x38], 0.2322, 0.398),
+    texture!(
+        "blossom",
+        "blossom",
+        "png",
+        [0xEB, 0xC2, 0xC9],
+        0.6939,
+        0.751
+    ),
     // Faces of cubes, FACES along each side.
     texture!(
         "block wood",
@@ -234,6 +245,10 @@ impl Texture {
                 Some(pixels.iter().map(|p| [p[0], p[1], 0, p[2]]).collect())
             }
         }
+    }
+    /// The same as [`Texture::normal_pixels`], kept for drawing it often.
+    pub fn bumps(&self) -> &[[u8; 4]] {
+        self.bumps.get_or_init(|| self.normal_pixels())
     }
     /// Its normals as the JPEG that they come in, if they do.
     pub fn normal_file(&self) -> Option<&'static [u8]> {

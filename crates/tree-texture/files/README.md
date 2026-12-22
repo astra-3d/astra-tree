@@ -28,4 +28,6 @@ Files that end in `_surface` hold the light that gets to a place, the roughness 
 
 `block_wood` and `block_leaves`, the faces of cubes, are not photos: `tools/make_block_textures.py` drew them from random numbers. They are CC0 as well.
 
+`blossom`, four clusters of cherry blossoms, is no photo either: `tools/make_blossom_texture.py` drew it. It is CC0 as well.
+
 `tools/prepare_textures.py` cut the leaves out, turned them upright and evened out the colours. The names say what they look like, not which species they are.

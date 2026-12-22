@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::f32::consts::{PI, TAU};
 use std::sync::{Arc, Mutex, PoisonError};
 use tree_grow::chance::{child, salt, share, signed, wander};
-use tree_grow::{Branch, Mark, Point, Vec3};
+use tree_grow::{Branch, Mark, Mat3, Point, Quat, Vec3};
 use tree_model::Generator;
 use tree_texture::{Photo, Texture};
 
@@ -87,17 +87,58 @@ pub struct Form {
     ridge: f32,
     foot: f32,
     uneven: f32,
+    /// How far it is wound at each metre, in radians.
+    twist: f32,
+    /// Its rows have their corners at the same angles, or few triangles would fold over roots.
+    still: bool,
     key: u64,
     roots: Vec<Root>,
     knots: Vec<Knot>,
+    /// It has no ends: its picture goes on above where it starts below.
+    endless: bool,
 }
+/// How many times as long as it is wide the picture of branches is.
+pub const STRIP: f32 = 2.;
+/// The share of rows that lie over the first ones, so that the picture can go on.
+const OVER: usize = 6;
 impl Form {
+    /// A piece of a branch for a picture that all branches of a generator wear. It lies level,
+    /// with its upper side at the angle 0.
+    pub fn strip(key: u64, radius: f32) -> Self {
+        let length = TAU * radius * STRIP * (1. + 1. / OVER as f32);
+        let point = |x: f32| Point {
+            position: Vec3::X * x,
+            rotation: Quat::from_mat3(&Mat3::from_cols(Vec3::Y, Vec3::Z, Vec3::X)),
+            radius,
+            ridge: 0.,
+            swing: 0.,
+        };
+        Self {
+            spine: vec![point(0.), point(length)],
+            length,
+            radius,
+            ridge: 0.,
+            foot: 1.,
+            uneven: 0.,
+            twist: 0.,
+            still: true,
+            key,
+            roots: Vec::new(),
+            knots: Vec::new(),
+            endless: true,
+        }
+    }
     /// Whether branches of this generator are made this way when they grow from the ground.
     pub fn wanted(g: &Generator) -> bool {
         g.choice("body") == "sculpted"
     }
 
-    pub fn new(g: &Generator, key: u64, branch: &Branch, spine: &[Point]) -> Self {
+    pub fn new(
+        g: &Generator,
+        key: u64,
+        (branch, spine): (&Branch, &[Point]),
+        quality: Quality,
+    ) -> Self {
         let count = branch.ridges.max(1);
         let (reach, high) = (g.number("reach"), g.number("root_height"));
         let mut roots = Vec::new();
@@ -139,9 +180,12 @@ impl Form {
             ridge: g.number("ridges"),
             foot: g.number("flare_height"),
             uneven: g.number("uneven"),
+            twist: g.number("winding").to_radians(),
+            still: quality <= Quality::Low,
             key,
             roots,
             knots: Vec::new(),
+            endless: false,
         }
     }
 
@@ -173,6 +217,18 @@ impl Form {
             ridge: 0.,
             swing: a.swing + (b.swing - a.swing) * t,
         };
+        // Roots lie level on the ground, however far the trunk leans.
+        let foot = if self.endless {
+            0.
+        } else {
+            step(1.3 * self.foot_height(), 0.25 * self.foot_height(), height)
+        };
+        if foot > 0. {
+            let level = Quat::from_rotation_arc(p.rotation * Vec3::Z, Vec3::Y) * p.rotation;
+            p.rotation = p.rotation.slerp(level, foot);
+            // As high above the ground as it is said to be.
+            p.position.y += (self.spine[0].position.y + height.max(0.) - p.position.y) * foot;
+        }
         if height < 0. {
             p.position += p.rotation * Vec3::Z * height;
         }
@@ -181,7 +237,9 @@ impl Form {
 
     /// The distance of the bark from the middle.
     fn radius(&self, angle: f32, height: f32, middle: f32) -> f32 {
-        let (sin, cos) = libm::sincosf(angle);
+        // Everything but roots and knots winds around it on the way up.
+        let wound = angle - self.twist * height.max(0.);
+        let (sin, cos) = libm::sincosf(wound);
         let up = height / self.radius;
         let fade = step(self.length, self.length * 0.6, height);
         let broad = noise(
@@ -198,7 +256,7 @@ impl Form {
             let mut near = 0_f32;
             for root in self.roots.iter().filter(|r| r.from == 0.) {
                 let bow = 0.35 * wander(root.key, salt("bow"), up * 0.7 + 3.);
-                let off = apart(angle - root.angle - bow) / 0.36;
+                let off = apart(wound - root.angle - bow) / 0.36;
                 near = near.max(libm::expf(-off * off));
             }
             let deep = self.ridge * libm::expf(-height.max(0.) / self.foot);
@@ -214,7 +272,8 @@ impl Form {
             let slope = if t > 0. {
                 libm::powf(t.min(1.), 0.5)
             } else {
-                t * 1.6
+                // Not much further under the ground, where nobody sees it.
+                t * 0.2
             };
             let far = root.reach + (middle * 0.96 - root.reach) * slope;
             if far <= r * 0.8 {
@@ -232,7 +291,9 @@ impl Form {
             // Blunt at its end.
             let own = middle * 0.8
                 + (far - middle * 0.8) * libm::expf(-off * off * off * off * 0.7 - off * off * 0.4);
-            r = soft_max(r, own, soft);
+            // It ends smoothly in the trunk, and not in a crease around it.
+            let much = step(1.4, 1., t) * step(0.8, 1., far / r);
+            r += (soft_max(r, own, soft) - r) * much;
         }
         for knot in &self.knots {
             let along = height - knot.height;
@@ -283,6 +344,10 @@ impl Form {
 
     /// Heights from the lowest to the tip with even steps on the bark, along roots as well.
     fn heights(&self, count: usize) -> Vec<f32> {
+        if self.endless {
+            let last = (count - 1) as f32;
+            return (0..count).map(|i| i as f32 / last * self.length).collect();
+        }
         const FINE: usize = 600;
         let low = -UNDER * self.radius;
         let at = |i: usize| {
@@ -321,16 +386,26 @@ impl Form {
             .collect()
     }
 
-    /// Angles around it, closer together where roots stand out.
-    fn turns(&self, count: usize) -> Vec<f32> {
+    /// Shares of a turn at a height, as far from each other on the bark: closer together where
+    /// roots stand out.
+    fn turns(&self, height: f32, count: usize) -> Vec<f32> {
+        if self.endless {
+            return (0..count).map(|k| k as f32 / count as f32).collect();
+        }
         const FINE: usize = 720;
-        let at = |i: usize| self.at(i as f32 / FINE as f32 * TAU, 0.03 * self.radius).0;
+        let height = if self.still {
+            0.3 * self.foot_height()
+        } else {
+            // Where roots run out level, rows that turn against each other would fold over.
+            height.max(0.15 * self.foot_height())
+        };
+        let at = |i: usize| self.at(i as f32 / FINE as f32 * TAU, height).0;
         let mut sums = vec![0.];
         let mut before = at(0);
         for i in 1..=FINE {
             let now = at(i % FINE);
-            // Those higher up need some between the roots too.
-            let far = now.distance(before) + 0.5 * TAU * self.radius / FINE as f32;
+            // Some for places between roots, so that rows do not turn much against each other.
+            let far = now.distance(before) + 0.35 * TAU * self.radius / FINE as f32;
             sums.push(sums[i - 1] + far);
             before = now;
         }
@@ -352,15 +427,15 @@ impl Form {
     pub fn mesh(&self, quality: Quality, phase: f32, color: [u8; 3], relief: &Relief) -> Mesh {
         let (columns, rows) = match quality {
             Quality::Cinematic => (COLUMNS, 896),
-            Quality::High => (100, 58),
+            Quality::High => (80, 48),
             Quality::Medium => (48, 26),
-            Quality::Low | Quality::Billboard => (24, 14),
+            Quality::Low | Quality::Billboard => (28, 14),
         };
         let (heights, count) = (self.heights(rows + 1), rows);
-        let turns = self.turns(columns);
         let color = [color[0], color[1], color[2], 255];
         let rows: Vec<Vec<Vertex>> = (heights.iter().enumerate())
             .map(|(r, &height)| {
+                let turns = self.turns(height, columns);
                 let row = (0..=columns).map(|c| {
                     let turn = turns[c % columns] * TAU;
                     let (position, _, p) = self.at(turn, height);
@@ -547,7 +622,7 @@ fn stored(v: f32) -> f32 {
 
 /// What changes slowly over the bark. All of it is a row of numbers, to mix it fast. The first
 /// three are the place.
-const SLOW: usize = 11;
+const SLOW: usize = 12;
 const HEIGHT: usize = 3;
 /// How much lower than its surroundings it is, from -1 to 1.
 const HOLLOW: usize = 4;
@@ -559,6 +634,8 @@ const TALL: usize = 8;
 const ANGLE: usize = 9;
 /// How far the bark stands out from the middle.
 const FAR: usize = 10;
+/// Metres that columns of the whole picture would shift to the right on their way up.
+const SHIFT: usize = 11;
 
 /// A piece of bark. Each lies flat and true to scale on its place, so nothing is stretched, and
 /// each shows another part of the scan, so nothing repeats.
@@ -595,11 +672,15 @@ impl Net {
     fn new(form: &Form, layers: &[Layer], cover: f32) -> Self {
         let heights = form.heights(NET);
         let columns = NET - 1;
-        let turns = form.turns(columns);
-        let spots: Vec<(Vec3, Vec3, f32)> = in_rows(NET, |r| {
+        // The place, the way out, how far that is, the angle, and the way up.
+        let spots: Vec<(Vec3, Vec3, f32, f32, Vec3)> = in_rows(NET, |r| {
+            let turns = form.turns(heights[r], columns);
             let row = (0..NET).map(|c| {
-                let (at, out, p) = form.at(turns[c % columns] * TAU, heights[r]);
-                (at, out, at.distance(p.position))
+                let turn = turns[c % columns] * TAU;
+                let (at, out, p) = form.at(turn, heights[r]);
+                let more = 0.004 * form.radius;
+                let up = form.at(turn + form.twist * more, heights[r] + more).0 - at;
+                (at, out, at.distance(p.position), turn, up)
             });
             row.collect()
         });
@@ -614,7 +695,7 @@ impl Net {
         let mut ways = Vec::with_capacity(NET * NET);
         for r in 0..NET {
             for c in 0..NET {
-                let (here, out, far) = spots[r * NET + c % columns];
+                let (here, out, far, turn, rise) = spots[r * NET + c % columns];
                 let (side, up) = around(r, c);
                 let normal = side.cross(up).normalize_or(out);
                 // How far the bark some way to both sides stands out over this place.
@@ -623,7 +704,7 @@ impl Net {
                 let hollow = (sides - here).dot(normal) / (0.12 * form.radius);
                 let n = here / form.radius + Vec3::splat(77.);
                 let key = form.key;
-                let angle = if c == columns { TAU } else { turns[c] * TAU };
+                let angle = if c == columns { TAU } else { turn };
                 let up_down = if r == 0 || r == NET - 1 { 1. } else { 0.5 };
                 values[r * NET + c] = [
                     here.x,
@@ -634,11 +715,18 @@ impl Net {
                     noise(key ^ 13, n * 1.1) + 0.5 * noise(key ^ 14, n * 3.),
                     noise(key ^ 15, n * 2.2) + 0.6 * noise(key ^ 16, n * 5.5),
                     side.length() * 0.5 * columns as f32,
-                    up.length() * up_down * (NET - 1) as f32,
+                    up.reject_from_normalized(side.normalize_or(out)).length()
+                        * up_down
+                        * (NET - 1) as f32,
                     angle,
                     far,
+                    up.dot(side.normalize_or(out)) * up_down * (NET - 1) as f32,
                 ];
-                let flow = form.flow(angle, heights[r], far, side.normalize_or(out), up);
+                let flow = {
+                    // Around the trunk and along it, whatever the picture does.
+                    let rise = (rise - normal * rise.dot(normal)).normalize_or(up);
+                    form.flow(angle, heights[r], far, rise.cross(normal), rise)
+                };
                 ways.push((normal, (flow - normal * flow.dot(normal)).normalize_or(up)));
                 for (score, layer) in scores.iter_mut().zip(layers) {
                     let place = heights[r].max(0.) / form.length;
@@ -695,7 +783,11 @@ impl Net {
             let at = Vec3::new(v[0], v[1], v[2]);
             // Small ones on roots and around knots, where a large one would not fit.
             let mut size = cover * 0.17;
-            let foot = step(0.75, 0.15, v[HEIGHT] / form.foot_height());
+            let foot = if form.endless {
+                0.
+            } else {
+                step(0.75, 0.15, v[HEIGHT] / form.foot_height())
+            };
             size *= 1. - 0.45 * foot;
             for knot in &form.knots {
                 let side = apart(v[ANGLE] - knot.around) * v[FAR];
@@ -828,12 +920,17 @@ pub fn paint(
         Quality::Medium => 1024,
         Quality::Low | Quality::Billboard => 512,
     };
-    let repeats = g.number("tiling").round().max(1.);
-    let cover = TAU * form.radius / repeats;
+    let side = if form.endless { side / 2 } else { side };
+    let rows = if form.endless {
+        side + side / OVER
+    } else {
+        side
+    };
+    let cover = TAU * form.radius / g.number("tiling").max(0.1);
     let net = Net::new(form, layers, cover);
     let middle = net.values[NET / 2 * NET + NET / 2];
     let halvings = |photo: Option<&Photo>, metres: f32| {
-        let pixels = photo.map_or(1., |p| p.side() as f32) / metres * middle[TALL] / side as f32;
+        let pixels = photo.map_or(1., |p| p.side() as f32) / metres * middle[TALL] / rows as f32;
         (0..4)
             .take_while(|i| pixels > 1.6 * (1 << i) as f32)
             .count()
@@ -857,20 +954,23 @@ pub fn paint(
         base: [0, 1, 2].map(|i| light(f32::from(color[i]) / 255.)),
         cover,
         relief: g.number("relief"),
-        dirt: g.number("dirt"),
+        dirt: if form.endless { 0. } else { g.number("dirt") },
     };
-    let mixed: Vec<Mixed> = in_rows(side, |y| {
-        let v = 1. - (y as f32 + 0.5) / side as f32;
+    let mut mixed: Vec<Mixed> = in_rows(rows, |y| {
+        let v = 1. - (y as f32 + 0.5) / rows as f32;
         (0..side)
             .map(|x| palette.mix((x as f32 + 0.5) / side as f32, v))
             .collect()
     });
+    if form.endless {
+        join(&mut mixed, side);
+    }
     let high: Vec<f32> = mixed.iter().map(|m| m.high).collect();
     // What lies lower than its surroundings gets less light, near and far.
-    let pixel = middle[TALL] / side as f32;
+    let pixel = middle[TALL] / rows as f32;
     let around = [0.006, 0.03].map(|metres| {
         let far = ((metres / pixel) as usize).max(1);
-        (blurred(&high, side, far), far as f32 * pixel)
+        (blurred(&high, side, far, form.endless), far as f32 * pixel)
     });
     let shade = |i: usize| {
         let near = |k: usize| (around[k].0[i] - high[i]) / around[k].1;
@@ -907,11 +1007,19 @@ pub fn paint(
             let at = |x: usize, y: usize| high[y * side + x];
             let slow = net(x);
             // Metres that this pixel is wide and high.
-            let (wide, tall) = (slow[WIDE] / side as f32, slow[TALL] / side as f32);
+            let (wide, tall) = (slow[WIDE] / side as f32, slow[TALL] / rows as f32);
             let dx = at((x + 1) % side, y) - at((x + side - 1) % side, y);
-            let dy = at(x, y.saturating_sub(1)) - at(x, (y + 1).min(side - 1));
+            let dy = if form.endless {
+                at(x, (y + side - 1) % side) - at(x, (y + 1) % side)
+            } else {
+                at(x, y.saturating_sub(1)) - at(x, (y + 1).min(side - 1))
+            };
             let slope = |d: f32, size: f32| (d / (2. * size.max(1e-5))).clamp(-3., 3.);
-            let n = Vec3::new(-slope(dx, wide), -slope(dy, tall), 1.);
+            // Up on the bark is not quite up in the picture.
+            let across = slope(dx, wide);
+            let shift = slow[SHIFT] / rows as f32;
+            let along = slope(dy - across * 2. * shift, tall);
+            let n = Vec3::new(-across, -along, 1.);
             let n = n.normalize_or(Vec3::Z) * 127.5 + Vec3::splat(127.5);
             [n.x as u8, n.y as u8, n.z as u8, 255]
         });
@@ -946,7 +1054,7 @@ pub fn paint(
     );
     // As fine as the corners that it moves.
     let high = if quality == Quality::Cinematic {
-        blurred(&high, side, side / COLUMNS / 2)
+        blurred(&high, side, side / COLUMNS / 2, false)
     } else {
         high
     };
@@ -954,7 +1062,7 @@ pub fn paint(
 }
 
 /// The mean of the pixels up to `far` away to all sides. It goes on around the trunk.
-fn blurred(from: &[f32], side: usize, far: usize) -> Vec<f32> {
+fn blurred(from: &[f32], side: usize, far: usize, endless: bool) -> Vec<f32> {
     let part = 1. / (2 * far + 1) as f32;
     let once = |from: &[f32], around: bool| -> Vec<f32> {
         // Each row becomes a column, so the second time brings them back.
@@ -980,7 +1088,33 @@ fn blurred(from: &[f32], side: usize, far: usize) -> Vec<f32> {
         });
         in_rows(side, |x| (0..side).map(|y| rows[y * side + x]).collect())
     };
-    once(&once(from, true), false)
+    once(&once(from, true), endless)
+}
+
+/// Lays the rows that go beyond the upper end over the first ones below. Of both, what stands
+/// out more is seen, as with pieces.
+fn join(mixed: &mut Vec<Mixed>, side: usize) {
+    let more = mixed.len() / side - side;
+    let deep = mixed.iter().map(|m| m.high.abs()).fold(1e-6, f32::max);
+    for k in 0..more {
+        // Rows are counted from the top, so those beyond the end come first.
+        let share = (k as f32 + 0.5) / more as f32;
+        for x in 0..side {
+            let own = (more + side - 1 - k) * side + x;
+            let other = mixed[(more - 1 - k) * side + x];
+            let to = &mut mixed[own];
+            let lead = (share * 2. - 1.) * 1.3 + (to.high - other.high) / deep;
+            let part = step(-0.12, 0.12, lead);
+            let mix = |a: f32, b: f32| b + (a - b) * part;
+            *to = Mixed {
+                color: [0, 1, 2].map(|i| mix(to.color[i], other.color[i])),
+                rough: mix(to.rough, other.rough),
+                open: mix(to.open, other.open),
+                high: mix(to.high, other.high),
+            };
+        }
+    }
+    mixed.drain(..more * side);
 }
 
 impl Palette<'_> {
@@ -1226,8 +1360,8 @@ mod tests {
                     .iter()
                     .map(|i| Vec3::from(m.vertices[*i as usize].normal))
                     .sum();
-                // What is under the ground is never seen.
-                if a.y.max(b.y).max(c.y) > 0. {
+                // What goes into the ground has a sharp fold there.
+                if a.y.min(b.y).min(c.y) > 0. {
                     seen += 1;
                     outwards += usize::from((b - a).cross(c - a).dot(normal) > 0.);
                 }
@@ -1243,10 +1377,11 @@ mod tests {
                 let low = |p: [u32; 3]| f32::from_bits(p[1]) < 0.;
                 assert!(sum == 0 || low(a) && low(b), "{quality:?}: a hole");
             }
-            // Its roots go under far from the trunk, and not in the air.
+            // Its roots go under far from the trunk, and not in the air. The top may lean as far.
             let far = |p: &Vec3| (p.x * p.x + p.z * p.z).sqrt();
             let all = m.vertices.iter().map(|v| Vec3::from(v.position));
-            let tip = all.max_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+            let foot = all.filter(|p| p.y < 1.);
+            let tip = foot.max_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
             assert!(far(&tip) > 1.2 && tip.y < 0.05, "{quality:?}: {tip}");
         }
         assert_eq!(
