@@ -17,9 +17,10 @@ A **property** has a value, a variance, a curve over the parent and, for many, a
 | Scans | Mesh, Mesh converter, Mesh detail, Stitch, Target |
 | Older ones | Spine, Subdivision, Cage, Leaf, Proxy |
 
-- **Zone** is an area on which others grow. **Base** scatters its children on objects of the scene. **Reference** repeats a piece of the hierarchy elsewhere.
+- **Zone** is an area on which others grow. **Base** scatters its children on objects of the scene. **Reference** marks other places in the hierarchy where the same generator appears. **Card** makes leaves that always face the camera. **Batched leaf** makes very many leaves quickly, which cannot be edited one by one.
 - **Cap** closes broken ends, with a lip and rings. **Knot** moves bark in and out. **Fin** stands off the bark: ridges, or peeling strips. **Shell** covers a branch with a second skin, such as moss.
-- **Stitch** joins a scanned trunk with grown branches.
+- **Stitch** joins a scanned trunk with grown branches. **Target** marks exact places on a scan where others grow.
+- **Proxy** stood for whole trees in a forest scene. Building worlds was removed in version 8.
 
 ## Where parts grow
 
@@ -54,7 +55,7 @@ New in version 10: the vine generator, cutting in freehand mode, rigging of mesh
 
 | There | Here |
 |---|---|
-| About 30 generators, several that overlap for historical reasons | Six kinds and presets |
+| 20 generators, and 5 older ones kept for old files | Six kinds and presets |
 | Cards through an export and an import | A switch on a branch |
 | Wind weights by wizard and painting | From length and thickness, in metres |
 | Different programs or editions for games and film | One model, five qualities |

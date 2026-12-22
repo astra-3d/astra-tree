@@ -99,27 +99,40 @@ Presets: Leaf cloud, Cone tiers, Fruit.
 | **Fin** | peeling bark, shelf mushrooms | strips that stand off the bark |
 | **Attractor** | crowns that fill a shape or grow to the light | branches compete for points in space (Runions et al. 2007) |
 | **Obstacle** | walls, wires, other trees | branches turn away from it or along it |
+| **Reference** | the same twigs on several boughs | points at another generator, so one change reaches all places |
+| **Zone** | several places on the ground, or a mesh, to grow on | a surface without parts of its own |
+| **Camera card** | cheap leaves far away | a card that the shader turns to the viewer, so it needs a mark in the mesh |
 | **Scatter** | fallen leaves, roots over stones | puts parts on a surface that is not the plant |
 
 And for existing kinds: welded joints and caps with rings for Branch; vines that hang free and cross over; leaf outlines from a picture; growth and seasons for all.
 
 ## How this compares with SpeedTree
 
-SpeedTree 10 has about 30 generators. What people use them for maps to Astra Tree like this:
+SpeedTree 10 lists 20 current generators and 5 legacy ones ([generator types](https://docs.unity.com/en-us/speedtree-modeler/10/generator-types)). This is where each stands here:
 
-| SpeedTree | Astra Tree |
-|---|---|
-| Tree | Tree |
-| Branch, Spine | Branch |
-| Vine | Vine |
-| Frond | Frond |
-| Leaf mesh, Batched leaf, Leaf | Leaf |
-| Card, and the way through exported clusters | *Cards* of a Branch, *card* of a Leaf |
-| Proxy | Blob, and the qualities |
-| Generation modes: Absolute, Interval, Phyllotaxy, Bifurcation, … | *Mode*, *Per group*, *Spiral* |
-| Cap | *Broken*, with a plain cap |
-| Reference | *Repeat* for the common case |
-| Mesh, Knot, Shell, Fin, Decal, Zone, Base | planned, see above |
-| Stitch, Target, Mesh converter (scans) | not planned |
+| SpeedTree | Astra Tree | State |
+|---|---|---|
+| **Main** | | |
+| Tree | Tree | here |
+| Branch | Branch; no drawing by hand yet | here |
+| Leaf mesh | Leaf, with seven outlines; no meshes of your own yet | partly |
+| Batched leaf | not needed: leaves are always made in bulk | here |
+| Frond | Frond | here |
+| Vine | Vine; does not leave its parent yet | here |
+| Card (always faces the camera) | none; *cards* of a Branch or Leaf stand still, *Planes* cross them | planned |
+| Zone (a disc or mesh to grow on) | *Ground radius* of the Tree, one disc only | planned |
+| Base (grows on objects of the scene) | Scatter | planned |
+| Reference (one generator used in several places) | none; *Repeat* only covers a branch on itself | planned |
+| **Decorators** | | |
+| Cap | *Broken* closes the end with a plain cap | partly |
+| Knot, Decal | Knot | planned |
+| Fin | Fin | planned |
+| Shell | Shell | planned |
+| **Scans** | | |
+| Mesh | Mesh | planned |
+| Mesh detail | Knot and Mesh together | planned |
+| Mesh converter, Stitch, Target | | not planned |
+| **Legacy** | | |
+| Spine, Subdivision, Cage, Leaf, Proxy | replaced or removed there too | not needed |
 
 [speedtree-reference.md](speedtree-reference.md) has the research.
