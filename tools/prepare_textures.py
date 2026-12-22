@@ -1,15 +1,21 @@
 """Makes the bundled textures from downloads of ambientCG (CC0).
 
 usage: python -I prepare_textures.py BARKS LEAVES OUT
+       python -I prepare_textures.py --surfaces BARKS SCANS OUT
 
 BARKS holds the unpacked 1K-JPG files of each bark and LEAVES the 2K-JPG files of each leaf set,
 in folders with the names of the assets. Needs Pillow, numpy and scipy. It prints the lines for
 `crates/tree-texture/src/lib.rs`.
 
+The second form makes what barks have besides their colours: `NAME_surface.jpg` with the light that
+reaches a place, the roughness and the height, in red, green and blue. SCANS holds 2K files of
+Poly Haven (CC0), in folders with the names of the assets.
+
 Colours are divided by their mean, so that a program can give them another one: what is seen is
 the colour of a corner x the picture / its level. The level is as high as fits into the picture.
 """
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +30,13 @@ BARKS = {
     "smooth": "Bark007",
     "patchy": "Bark009",
     "moss": "Moss002",
+}
+# Barks with a depth that was measured, from Poly Haven.
+SCANS = {
+    "craggy": "bark_willow_02",
+    "weathered": "jolcham_oak_bark_01",
+    "cherry": "sakura_bark",
+    "pine": "pine_bark",
 }
 # The asset, quarter turns to the left that bring the stalk down, and which leaves to take,
 # counted by rows.
@@ -88,6 +101,77 @@ def bark(source, out, name, asset):
         image = Image.fromarray(pixels).resize((SIZE, SIZE), Image.LANCZOS)
         image.save(out / f"{name}{end}.jpg", quality=84, optimize=True)
     line("BARK", name, asset, mean, level, 1, "jpg")
+
+
+def square(pixels):
+    """Narrow ones repeat until they are square."""
+    return np.tile(pixels, (1, pixels.shape[0] // pixels.shape[1]) + (1,) * (pixels.ndim - 2))
+
+
+def save(pixels, path, side, quality):
+    image = Image.fromarray(pixels).resize((side, side), Image.LANCZOS)
+    image.save(path, quality=quality, optimize=True, subsampling=0)
+
+
+def surface(out, name, height, normal, rough, shade, side):
+    """Returns how deep the bark is, compared to the width of its picture."""
+    low, high = np.quantile(height, [0.001, 0.999])
+    height = np.clip((height - low) / (high - low), 0, 1)
+    wide = height.shape[1]
+    # How steep the normals are says how many pixels the whole range is.
+    small = ndimage.gaussian_filter(height, 1.5, mode="wrap")
+    rise = (np.roll(small, -1, 1) - np.roll(small, 1, 1)) / 2
+    n = normal.astype(np.float64) / 127.5 - 1
+    slope = ndimage.gaussian_filter(-n[..., 0] / np.clip(n[..., 2], 0.1, 1), 1.5, mode="wrap")
+    deep = slope.std() / rise.std() / wide
+    if shade is None:
+        shade = np.ones_like(height)
+        for far in (4, 16):
+            over = ndimage.gaussian_filter(height, far, mode="wrap") - height
+            shade *= np.clip(1 - 1.6 * over * deep * wide / far, 0.15, 1)
+    sheet = np.stack([shade, rough, height], -1)
+    save(np.round(sheet * 255).astype(np.uint8), out / f"{name}_surface.jpg", side, 90)
+    return deep
+
+
+def gray(path):
+    pixels = np.asarray(Image.open(path)).astype(np.float64)
+    pixels = pixels[..., 0] if pixels.ndim == 3 else pixels
+    return pixels / (65535 if pixels.max() > 255 else 255)
+
+
+def cover(source, out, name, asset):
+    at = lambda what: next((Path(source) / asset).glob(f"*_{what}.jpg"))
+    normal = square(np.asarray(load(source, asset, "NormalGL")))
+    height, rough = (square(gray(at(w))) for w in ("Displacement", "Roughness"))
+    print(f"{name}: deep {surface(out, name, height, normal, rough, None, SIZE):.4f}")
+
+
+def scan(source, out, name, asset):
+    at = lambda what: next((Path(source) / asset).glob(f"{what}.*"))
+    color, normal = (np.asarray(Image.open(at(w)).convert("RGB")) for w in ("Diffuse", "nor_gl"))
+    height, rough, shade = (gray(at(w)) for w in ("Displacement", "Rough", "AO"))
+    # Broad light and dark parts would show how it repeats.
+    light = to_light(color)
+    broad = ndimage.zoom(light, (1 / 16, 1 / 16, 1), order=1)
+    far = broad.shape[1] / 7
+    broad = ndimage.gaussian_filter(broad, (far, far, 0), mode="wrap")
+    broad = ndimage.zoom(broad / broad.mean((0, 1)), (16, 16, 1), order=1)
+    light = light / broad**0.6 * (0.55 + 0.45 * shade[..., None])
+    color, mean, level = even(to_bytes(light), np.ones(light.shape[:2]))
+    save(square(color), out / f"{name}.jpg", 2 * SIZE, 86)
+    save(square(normal), out / f"{name}_normal.jpg", 2 * SIZE, 86)
+    deep = surface(out, name, *map(square, (height, normal, rough, shade)), 2 * SIZE)
+    line("BARK", name, asset, mean, level, 1, "jpg")
+    print(f"{name}: deep {deep:.4f}")
+
+
+def surfaces(barks, scans, out):
+    with ProcessPoolExecutor(4) as pool:
+        jobs = [pool.submit(scan, scans, out, *n) for n in SCANS.items()]
+        jobs += [pool.submit(cover, barks, out, *n) for n in BARKS.items()]
+        for job in jobs:
+            job.result()
 
 
 def leaves(source, out, name, asset, turns, picks):
@@ -155,6 +239,9 @@ def leaves(source, out, name, asset, turns, picks):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--surfaces":
+        surfaces(sys.argv[2], sys.argv[3], Path(sys.argv[4]))
+        sys.exit()
     barks, sets, out = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
     for name, asset in BARKS.items():

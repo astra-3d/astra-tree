@@ -2,7 +2,7 @@
 //!
 //! # Owns
 //!
-//! - The files, from ambientCG (CC0) or drawn by `tools`; `files/README.md` says which.
+//! - The files, from ambientCG and Poly Haven (CC0) or drawn by `tools`; `files/README.md` says which.
 //! - Reading pictures that people bring along ([`shrink`], [`Texture::own`]).
 //! - What a mesh, a viewer and an export have to know about them.
 //!
@@ -46,6 +46,8 @@ pub struct Texture {
     pub level: f32,
     /// Width compared to the height, of a leaf or of a picture of bark.
     pub wide: f32,
+    /// How deep bark is, from its lowest to its highest, compared to the width of the picture.
+    pub deep: f32,
     side: usize,
     source: Source,
     pixels: OnceLock<Vec<Vec<[u8; 4]>>>,
@@ -57,10 +59,13 @@ enum Source {
         color: &'static [u8],
         /// Normals as a JPEG: to the right, up and out.
         normal: &'static [u8],
+        /// Light that gets there, roughness and height, for what is no leaf.
+        surface: Option<&'static [u8]>,
     },
     Own {
         color: Vec<[u8; 4]>,
         normal: Vec<[u8; 4]>,
+        surface: Option<Vec<[u8; 4]>>,
     },
 }
 
@@ -109,10 +114,32 @@ macro_rules! texture {
             mean: $mean,
             level: $level,
             wide: $wide,
+            deep: 0.,
             side: SIZE,
             source: Source::Files {
                 color: include_bytes!(concat!("../files/", $file, ".", $end)),
                 normal: include_bytes!(concat!("../files/", $file, "_normal.jpg")),
+                surface: None,
+            },
+            pixels: OnceLock::new(),
+        }
+    };
+}
+/// Bark that was scanned with its height.
+macro_rules! scan {
+    ($name:literal, $side:expr, $mean:expr, $level:literal, $deep:literal) => {
+        Texture {
+            name: Cow::Borrowed($name),
+            leaf: false,
+            mean: $mean,
+            level: $level,
+            wide: 1.,
+            deep: $deep,
+            side: $side,
+            source: Source::Files {
+                color: include_bytes!(concat!("../files/", $name, ".jpg")),
+                normal: include_bytes!(concat!("../files/", $name, "_normal.jpg")),
+                surface: Some(include_bytes!(concat!("../files/", $name, "_surface.jpg"))),
             },
             pixels: OnceLock::new(),
         }
@@ -120,21 +147,18 @@ macro_rules! texture {
 }
 
 /// All of them.
-pub static ALL: [Texture; 17] = [
-    texture!(
-        "furrowed",
-        "furrowed",
-        "jpg",
-        [0x84, 0x82, 0x7D],
-        0.3068,
-        1.
-    ),
-    texture!("plated", "plated", "jpg", [0x93, 0x88, 0x81], 0.3644, 1.),
-    texture!("scaly", "scaly", "jpg", [0x75, 0x63, 0x4F], 0.3205, 1.),
-    texture!("ridged", "ridged", "jpg", [0x82, 0x73, 0x4E], 0.2856, 1.),
-    texture!("smooth", "smooth", "jpg", [0x9A, 0x97, 0x81], 0.3317, 1.),
-    texture!("patchy", "patchy", "jpg", [0xCC, 0xCA, 0xAD], 0.5763, 1.),
-    texture!("moss", "moss", "jpg", [0x39, 0x4E, 0x12], 0.1795, 1.),
+pub static ALL: [Texture; 21] = [
+    scan!("furrowed", SIZE, [0x84, 0x82, 0x7D], 0.3068, 0.0027),
+    scan!("plated", SIZE, [0x93, 0x88, 0x81], 0.3644, 0.0575),
+    scan!("scaly", SIZE, [0x75, 0x63, 0x4F], 0.3205, 0.0034),
+    scan!("ridged", SIZE, [0x82, 0x73, 0x4E], 0.2856, 0.0110),
+    scan!("smooth", SIZE, [0x9A, 0x97, 0x81], 0.3317, 0.0205),
+    scan!("patchy", SIZE, [0xCC, 0xCA, 0xAD], 0.5763, 0.0212),
+    scan!("craggy", 2 * SIZE, [0x7F, 0x72, 0x66], 0.2981, 0.0129),
+    scan!("weathered", 2 * SIZE, [0x5A, 0x4F, 0x3C], 0.1805, 0.0057),
+    scan!("cherry", 2 * SIZE, [0x7B, 0x68, 0x58], 0.3441, 0.0052),
+    scan!("pine", 2 * SIZE, [0x65, 0x52, 0x40], 0.2562, 0.0081),
+    scan!("moss", SIZE, [0x39, 0x4E, 0x12], 0.1795, 0.0129),
     texture!("oak", "oak", "png", [0x98, 0xB8, 0x50], 0.3191, 0.655),
     texture!(
         "dry oak",
@@ -198,6 +222,17 @@ impl Texture {
         match &self.source {
             Source::Own { normal, .. } => normal.clone(),
             Source::Files { normal, .. } => unpack(normal),
+        }
+    }
+    /// The light that gets to a place, the roughness, nothing and the height, in rows from the
+    /// top. The first three are what engines take. Leaves have none.
+    pub fn surface_pixels(&self) -> Option<Vec<[u8; 4]>> {
+        match &self.source {
+            Source::Own { surface, .. } => surface.clone(),
+            Source::Files { surface, .. } => {
+                let pixels = unpack((*surface)?);
+                Some(pixels.iter().map(|p| [p[0], p[1], 0, p[2]]).collect())
+            }
         }
     }
     /// Its normals as the JPEG that they come in, if they do.
@@ -266,12 +301,20 @@ mod tests {
     #[test]
     fn files_are_what_they_should_be() {
         for t in &ALL {
-            let Source::Files { color, normal } = t.source else {
+            let Source::Files {
+                color,
+                normal,
+                surface,
+            } = t.source
+            else {
                 panic!("all of them are bundled");
             };
             assert!(normal.starts_with(&[0xFF, 0xD8]), "{}", t.name);
-            assert_eq!(t.normal_pixels().len(), SIZE * SIZE, "{}", t.name);
-            assert_eq!(t.color_pixels().len(), SIZE * SIZE, "{}", t.name);
+            let all = t.side() * t.side();
+            assert_eq!(t.normal_pixels().len(), all, "{}", t.name);
+            assert_eq!(t.color_pixels().len(), all, "{}", t.name);
+            assert_eq!(surface.is_some(), t.deep > 0., "{}", t.name);
+            assert!(t.surface_pixels().is_none_or(|p| p.len() == all));
             assert!((0.05..=1.).contains(&t.level) && t.wide > 0.);
             assert_eq!(ALL.iter().filter(|o| o.name == t.name).count(), 1);
             if !t.leaf {

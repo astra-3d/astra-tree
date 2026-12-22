@@ -133,7 +133,32 @@ pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed", "facing"];
 pub const SURFACES: &[&str] = &["solid", "thin"];
 /// Values of `texture` for bark. The first is none.
 pub const BARKS: &[&str] = &[
-    "plain", "own", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
+    "plain",
+    "own",
+    "furrowed",
+    "plated",
+    "scaly",
+    "ridged",
+    "smooth",
+    "patchy",
+    "craggy",
+    "weathered",
+    "cherry",
+    "pine",
+];
+/// Values of `second`. The first is none.
+pub const SECONDS: &[&str] = &[
+    "none",
+    "furrowed",
+    "plated",
+    "scaly",
+    "ridged",
+    "smooth",
+    "patchy",
+    "craggy",
+    "weathered",
+    "cherry",
+    "pine",
 ];
 /// Values of `texture` for shells. The first is none.
 pub const COVERS: &[&str] = &["plain", "own", "moss"];
@@ -319,7 +344,7 @@ const ANGLE: [Property; 1] = [Property::number(
 .across()];
 
 /// Trunks, boughs, twigs and roots.
-const BRANCH: [Property; 33] = [
+const BRANCH: [Property; 36] = [
     Property::number(
         (PLACE, "repeat", "Repeat"),
         0.0,
@@ -487,6 +512,34 @@ const BRANCH: [Property; 33] = [
         "How far the trunk is from round.",
     )
     .only("body", &["sculpted"]),
+    Property::number(
+        (SKIN, "relief", "Bark depth"),
+        1.0,
+        (0.0, 4.0),
+        (2, "×"),
+        "How deep the cracks of its bark are.",
+    )
+    .only("body", &["sculpted"]),
+    Property::of(
+        (SKIN, "second", "Second bark"),
+        Holds::Choice(SECONDS),
+        "Another bark that takes over in pieces, such as a weathered one.",
+    )
+    .only("body", &["sculpted"]),
+    Property::number(
+        (SKIN, "second_share", "Second share"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How much of the trunk has the second bark.",
+    )
+    .only(
+        "second",
+        &[
+            "furrowed", "plated", "scaly", "ridged", "smooth", "patchy", "craggy", "weathered",
+            "cherry", "pine",
+        ],
+    ),
     Property::number(
         (SKIN, "dirt", "Dirt"),
         0.6,
@@ -1483,7 +1536,17 @@ const BARK_LOOK: [Property; 4] = [
     .only(
         "texture",
         &[
-            "own", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
+            "own",
+            "furrowed",
+            "plated",
+            "scaly",
+            "ridged",
+            "smooth",
+            "patchy",
+            "craggy",
+            "weathered",
+            "cherry",
+            "pine",
         ],
     ),
     Property::of(
@@ -1626,6 +1689,9 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "root_height",
     "uneven",
     "dirt",
+    "relief",
+    "second",
+    "second_share",
     "cards",
     "pictures",
     "planes",

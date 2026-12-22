@@ -406,23 +406,28 @@ fn pictures(
     shown: Shown<'_>,
 ) -> wgpu::BindGroup {
     // How much brighter it is than its picture, and whether there is one.
-    let (color, normal, look) = match shown {
+    let (color, normal, surface, look) = match shown {
         Shown::Cards(a) => (
             picture(gpu, a.size, &a.color),
             picture(gpu, a.size, &a.normal),
+            None,
             [1., 1.],
         ),
         Shown::Texture(t) => (
             picture(gpu, t.side() as u32, &t.color_pixels()),
             picture(gpu, t.side() as u32, &t.normal_pixels()),
+            (t.surface_pixels()).map(|s| picture(gpu, t.side() as u32, &s)),
             [1. / t.level, 1.],
         ),
         Shown::Nothing => (
             picture(gpu, 1, &[[255; 4]]),
             picture(gpu, 1, &[[128, 128, 255, 255]]),
+            None,
             [1., 0.],
         ),
     };
+    // In the light, and rough.
+    let surface = surface.unwrap_or_else(|| picture(gpu, 1, &[[255, 230, 0, 128]]));
     let look = (gpu.0).create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("Look of a texture"),
         contents: bytemuck::cast_slice(&[look[0], look[1], 0., 0_f32]),
@@ -447,6 +452,10 @@ fn pictures(
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: look.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&surface),
             },
         ],
     })
@@ -490,6 +499,7 @@ impl Resources {
             float,
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
             uniform,
+            float,
         ]);
         let shadow_layout = layout(&[
             texture(wgpu::TextureSampleType::Depth),

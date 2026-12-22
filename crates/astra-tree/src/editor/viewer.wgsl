@@ -17,6 +17,8 @@ struct Scene {
 @group(1) @binding(2) var smooth_sampler: sampler;
 /// How much brighter it is than its picture, and whether there is one.
 @group(1) @binding(3) var<uniform> look: vec4<f32>;
+/// The light that gets to a place, and how rough it is.
+@group(1) @binding(4) var surfaces: texture_2d<f32>;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
@@ -150,12 +152,33 @@ fn embossed(v: Out, bump: vec3<f32>, much: f32) -> vec3<f32> {
     return normalize(v.normal) * max(bump.z, 0.2)
         + (across * bump.x + along * bump.y) * turn * much;
 }
-fn closed(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
+/// How much of the light a rough surface throws back like a mirror.
+fn shine(n: vec3<f32>, look: vec3<f32>, rough: f32) -> f32 {
+    let half = normalize(look + scene.sun.xyz);
+    let a = max(rough * rough, 0.04);
+    let nh = max(dot(n, half), 0.);
+    let nv = max(dot(n, look), 0.02);
+    let nl = max(dot(n, scene.sun.xyz), 0.);
+    let d = nh * nh * (a * a - 1.) + 1.;
+    let spread = a * a / (3.1416 * d * d);
+    let hidden = 0.5 / mix(2. * nl * nv, nl + nv, a);
+    let edge = 0.04 + 0.96 * pow(1. - max(dot(half, look), 0.), 5.);
+    return spread * hidden * edge * nl;
+}
+/// `surface` has the light that gets there, and the roughness.
+fn closed(v: Out, base: vec3<f32>, normal: vec3<f32>, surface: vec2<f32>) -> vec4<f32> {
     let n = normalize(normal);
     let look = normalize(scene.eye.xyz - v.position);
-    let sun = max(dot(n, scene.sun.xyz), 0.) * sunlit(v.position, n);
-    let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 18.) * 0.05 * sun;
-    return shown(marked(base * (SUN * sun + around(n, v.color.a)) + SUN * shine, v.chosen));
+    let open = surface.x;
+    // The sun does not reach the ground of cracks either, unless it stands right above.
+    let into = mix(smoothstep(0.1, 0.75, open), 1., 0.25);
+    let sun = sunlit(v.position, normalize(v.normal)) * into;
+    let bright = max(dot(n, scene.sun.xyz), 0.) * sun;
+    let glint = shine(n, look, surface.y) * sun;
+    let sky = around(n, v.color.a * open);
+    let rim = around(reflect(-look, n), v.color.a * open * open)
+        * 0.04 * (1. - surface.y * 0.7);
+    return shown(marked(base * (SUN * bright + sky) + SUN * glint + rim, v.chosen));
 }
 @fragment
 fn solid(v: Out) -> @location(0) vec4<f32> {
@@ -163,7 +186,7 @@ fn solid(v: Out) -> @location(0) vec4<f32> {
     let picture = linear(textureSample(pictures, smooth_sampler, uv).rgb) * look.x;
     let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
     let normal = mix(normalize(v.normal), embossed(v, bump, 1.), look.y);
-    return closed(v, linear(v.color.rgb) * mix(vec3(1.), picture, look.y), normal);
+    return closed(v, linear(v.color.rgb) * mix(vec3(1.), picture, look.y), normal, textureSample(surfaces, smooth_sampler, uv).rg);
 }
 @fragment
 fn bark(v: Out) -> @location(0) vec4<f32> {
@@ -174,7 +197,7 @@ fn bark(v: Out) -> @location(0) vec4<f32> {
     // Plain bark has furrows along the branch.
     let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
     let grain = mix(vec3(0.72 + 0.5 * rough), picture, look.y);
-    return closed(v, linear(v.color.rgb) * grain, normal);
+    return closed(v, linear(v.color.rgb) * grain, normal, textureSample(surfaces, smooth_sampler, uv).rg);
 }
 
 fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {

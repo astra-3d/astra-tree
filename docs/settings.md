@@ -57,6 +57,9 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Skin | Root reach | `reach` | 1 m | 0 to 10 |  | How far roots run out from the trunk before they go under. The ridge count says how many there are. Only when `body` is sculpted. |
 | Skin | Root height | `root_height` | 0.7 m | 0 to 5 |  | How high up the trunk roots begin. Only when `body` is sculpted. |
 | Skin | Uneven | `uneven` | 0.5 | 0 to 1 |  | How far the trunk is from round. Only when `body` is sculpted. |
+| Skin | Bark depth | `relief` | 1× | 0 to 4 |  | How deep the cracks of its bark are. Only when `body` is sculpted. |
+| Skin | Second bark | `second` | none | none, furrowed, plated, scaly, ridged, smooth, patchy, craggy, weathered, cherry, pine |  | Another bark that takes over in pieces, such as a weathered one. Only when `body` is sculpted. |
+| Skin | Second share | `second_share` | 0.3 | 0 to 1 |  | How much of the trunk has the second bark. Only when `second` is furrowed or plated or scaly or ridged or smooth or patchy or craggy or weathered or cherry or pine. |
 | Skin | Dirt | `dirt` | 0.6 | 0 to 1 |  | Earth on the foot of the trunk, first in its cracks. Only when `body` is sculpted. |
 | Skin | Blend | `blend` | 1× | 0 to 6 |  | Hides the seam at the parent by shading both alike, up to this many radii away. |
 | Segments | Sides | `sides` | 8 | 3 to 64 |  | Sides of the cross-section at high quality. |
@@ -68,8 +71,8 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Cards | Fold | `card_fold` | 0° | 0 to 80 |  | How far both halves of a card bend down along the branch, so that it is never seen as a line. Takes twice the triangles, at Medium quality and above. Only when `cards` is far or games or always. |
 | Cards | Faces | `faces` | branch | branch, viewer |  | Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how. Only when `cards` is far or games or always. |
 | Wind | Swing | `swing` | 0.12 | 0 to 1 |  | How far the tip swings at full wind, as a share of the length. Thick branches swing less by themselves. |
-| Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, a plain colour, or a picture of your own. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy. |
+| Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy, craggy, weathered, cherry, pine |  | Bark from photos, a plain colour, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy or craggy or weathered or cherry or pine. |
 | Look | Colour | `color` | #6e5741 | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. |
 
@@ -89,8 +92,8 @@ In the library: Climber, Lianas.
 | Segments | Sides | `sides` | 8 | 3 to 64 |  | Sides of the cross-section at high quality. |
 | Segments | Detail | `detail` | 1× | 0.1 to 8 |  | Length segments: a higher value follows bends more closely. |
 | Segments | Bark tiling | `tiling` | 1 | 0.1 to 20 |  | How often the bark repeats around the base. |
-| Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, a plain colour, or a picture of your own. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy. |
+| Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy, craggy, weathered, cherry, pine |  | Bark from photos, a plain colour, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy or craggy or weathered or cherry or pine. |
 | Look | Colour | `color` | #6e5741 | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. |
 

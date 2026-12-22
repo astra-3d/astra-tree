@@ -4,7 +4,9 @@ use crate::noise::noise;
 use crate::shell::ShellMaker;
 use crate::skin::sheet;
 use crate::{Mesh, Quality, Vertex};
+use std::borrow::Cow;
 use std::f32::consts::{PI, TAU};
+use std::sync::{Arc, Mutex, PoisonError};
 use tree_grow::chance::{child, salt, share, signed, wander};
 use tree_grow::{Branch, Mark, Point, Vec3};
 use tree_model::Generator;
@@ -12,6 +14,8 @@ use tree_texture::{Photo, Texture};
 
 /// How far below the ground it goes, in metres for a trunk that is one metre thick.
 const UNDER: f32 = 0.22;
+/// Corners around the finest trunk.
+const COLUMNS: usize = 768;
 /// Places along each side of the net that holds what changes slowly over the bark.
 const NET: usize = 257;
 
@@ -254,6 +258,29 @@ impl Form {
         )
     }
 
+    /// How high up roots shape it.
+    fn foot_height(&self) -> f32 {
+        let high = self.roots.iter().map(|r| r.height).fold(0., f32::max);
+        high.max(0.2 * self.radius)
+    }
+
+    /// The way bark runs at a place: up, along roots, and around knots like water around a stone.
+    fn flow(&self, angle: f32, height: f32, far: f32, side: Vec3, up: Vec3) -> Vec3 {
+        let mut way = [0., 1.];
+        for knot in &self.knots {
+            let [x, y] = knot.local(apart(angle - knot.around) * far, height - knot.height);
+            let d = (x * x + y * y).max(0.5);
+            if d > 25. {
+                continue;
+            }
+            way[0] -= 2. * x * y / (d * d);
+            way[1] -= (y * y - x * x) / (d * d);
+        }
+        let up = up.normalize_or(Vec3::Y);
+        let flow = side * way[0] + up * way[1].max(0.05);
+        flow.normalize_or(up)
+    }
+
     /// Heights from the lowest to the tip with even steps on the bark, along roots as well.
     fn heights(&self, count: usize) -> Vec<f32> {
         const FINE: usize = 600;
@@ -270,13 +297,16 @@ impl Form {
         let mut before: Vec<Vec3> = ways.iter().map(|w| self.at(*w, low).0).collect();
         let mut sums = vec![0.];
         for i in 1..=FINE {
-            let mut far = 0.;
+            let (mut all, mut most) = (0., 0_f32);
             for (way, before) in ways.iter().zip(&mut before) {
                 let now = self.at(*way, at(i)).0;
-                far += now.distance(*before);
+                let far = now.distance(*before);
+                all += far;
+                most = most.max(far);
                 *before = now;
             }
-            sums.push(sums[i - 1] + far / ways.len() as f32);
+            // Long roots need rows as well.
+            sums.push(sums[i - 1] + 0.4 * all / ways.len() as f32 + 0.6 * most);
         }
         let mut next = 0;
         (0..count)
@@ -318,29 +348,26 @@ impl Form {
     }
 
     /// The triangles, with the picture's mean colour.
-    pub fn mesh(&self, quality: Quality, phase: f32, color: [u8; 3]) -> Mesh {
+    /// The bark of the finest one has the depth of its picture.
+    pub fn mesh(&self, quality: Quality, phase: f32, color: [u8; 3], relief: &Relief) -> Mesh {
         let (columns, rows) = match quality {
-            Quality::Cinematic => (288, 320),
-            Quality::High => (84, 46),
+            Quality::Cinematic => (COLUMNS, 896),
+            Quality::High => (100, 58),
             Quality::Medium => (48, 26),
             Quality::Low | Quality::Billboard => (24, 14),
         };
-        let heights = self.heights(rows + 1);
+        let (heights, count) = (self.heights(rows + 1), rows);
         let turns = self.turns(columns);
         let color = [color[0], color[1], color[2], 255];
         let rows: Vec<Vec<Vertex>> = (heights.iter().enumerate())
             .map(|(r, &height)| {
                 let row = (0..=columns).map(|c| {
-                    let share = turns[c % columns];
-                    let turn = share * TAU;
+                    let turn = turns[c % columns] * TAU;
                     let (position, _, p) = self.at(turn, height);
                     Vertex {
                         position: position.to_array(),
                         normal: [0.; 3],
-                        uv: [
-                            if c == columns { 1. } else { share },
-                            r as f32 / rows as f32,
-                        ],
+                        uv: [c as f32 / columns as f32, r as f32 / count as f32],
                         color,
                         turn: [0.; 2],
                         wind: [0., p.swing, 0., phase],
@@ -351,6 +378,15 @@ impl Form {
             .collect();
         let mut out = Mesh::default();
         sheet(&mut out, &rows, true, |_, _| true);
+        if quality == Quality::Cinematic {
+            for v in &mut out.vertices {
+                let [x, y] = v.uv;
+                // Not where it goes into the ground, for roots meet in sharp folds there.
+                let low = step(0., 0.12 * self.radius, v.position[1]);
+                let much = low * step(1., 0.98, y) * relief.at(x, y);
+                v.position = (Vec3::from(v.position) + Vec3::from(v.normal) * much).to_array();
+            }
+        }
         // The tip.
         let first = out.vertices.len() as u32;
         let top = &rows[rows.len() - 1][..columns];
@@ -374,71 +410,112 @@ pub struct Layer {
     pub photo: Option<Photo>,
 }
 
-/// A picture that repeats, small enough for the one it is drawn into.
+/// A picture that repeats, with its height, small enough for the one it is drawn into.
 struct Tile {
     side: usize,
-    /// Its colour compared to its mean, in light, and the brightness of that.
+    /// Its colour compared to its mean, in light, and the roughness.
     color: Vec<[f32; 4]>,
-    normal: Vec<[f32; 2]>,
+    /// The height from 0 to 1, and the light that gets there.
+    height: Vec<[f32; 2]>,
+    /// How deep it is, compared to its width.
+    deep: f32,
 }
 impl Tile {
+    /// The same as [`Tile::new`]. Small ones of our own scans are kept, for trunks are painted
+    /// again with every change.
+    fn kept(photo: Option<&Photo>, halvings: usize) -> Arc<Self> {
+        type Kept = Mutex<Vec<(&'static str, usize, Arc<Tile>)>>;
+        static KEPT: Kept = Mutex::new(Vec::new());
+        const LARGEST: usize = 1024;
+        let Some(Photo::Bundled(bundled)) = photo else {
+            return Self::new(photo, halvings).into();
+        };
+        let Cow::Borrowed(name) = bundled.name else {
+            return Self::new(photo, halvings).into();
+        };
+        let find = |all: &[(&str, usize, Arc<Self>)]| {
+            let same = all.iter().find(|k| k.0 == name && k.1 == halvings);
+            same.map(|k| k.2.clone())
+        };
+        let lock = || KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(tile) = find(&lock()) {
+            return tile;
+        }
+        let tile = Arc::new(Self::new(photo, halvings));
+        let mut kept = lock();
+        if tile.side <= LARGEST && find(&kept).is_none() {
+            kept.push((name, halvings, tile.clone()));
+        }
+        tile
+    }
     fn new(photo: Option<&Photo>, halvings: usize) -> Self {
         let Some(photo) = photo else {
             return Self {
                 side: 1,
-                color: vec![[1.; 4]],
-                normal: vec![[0.; 2]],
+                color: vec![[1., 1., 1., 0.9]],
+                height: vec![[0.5, 1.]],
+                deep: 0.,
             };
         };
         let light = lights();
         let mut side = photo.side();
-        let mut color: Vec<[f32; 4]> = (photo.color_pixels().iter())
-            .map(|p| {
+        let surface = photo.surface_pixels();
+        let mut color: Vec<[f32; 4]> = (photo.color_pixels().iter().enumerate())
+            .map(|(i, p)| {
                 let [r, g, b] = [0, 1, 2].map(|i| light[usize::from(p[i])] / photo.level);
-                [r, g, b, r * 0.3 + g * 0.6 + b * 0.1]
+                let rough = surface.as_ref().map_or(0.9, |s| f32::from(s[i][1]) / 255.);
+                [r, g, b, rough]
             })
             .collect();
-        let mut normal: Vec<[f32; 2]> = (photo.normal_pixels().iter())
-            .map(|p| [0, 1].map(|i| f32::from(p[i]) / 127.5 - 1.))
-            .collect();
+        // Without a scan, what is bright stands out.
+        let mut height: Vec<[f32; 2]> = match &surface {
+            Some(s) => (s.iter())
+                .map(|p| [f32::from(p[3]) / 255., f32::from(p[0]) / 255.])
+                .collect(),
+            None => (color.iter())
+                .map(|c| [((c[0] + c[1] + c[2]) / 5.).min(1.), 1.])
+                .collect(),
+        };
         for _ in 0..halvings {
             color = half(&color, side);
-            normal = half(&normal, side);
+            height = half(&height, side);
             side /= 2;
         }
         Self {
             side,
             color,
-            normal,
+            height,
+            deep: photo.deep,
         }
     }
-    /// The colour and the slopes at a place, counted in repeats.
-    fn at(&self, u: f32, v: f32) -> ([f32; 4], [f32; 2]) {
+    fn corners(&self, [u, v]: [f32; 2]) -> [(usize, f32); 4] {
         let place = |x: f32| {
             let x = (x - x.floor()) * self.side as f32;
             let i = x as usize;
             (i % self.side, (i + 1) % self.side, x - i as f32)
         };
-        let ((x, x1, s), (y, y1, t)) = (place(u), place(1. - (v - v.floor())));
-        let four = [
+        let ((x, x1, s), (y, y1, t)) = (place(u), place(-v));
+        [
             (y * self.side + x, (1. - s) * (1. - t)),
             (y * self.side + x1, s * (1. - t)),
             (y1 * self.side + x, (1. - s) * t),
             (y1 * self.side + x1, s * t),
-        ];
-        let (mut color, mut normal) = ([0.; 4], [0.; 2]);
-        for (i, part) in four {
-            (0..4).for_each(|c| color[c] += self.color[i][c] * part);
-            (0..2).for_each(|c| normal[c] += self.normal[i][c] * part);
-        }
-        (color, normal)
+        ]
+    }
+    fn color(&self, at: [f32; 2]) -> [f32; 4] {
+        let four = self.corners(at);
+        std::array::from_fn(|c| four.iter().map(|(i, part)| self.color[*i][c] * part).sum())
+    }
+    fn height(&self, at: [f32; 2]) -> [f32; 2] {
+        let four = self.corners(at);
+        std::array::from_fn(|c| four.iter().map(|(i, part)| self.height[*i][c] * part).sum())
     }
 }
 fn half<const N: usize>(from: &[[f32; N]], side: usize) -> Vec<[f32; N]> {
     let small = side / 2;
-    (0..small * small)
-        .map(|i| {
-            let (x, y) = (i % small * 2, i / small * 2);
+    in_rows(small, |y| {
+        let row = (0..small).map(|x| {
+            let (x, y) = (x * 2, y * 2);
             std::array::from_fn(|c| {
                 (from[y * side + x][c]
                     + from[y * side + x + 1][c]
@@ -446,8 +523,9 @@ fn half<const N: usize>(from: &[[f32; N]], side: usize) -> Vec<[f32; N]> {
                     + from[(y + 1) * side + x + 1][c])
                     / 4.
             })
-        })
-        .collect()
+        });
+        row.collect()
+    })
 }
 fn lights() -> [f32; 256] {
     std::array::from_fn(|i| light(i as f32 / 255.))
@@ -467,77 +545,101 @@ fn stored(v: f32) -> f32 {
     }
 }
 
-/// What changes slowly over the bark. All of it is a row of numbers, to mix it fast.
-const SLOW: usize = 8;
-/// Metres along the bark from the lowest row.
-const ALONG: usize = 0;
-/// Metres on the bark for one turn around the trunk at this place.
-const TURN: usize = 1;
-const HEIGHT: usize = 2;
+/// What changes slowly over the bark. All of it is a row of numbers, to mix it fast. The first
+/// three are the place.
+const SLOW: usize = 11;
+const HEIGHT: usize = 3;
 /// How much lower than its surroundings it is, from -1 to 1.
-const HOLLOW: usize = 3;
-const WARP: usize = 4;
+const HOLLOW: usize = 4;
 const TONE: usize = 5;
 const PATCH: usize = 6;
-const UP: usize = 7;
+/// Metres that the whole picture would be wide and high if all of it were like this place.
+const WIDE: usize = 7;
+const TALL: usize = 8;
+const ANGLE: usize = 9;
+/// How far the bark stands out from the middle.
+const FAR: usize = 10;
+
+/// A piece of bark. Each lies flat and true to scale on its place, so nothing is stretched, and
+/// each shows another part of the scan, so nothing repeats.
+struct Piece {
+    at: Vec3,
+    out: Vec3,
+    /// To the right and along the bark, seen from outside.
+    right: Vec3,
+    along: Vec3,
+    /// How far it reaches to the sides. It is longer along the bark.
+    size: f32,
+    /// Where in the scan its middle is, in shares.
+    from: [f32; 2],
+    scale: f32,
+    /// How much lighter, and how much it is of the second bark, from 0 to 1.
+    tone: f32,
+    second: f32,
+}
+/// How much longer than wide pieces are.
+const LONG: f32 = 1.7;
+/// How far a piece reaches, compared to the distance between two.
+const REACH: f32 = 1.75;
+/// The most pieces that lie over each other.
+const DEEP: usize = 7;
 
 struct Net {
     values: Vec<[f32; SLOW]>,
     layers: Vec<Vec<f32>>,
+    pieces: Vec<Piece>,
+    /// The pieces that reach each cell, nearest first. The end is marked with the largest number.
+    over: Vec<[u32; DEEP]>,
 }
 impl Net {
-    fn new(form: &Form, layers: &[Layer]) -> Self {
+    fn new(form: &Form, layers: &[Layer], cover: f32) -> Self {
         let heights = form.heights(NET);
         let columns = NET - 1;
-        let place = |c: usize| c as f32 / columns as f32 * TAU;
-        let spots: Vec<(Vec3, Vec3)> = in_rows(NET, |r| {
+        let turns = form.turns(columns);
+        let spots: Vec<(Vec3, Vec3, f32)> = in_rows(NET, |r| {
             let row = (0..NET).map(|c| {
-                let (at, out, _) = form.at(place(c % columns), heights[r]);
-                (at, out)
+                let (at, out, p) = form.at(turns[c % columns] * TAU, heights[r]);
+                (at, out, at.distance(p.position))
             });
             row.collect()
         });
         let at = |r: usize, c: usize| spots[r * NET + c % columns].0;
+        let around = |r: usize, c: usize| {
+            let (left, right) = (at(r, c + columns - 1), at(r, c + 1));
+            let (below, above) = (at(r.saturating_sub(1), c), at((r + 1).min(NET - 1), c));
+            (right - left, above - below)
+        };
         let mut values = vec![[0.; SLOW]; NET * NET];
-        for c in 0..NET {
-            for r in 1..NET {
-                let far = at(r, c).distance(at(r - 1, c));
-                values[r * NET + c][ALONG] = values[(r - 1) * NET + c][ALONG] + far;
-            }
-        }
-        // Rows of one height keep together, or bark would shear between roots.
-        for r in 0..NET {
-            let mean = (0..columns)
-                .map(|c| values[r * NET + c][ALONG])
-                .sum::<f32>();
-            let mean = mean / columns as f32;
-            (0..NET).for_each(|c| {
-                let own = &mut values[r * NET + c][ALONG];
-                *own = *own * 0.35 + mean * 0.65;
-            });
-        }
         let mut scores = vec![vec![0.; NET * NET]; layers.len()];
+        let mut ways = Vec::with_capacity(NET * NET);
         for r in 0..NET {
             for c in 0..NET {
-                let (here, out) = spots[r * NET + c % columns];
-                let (left, right) = (at(r, c + columns - 1), at(r, c + 1));
-                let (below, above) = (at(r.saturating_sub(1), c), at((r + 1).min(NET - 1), c));
-                let normal = (right - left).cross(above - below).normalize_or(out);
+                let (here, out, far) = spots[r * NET + c % columns];
+                let (side, up) = around(r, c);
+                let normal = side.cross(up).normalize_or(out);
                 // How far the bark some way to both sides stands out over this place.
                 let wide = columns / 22;
                 let sides = (at(r, c + columns - wide) + at(r, c + wide)) * 0.5;
                 let hollow = (sides - here).dot(normal) / (0.12 * form.radius);
                 let n = here / form.radius + Vec3::splat(77.);
                 let key = form.key;
-                let v = &mut values[r * NET + c];
-                v[TURN] = right.distance(left) * 0.5 * columns as f32;
-                v[HEIGHT] = heights[r];
-                v[HOLLOW] = hollow.clamp(-1., 1.);
-                v[WARP] = noise(key ^ 11, n * Vec3::new(1.6, 0.8, 1.6))
-                    + 0.4 * noise(key ^ 12, n * Vec3::new(4., 2., 4.));
-                v[TONE] = noise(key ^ 13, n * 1.1) + 0.5 * noise(key ^ 14, n * 3.);
-                v[PATCH] = noise(key ^ 15, n * 2.2) + 0.6 * noise(key ^ 16, n * 5.5);
-                v[UP] = normal.y;
+                let angle = if c == columns { TAU } else { turns[c] * TAU };
+                let up_down = if r == 0 || r == NET - 1 { 1. } else { 0.5 };
+                values[r * NET + c] = [
+                    here.x,
+                    here.y,
+                    here.z,
+                    heights[r],
+                    hollow.clamp(-1., 1.),
+                    noise(key ^ 13, n * 1.1) + 0.5 * noise(key ^ 14, n * 3.),
+                    noise(key ^ 15, n * 2.2) + 0.6 * noise(key ^ 16, n * 5.5),
+                    side.length() * 0.5 * columns as f32,
+                    up.length() * up_down * (NET - 1) as f32,
+                    angle,
+                    far,
+                ];
+                let flow = form.flow(angle, heights[r], far, side.normalize_or(out), up);
+                ways.push((normal, (flow - normal * flow.dot(normal)).normalize_or(up)));
                 for (score, layer) in scores.iter_mut().zip(layers) {
                     let place = heights[r].max(0.) / form.length;
                     let [start, end] = layer.range;
@@ -549,10 +651,102 @@ impl Net {
                 }
             }
         }
+        let pieces = Self::lay(form, &values, &ways, cover);
+        let over = in_rows(NET, |r| {
+            let row = (0..NET).map(|c| {
+                let i = r * NET + c;
+                let here = Vec3::new(values[i][0], values[i][1], values[i][2]);
+                let mut near = [(f32::INFINITY, u32::MAX); DEEP];
+                for (k, piece) in pieces.iter().enumerate() {
+                    // Some more, for the corners of a cell are not all of it.
+                    let far = here.distance(piece.at);
+                    if far > piece.size * LONG * 1.2 || ways[i].0.dot(piece.out) < 0.1 {
+                        continue;
+                    }
+                    let far = piece.far(here);
+                    if far < 1.25 && far < near[DEEP - 1].0 {
+                        near[DEEP - 1] = (far, k as u32);
+                        near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                    }
+                }
+                near.map(|n| n.1)
+            });
+            row.collect()
+        });
         Self {
             values,
             layers: scores,
+            pieces,
+            over,
         }
+    }
+
+    /// Spreads pieces over the bark, close together where it bends.
+    fn lay(form: &Form, values: &[[f32; SLOW]], ways: &[(Vec3, Vec3)], cover: f32) -> Vec<Piece> {
+        const TRIES: u64 = 9000;
+        const MOST: usize = 900;
+        let mut pieces: Vec<Piece> = Vec::new();
+        for i in 0..TRIES {
+            let key = child(form.key ^ 0x5049, i);
+            let cell =
+                |name: &str| ((share(key, salt(name)) * (NET - 1) as f32) as usize).min(NET - 2);
+            let spot = cell("row") * NET + cell("column");
+            let v = &values[spot];
+            let at = Vec3::new(v[0], v[1], v[2]);
+            // Small ones on roots and around knots, where a large one would not fit.
+            let mut size = cover * 0.17;
+            let foot = step(0.75, 0.15, v[HEIGHT] / form.foot_height());
+            size *= 1. - 0.45 * foot;
+            for knot in &form.knots {
+                let side = apart(v[ANGLE] - knot.around) * v[FAR];
+                let [x, y] = knot.local(side, v[HEIGHT] - knot.height);
+                let near = step(3.2, 1.2, (x * x + y * y).sqrt());
+                size += (size.min(knot.half[0] * 0.6) - size) * near;
+            }
+            let (out, along) = ways[spot];
+            let close = |p: &Piece| {
+                let d = at - p.at;
+                let up = d.dot(along) / LONG;
+                let side = (d.length_squared() - up * up * LONG * LONG).max(0.);
+                side + up * up < libm::powf(size.min(p.size / REACH), 2.) && p.out.dot(out) > 0.
+            };
+            if pieces.iter().any(close) {
+                continue;
+            }
+            let roll = 0.07 * signed(key, salt("roll"));
+            let right = along.cross(out);
+            let along = (along + right * roll).normalize();
+            pieces.push(Piece {
+                at,
+                out,
+                right: along.cross(out).normalize(),
+                along,
+                size: size * REACH,
+                from: [share(key, salt("u")), share(key, salt("v"))],
+                scale: (0.9 + 0.25 * share(key, salt("scale"))) * (1. - 0.3 * foot),
+                tone: 1. + 0.09 * signed(key, salt("tone")),
+                second: share(key, salt("second")),
+            });
+            if pieces.len() == MOST {
+                break;
+            }
+        }
+        pieces
+    }
+}
+impl Piece {
+    /// Metres from the middle to the right and along, as if the bark were laid out flat.
+    fn local(&self, at: Vec3) -> [f32; 2] {
+        let d = at - self.at;
+        let (x, y) = (d.dot(self.right), d.dot(self.along));
+        let flat = (x * x + y * y).sqrt();
+        let more = (d.length() / flat.max(1e-6)).min(1.6);
+        [x * more, y * more]
+    }
+    /// 0 in the middle, 1 at its edge.
+    fn far(&self, at: Vec3) -> f32 {
+        let [x, y] = self.local(at);
+        (x * x + y * y / (LONG * LONG)).sqrt() / self.size
     }
 }
 
@@ -579,8 +773,46 @@ fn in_rows<T: Send>(rows: usize, row: impl Fn(usize) -> Vec<T> + Sync) -> Vec<T>
     })
 }
 
-/// A pixel before its relief: its colour in light, slopes, and how far it stands out.
-type Mixed = ([f32; 3], [f32; 2], f32);
+/// A pixel before its relief: its colour in light and its roughness, the light that gets there,
+/// and how far it stands out in metres.
+#[derive(Clone, Copy)]
+struct Mixed {
+    color: [f32; 3],
+    rough: f32,
+    open: f32,
+    high: f32,
+}
+
+/// What pixels are mixed from.
+struct Palette<'a> {
+    form: &'a Form,
+    net: Net,
+    /// The bark, and another that shows here and there.
+    barks: [Arc<Tile>; 2],
+    second: f32,
+    layers: &'a [Layer],
+    tops: Vec<Arc<Tile>>,
+    base: [f32; 3],
+    /// Metres that one picture of bark covers.
+    cover: f32,
+    relief: f32,
+    dirt: f32,
+}
+/// Metres that a picture of moss covers.
+const MOSS: f32 = 0.55;
+
+/// How far bark stands out, in metres, for corners of a picture.
+pub struct Relief {
+    side: usize,
+    high: Vec<f32>,
+}
+impl Relief {
+    /// `u` and `v` go from 0 to 1, the second one up.
+    pub fn at(&self, u: f32, v: f32) -> f32 {
+        let place = |x: f32| ((x * self.side as f32) as usize).min(self.side - 1);
+        self.high[place(1. - v) * self.side + place(u.fract())]
+    }
+}
 
 /// Mixes the picture of a body. `color` is what the bark has on average.
 pub fn paint(
@@ -589,217 +821,365 @@ pub fn paint(
     layers: &[Layer],
     color: [u8; 4],
     quality: Quality,
-) -> Texture {
+) -> (Texture, Relief) {
     let side: usize = match quality {
-        Quality::Cinematic | Quality::High => 2048,
+        Quality::Cinematic => 4096,
+        Quality::High => 2048,
         Quality::Medium => 1024,
         Quality::Low | Quality::Billboard => 512,
     };
-    let net = Net::new(form, layers);
-    let dirt = g.number("dirt");
     let repeats = g.number("tiling").round().max(1.);
-    // Metres that one picture of bark covers.
     let cover = TAU * form.radius / repeats;
-    let total = net.values[(NET - 1) * NET][ALONG];
+    let net = Net::new(form, layers, cover);
+    let middle = net.values[NET / 2 * NET + NET / 2];
     let halvings = |photo: Option<&Photo>, metres: f32| {
-        let pixels = photo.map_or(1., |p| p.side() as f32) / metres * total / side as f32;
+        let pixels = photo.map_or(1., |p| p.side() as f32) / metres * middle[TALL] / side as f32;
         (0..4)
             .take_while(|i| pixels > 1.6 * (1 << i) as f32)
             .count()
     };
-    let photo = g.texture();
-    let bark = Tile::new(photo.as_ref(), halvings(photo.as_ref(), cover));
-    const MOSS: f32 = 0.55;
-    let tops: Vec<Tile> = (layers.iter())
-        .map(|l| Tile::new(l.photo.as_ref(), halvings(l.photo.as_ref(), MOSS)))
-        .collect();
-    let base = [0, 1, 2].map(|i| light(f32::from(color[i]) / 255.));
+    let tile =
+        |photo: Option<Photo>, metres| Tile::kept(photo.as_ref(), halvings(photo.as_ref(), metres));
+    let second = tree_texture::find(g.choice("second"));
+    let palette = Palette {
+        form,
+        net,
+        second: if second.is_some() {
+            g.number("second_share")
+        } else {
+            0.
+        },
+        barks: [tile(g.texture(), cover), tile(second, cover)],
+        tops: (layers.iter())
+            .map(|l| tile(l.photo.clone(), MOSS))
+            .collect(),
+        layers,
+        base: [0, 1, 2].map(|i| light(f32::from(color[i]) / 255.)),
+        cover,
+        relief: g.number("relief"),
+        dirt: g.number("dirt"),
+    };
     let mixed: Vec<Mixed> = in_rows(side, |y| {
         let v = 1. - (y as f32 + 0.5) / side as f32;
-        let line = v * (NET - 1) as f32;
-        let r = (line as usize).min(NET - 2);
-        let t = line - r as f32;
+        (0..side)
+            .map(|x| palette.mix((x as f32 + 0.5) / side as f32, v))
+            .collect()
+    });
+    let high: Vec<f32> = mixed.iter().map(|m| m.high).collect();
+    // What lies lower than its surroundings gets less light, near and far.
+    let pixel = middle[TALL] / side as f32;
+    let around = [0.006, 0.03].map(|metres| {
+        let far = ((metres / pixel) as usize).max(1);
+        (blurred(&high, side, far), far as f32 * pixel)
+    });
+    let shade = |i: usize| {
+        let near = |k: usize| (around[k].0[i] - high[i]) / around[k].1;
+        let open = (1. - 0.9 * near(0).max(0.)) * (1. - 1.1 * near(1).max(0.));
+        let edge = near(0).min(0.).abs().min(0.5);
+        (open.clamp(0.08, 1.), edge)
+    };
+    let finished: Vec<[f32; 3]> = in_rows(side, |y| {
         let row = (0..side).map(|x| {
-            let u = (x as f32 + 0.5) / side as f32;
-            let column = u * (NET - 1) as f32;
-            let c = (column as usize).min(NET - 2);
-            let s = column - c as f32;
-            let corners = [
-                (r * NET + c, (1. - s) * (1. - t)),
-                (r * NET + c + 1, s * (1. - t)),
-                ((r + 1) * NET + c, (1. - s) * t),
-                ((r + 1) * NET + c + 1, s * t),
-            ];
-            let mut slow = [0.; SLOW];
-            for (i, part) in corners {
-                (0..SLOW).for_each(|k| slow[k] += net.values[i][k] * part);
-            }
-            let cover_of = |layer: usize| {
-                let from = &net.layers[layer];
-                corners.iter().map(|(i, part)| from[*i] * part).sum::<f32>()
-            };
-            pixel(
-                form,
-                (u, &slow),
-                &bark,
-                (base, cover, repeats, dirt),
-                |crack, own| {
-                    layers
-                        .iter()
-                        .enumerate()
-                        .map(|(i, layer)| {
-                            let once = (TAU * form.radius / MOSS).round().max(1.);
-                            let twice =
-                                libm::log2f((slow[TURN] / (TAU * form.radius)).max(1.)).round();
-                            let across = u * once * libm::powf(2., twice);
-                            let (moss, bump) = tops[i].at(across, slow[ALONG] / MOSS);
-                            // It holds on in cracks and hollows first, and leaves the ridges bare.
-                            let near = cover_of(i) * 0.5
-                                + 0.95 * crack
-                                + 0.6 * slow[HOLLOW]
-                                + 0.35 * slow[PATCH]
-                                + 0.55 * (moss[3] - 1.)
-                                - 0.85
-                                + own;
-                            (step(0., 0.4, near), layer, moss, bump)
-                        })
-                        .collect()
-                },
-            )
+            let i = y * side + x;
+            let (open, edge) = shade(i);
+            // Cracks collect dust, and edges are rubbed pale.
+            let tone = (0.3 + 0.7 * open) * (1. + 0.55 * edge);
+            mixed[i].color.map(|c| c * tone)
         });
         row.collect()
     });
-
     // The mean, and how bright the brightest are.
     let mut sum = [0_f64; 3];
-    for (c, _, _) in &mixed {
+    for c in &finished {
         (0..3).for_each(|i| sum[i] += f64::from(c[i]));
     }
-    let mean = sum.map(|s| ((s / mixed.len() as f64) as f32).max(1e-4));
-    const BRIGHT: f32 = 4.;
+    let mean = sum.map(|s| ((s / finished.len() as f64) as f32).max(1e-4));
+    const BRIGHT: f32 = 5.;
     let table: Vec<u8> = (0..=4096)
         .map(|i| (stored(i as f32 / 4096.) * 255.).round() as u8)
         .collect();
     let normal = in_rows(side, |y| {
-        // Metres that a pixel is wide and high, nearly.
-        let tall = total / side as f32;
+        let net = |x: usize| {
+            let row = (side - 1 - y) * (NET - 1) / side;
+            &palette.net.values[row * NET + x * (NET - 1) / side]
+        };
         let row = (0..side).map(|x| {
-            let at = |x: usize, y: usize| mixed[y * side + x].2;
-            let wide = TAU * form.radius * 1.3 / side as f32;
+            let at = |x: usize, y: usize| high[y * side + x];
+            let slow = net(x);
+            // Metres that this pixel is wide and high.
+            let (wide, tall) = (slow[WIDE] / side as f32, slow[TALL] / side as f32);
             let dx = at((x + 1) % side, y) - at((x + side - 1) % side, y);
             let dy = at(x, y.saturating_sub(1)) - at(x, (y + 1).min(side - 1));
-            let [a, b] = mixed[y * side + x].1;
-            let n = Vec3::new(a - dx / (2. * wide), b - dy / (2. * tall), 1.);
+            let slope = |d: f32, size: f32| (d / (2. * size.max(1e-5))).clamp(-3., 3.);
+            let n = Vec3::new(-slope(dx, wide), -slope(dy, tall), 1.);
             let n = n.normalize_or(Vec3::Z) * 127.5 + Vec3::splat(127.5);
             [n.x as u8, n.y as u8, n.z as u8, 255]
         });
         row.collect()
     });
-    let color = (mixed.iter())
-        .map(|(c, _, _)| {
+    let (low, top) = (high.iter()).fold((f32::MAX, f32::MIN), |(a, b), h| (a.min(*h), b.max(*h)));
+    let range = (top - low).max(1e-6);
+    let surface = in_rows(side, |y| {
+        let row = (0..side).map(|x| {
+            let i = y * side + x;
+            let open = shade(i).0 * mixed[i].open;
+            [open, mixed[i].rough, 0., (high[i] - low) / range]
+                .map(|v| (v.clamp(0., 1.) * 255.).round() as u8)
+        });
+        row.collect()
+    });
+    let color = (finished.iter())
+        .map(|c| {
             let [r, g, b] = [0, 1, 2]
                 .map(|i| table[(c[i] / mean[i] / BRIGHT * 4096.).clamp(0., 4096.) as usize]);
             [r, g, b, 255]
         })
         .collect();
     let mean = mean.map(|m| (stored(m.min(1.)) * 255.).round() as u8);
-    Texture::made("trunk", side, (color, normal), (mean, 1. / BRIGHT))
+    let deep = range / middle[WIDE];
+    let texture = Texture::made(
+        "trunk",
+        side,
+        [color, normal, surface],
+        (mean, 1. / BRIGHT),
+        deep,
+    );
+    // As fine as the corners that it moves.
+    let high = if quality == Quality::Cinematic {
+        blurred(&high, side, side / COLUMNS / 2)
+    } else {
+        high
+    };
+    (texture, Relief { side, high })
 }
 
-/// Mixes one place from all layers.
-fn pixel<'a>(
-    form: &Form,
-    (u, slow): (f32, &[f32; SLOW]),
-    bark: &Tile,
-    (base, cover, repeats, dirt): ([f32; 3], f32, f32, f32),
-    on_top: impl Fn(f32, f32) -> Vec<(f32, &'a Layer, [f32; 4], [f32; 2])>,
-) -> Mixed {
-    let (mut across, mut along) = (0.05 * slow[WARP], slow[ALONG] / cover);
-    let mut out = 0.;
-    // Bark flows around knots, and forms rings within them.
-    let (mut ring, mut dark, mut near_knot) = (0., 0., 0_f32);
-    for knot in &form.knots {
-        let up = slow[HEIGHT] - knot.height;
-        if up.abs() > knot.half[0].max(knot.half[1]) * 4. {
-            continue;
-        }
-        let side = apart(u * TAU - knot.around) / TAU * slow[TURN];
-        let [x, y] = knot.local(side, up);
-        let ragged = noise(knot.key, Vec3::new(x, y, 0.) * 1.6 + Vec3::splat(64.));
-        let d = (x * x + y * y).sqrt() * (1. + 0.18 * ragged);
-        if d > 4. {
-            continue;
-        }
-        const WITHIN: f32 = 0.7;
-        let push = WITHIN * WITHIN / (d * d).max(WITHIN * WITHIN);
-        across -= x * push * knot.half[0] / cover * step(4., 2., d);
-        let inside = step(0.95, 0.55, d);
-        let waves = libm::sinf(d * 26. + 2.5 * ragged + libm::atan2f(y, x) * 1.0);
-        ring += inside * waves;
-        dark = f32::max(dark, step(0.42, 0.12, d) * (0.45 + 0.5 * knot.hole));
-        near_knot = near_knot.max(step(1.7, 0.8, d));
-        out += inside * waves * 0.004 * (knot.half[0] / 0.1).min(2.);
-        along += 0.1 * inside * y;
-    }
-    // Twice as many repeats where the bark is twice as wide, with a soft change.
-    let level = libm::log2f((slow[TURN] / (cover * repeats)).max(1.)).min(3.);
-    let (whole, part) = (level.floor(), step(0.3, 0.7, level - level.floor()));
-    let times = libm::powf(2., whole) * repeats;
-    let (mut tile, mut bump) = bark.at(u * times + across, along);
-    if part > 0. {
-        let (other, slope) = bark.at(u * times * 2. + across + 0.37, along + 0.21);
-        (0..4).for_each(|i| tile[i] += (other[i] - tile[i]) * part);
-        (0..2).for_each(|i| bump[i] += (slope[i] - bump[i]) * part);
-    }
-    let high = step(0.25, 1.35, tile[3]);
-    let crack = 1. - high;
-    // The photo, with deeper cracks and paler ridges.
-    let deep = 0.42 + 0.78 * high;
-    let tone = 1. + 0.2 * slow[TONE];
-    let warm = 1. + 0.09 * slow[PATCH];
-    let mut color = [0, 1, 2].map(|i| base[i] * tile[i] * deep * tone);
-    color[0] *= warm;
-    color[2] /= warm;
-    let toward = |color: &mut [f32; 3], to: [f32; 3], much: f32| {
-        (0..3).for_each(|i| color[i] += (to[i] - color[i]) * much.clamp(0., 1.));
+/// The mean of the pixels up to `far` away to all sides. It goes on around the trunk.
+fn blurred(from: &[f32], side: usize, far: usize) -> Vec<f32> {
+    let part = 1. / (2 * far + 1) as f32;
+    let once = |from: &[f32], around: bool| -> Vec<f32> {
+        // Each row becomes a column, so the second time brings them back.
+        let rows = in_rows(side, |y| {
+            let row = &from[y * side..][..side];
+            let at = |x: isize| {
+                let x = if around {
+                    x.rem_euclid(side as isize)
+                } else {
+                    x.clamp(0, side as isize - 1)
+                };
+                row[x as usize]
+            };
+            let far = far as isize;
+            let mut sum: f32 = (-far..=far).map(at).sum();
+            (0..side as isize)
+                .map(|x| {
+                    let mean = sum * part;
+                    sum += at(x + far + 1) - at(x - far);
+                    mean
+                })
+                .collect()
+        });
+        in_rows(side, |x| (0..side).map(|y| rows[y * side + x]).collect())
     };
-    // Grey lichen on what stands out.
-    let pale = step(0.35, 1., slow[PATCH] - 0.3 * slow[TONE]) * high * 0.4;
-    toward(
-        &mut color,
-        [0.42, 0.42, 0.34].map(|c| c * (0.5 + 0.5 * tile[3])),
-        pale,
-    );
-    // Little light gets between roots and into knots.
-    let shade = 1. - 0.5 * slow[HOLLOW].max(0.) + 0.12 * (-slow[HOLLOW]).max(0.);
-    let rings = 1. + 0.22 * ring.clamp(-1., 1.);
-    color = color.map(|c| c * shade * rings);
-    toward(&mut color, [0.012, 0.009, 0.007], dark);
-    // Earth at the foot, first in the cracks.
-    let foot = 1. - slow[HEIGHT] / (0.55 * form.radius);
-    let earth = step(
-        0.,
-        1.,
-        foot * 0.75 + 0.45 * crack * step(-0.6, 0.6, foot) + 0.2 * slow[PATCH] - 0.15,
-    );
-    let soil = [0.075, 0.052, 0.034].map(|c| c * (0.55 + 0.45 * tile[3]));
-    toward(&mut color, soil, earth * dirt);
-    bump = bump.map(|b| b * 1.25);
-    for (much, layer, moss, slope) in on_top(crack, 0.3 * near_knot + 0.2 * earth * dirt) {
-        if much <= 0. {
-            continue;
-        }
-        let own = [0, 1, 2].map(|i| light(f32::from(layer.color[i]) / 255.));
-        // Fresh and yellowish on top, dark in the depth.
-        let fresh = 0.55 + 0.6 * much * (0.6 + 0.4 * high) + 0.2 * slow[TONE];
-        let mut top = [0, 1, 2].map(|i| own[i] * moss[i] * fresh * shade);
-        top[0] *= 1. + 0.35 * slow[PATCH].max(0.);
-        toward(&mut color, top, much);
-        (0..2).for_each(|i| bump[i] += (slope[i] * 1.3 - bump[i]) * much * 0.8);
-        out += much * layer.shell.thickness() * 0.6 * (0.7 + 0.3 * moss[3]);
-    }
-    (color, bump, out)
+    once(&once(from, true), false)
 }
+
+impl Palette<'_> {
+    /// Mixes one place from all layers.
+    fn mix(&self, u: f32, v: f32) -> Mixed {
+        let (column, line) = (u * (NET - 1) as f32, v * (NET - 1) as f32);
+        let (c, r) = ((column as usize).min(NET - 2), (line as usize).min(NET - 2));
+        let (s, t) = (column - c as f32, line - r as f32);
+        let corners = [
+            (r * NET + c, (1. - s) * (1. - t)),
+            (r * NET + c + 1, s * (1. - t)),
+            ((r + 1) * NET + c, (1. - s) * t),
+            ((r + 1) * NET + c + 1, s * t),
+        ];
+        let mut slow = [0.; SLOW];
+        for (i, part) in corners {
+            (0..SLOW).for_each(|k| slow[k] += self.net.values[i][k] * part);
+        }
+        let at = Vec3::new(slow[0], slow[1], slow[2]);
+        let toward = |color: &mut [f32; 3], to: [f32; 3], much: f32| {
+            (0..3).for_each(|i| color[i] += (to[i] - color[i]) * much.clamp(0., 1.));
+        };
+
+        const SOFT: f32 = 0.16;
+        // Of all pieces here, the one that stands out most covers the others.
+        let ragged = noise(
+            self.form.key ^ 21,
+            at * (9. / self.cover) + Vec3::splat(500.),
+        );
+        let mut found = [(0., 0_usize, [0.; 2], 0., 0.); DEEP];
+        let mut count = 0;
+        let mut best = f32::MIN;
+        let nearest = corners.iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        for &k in &self.net.over[nearest.map_or(0, |n| n.0)] {
+            let Some(piece) = self.net.pieces.get(k as usize) else {
+                break;
+            };
+            let [x, y] = piece.local(at);
+            let far = (x * x + y * y / (LONG * LONG)).sqrt() / piece.size;
+            if far >= 1. && count > 0 {
+                continue;
+            }
+            // Even its highest place would lie under another.
+            let least = 2.2 * (1. - far) + 0.1 * ragged;
+            if least + 0.9 + SOFT < best {
+                continue;
+            }
+            let second = usize::from(piece.second < self.second);
+            let bark = &self.barks[second];
+            let size = self.cover * piece.scale;
+            let place = [x / size + piece.from[0], y / size + piece.from[1]];
+            let [high, open] = bark.height(place);
+            let score = least + 0.9 * high;
+            best = best.max(score);
+            found[count] = (score, k as usize, place, high, open);
+            count += 1;
+        }
+        let (mut color, mut rough, mut open, mut high) = ([0.; 3], 0., 0., 0.);
+        let mut total = 0.;
+        let mut spots = [([0.; 2], 0.); DEEP];
+        for (n, &(score, k, place, up, light)) in found[..count].iter().enumerate() {
+            let part = (score - best + SOFT).max(0.);
+            if part == 0. {
+                continue;
+            }
+            let piece = &self.net.pieces[k];
+            let bark = &self.barks[usize::from(piece.second < self.second)];
+            let seen = bark.color(place);
+            (0..3).for_each(|i| color[i] += seen[i] * piece.tone * part);
+            rough += seen[3] * part;
+            open += light * part;
+            // The middle of what scans hold is about as high everywhere.
+            high += (up - 0.6) * bark.deep * self.cover * piece.scale * part;
+            total += part;
+            let turn = [
+                (place[0] - piece.from[0]) * self.cover * piece.scale / MOSS + piece.from[1],
+                (place[1] - piece.from[1]) * self.cover * piece.scale / MOSS + piece.from[0],
+            ];
+            spots[n] = (turn, part);
+        }
+        let total = f32::max(total, 1e-6);
+        rough /= total;
+        open /= total;
+        high *= DEPTH * self.relief / total;
+        let tone = 1. + 0.16 * slow[TONE];
+        let mut color = [0, 1, 2].map(|i| self.base[i] * color[i] / total * tone);
+        let warm = 1. + 0.07 * slow[PATCH];
+        color[0] *= warm;
+        color[2] /= warm;
+
+        // Bare wood in rings within knots, with a dark middle.
+        let mut near_knot = 0_f32;
+        for knot in &self.form.knots {
+            let up = slow[HEIGHT] - knot.height;
+            if up.abs() > knot.half[0].max(knot.half[1]) * 2.5 {
+                continue;
+            }
+            let [x, y] = knot.local(apart(slow[ANGLE] - knot.around) * slow[FAR], up);
+            let uneven = noise(knot.key, Vec3::new(x, y, 0.) * 1.6 + Vec3::splat(64.));
+            let d = (x * x + y * y).sqrt() * (1. + 0.18 * uneven);
+            near_knot = near_knot.max(step(1.7, 0.8, d));
+            // Bark ends where it stands lower than the wood.
+            let size = (knot.half[0] / 0.1).min(2.);
+            let inside = step(-0.06, 0.1, 0.62 - d - high / (0.05 * size) * 0.12);
+            if inside <= 0. {
+                continue;
+            }
+            let fine = noise(
+                knot.key ^ 3,
+                Vec3::new(x * 9., y * 9., 0.) + Vec3::splat(300.),
+            );
+            let angle = libm::atan2f(y, x);
+            let split = noise(
+                knot.key ^ 4,
+                Vec3::new(angle * 3.5, d * 1.5, 0.) + Vec3::splat(200.),
+            );
+            let rings = libm::sinf(d * 34. + 2.5 * uneven + 0.8 * fine);
+            let crack = step(0.32, 0.6, split) * step(0.1, 0.3, d);
+            let hole = step(0.4, 0.14, d + 0.06 * fine) * (0.5 + 0.5 * knot.hole);
+            let wood = [0.21, 0.15, 0.1].map(|c| c * (0.85 + 0.2 * rings + 0.25 * fine));
+            toward(&mut color, wood, inside);
+            toward(
+                &mut color,
+                [0.012, 0.009, 0.007],
+                (hole + 0.8 * crack) * inside,
+            );
+            let level = (0.0022 * rings + 0.002 * fine - 0.008 * crack - 0.03 * hole) * size;
+            high += (level - 0.004 * size - high) * inside;
+            rough += (0.75 - rough) * inside;
+            open += (1. - 0.75 * hole - open) * inside;
+        }
+
+        let deep = f32::max(self.barks[0].deep * self.cover * DEPTH * self.relief, 0.006);
+        let crumbs = noise(self.form.key ^ 22, at * 70. + Vec3::splat(900.));
+        // Little light gets between roots.
+        let shade = 1. - 0.45 * slow[HOLLOW].max(0.) + 0.1 * (-slow[HOLLOW]).max(0.);
+        color = color.map(|c| c * shade);
+        // Earth fills the bark at the foot from its lowest places.
+        let foot = 1. - slow[HEIGHT] / (0.6 * self.form.radius);
+        let level = deep * (foot * 0.9 + 0.35 * slow[PATCH] + 0.12 * crumbs - 0.75);
+        let earth =
+            step(-0.1 * deep, 0.12 * deep, level - high) * self.dirt * step(-0.4, 0.1, foot);
+        let soil = [0.085, 0.058, 0.038].map(|c| c * (0.8 + 0.5 * crumbs));
+        toward(&mut color, soil, earth);
+        high += (level - high).max(0.) * earth;
+        rough += (0.97 - rough) * earth;
+
+        for (i, layer) in self.layers.iter().enumerate() {
+            let from = &self.net.layers[i];
+            let much: f32 = corners.iter().map(|(i, part)| from[*i] * part).sum();
+            if much < -2.5 {
+                continue;
+            }
+            let (mut seen, mut lump, mut light) = ([0.; 4], 0., 0.);
+            for (place, part) in spots.iter().filter(|s| s.1 > 0.) {
+                let c = self.tops[i].color(*place);
+                let [h, o] = self.tops[i].height(*place);
+                (0..4).for_each(|k| seen[k] += c[k] * part / total);
+                lump += h * part / total;
+                light += o * part / total;
+            }
+            // Moss has a level like water has: it fills cracks and hollows, and leaves ridges.
+            let level = deep
+                * (0.42 * much.clamp(-2., 1.6) + 0.55 * slow[HOLLOW] + 0.3 * slow[PATCH] - 0.42
+                    + 0.35 * near_knot * slow[PATCH].max(0.));
+            let thick = layer.shell.thickness();
+            let top = level + (lump - 0.5) * (thick * 0.7 + 0.35 * deep) + crumbs * 0.0015;
+            // Cushions are never thicker than they should be.
+            let over = (top - high) / thick;
+            let top = if over > 0. {
+                high + thick * over / (1. + over)
+            } else {
+                top
+            };
+            let lies = step(0., 0.1 * deep, top - high);
+            if lies <= 0. {
+                continue;
+            }
+            let own = [0, 1, 2].map(|k| self::light(f32::from(layer.color[k]) / 255.));
+            // Fresh and yellowish on its cushions, brown and thin at its edges.
+            let thickness = step(0., 0.9 * thick, top - high);
+            let fresh = (0.4 + 0.6 * thickness) * (0.65 + 0.7 * lump) + 0.12 * slow[TONE];
+            let mut moss = [0, 1, 2].map(|k| own[k] * seen[k] * fresh * shade);
+            moss[0] *= 1. + 0.35 * (1. - thickness) + 0.25 * slow[PATCH].max(0.);
+            toward(&mut color, moss, lies);
+            high += (top.max(high) - high) * lies;
+            rough += (seen[3].max(0.85) - rough) * lies;
+            open += (light - open) * lies;
+        }
+        Mixed {
+            color,
+            rough,
+            open,
+            high,
+        }
+    }
+}
+/// Scans of bark are of young trees, and old ones have deeper cracks.
+const DEPTH: f32 = 2.6;
 
 #[cfg(test)]
 mod tests {
@@ -835,7 +1215,7 @@ mod tests {
             assert!(m.sections[0].texture.is_some());
             let place = |i: u32| m.vertices[i as usize].position;
             let mut edges: HashMap<_, i32> = HashMap::new();
-            let mut outwards = 0;
+            let (mut outwards, mut seen) = (0, 0);
             for t in m.indices.as_chunks::<3>().0 {
                 for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                     let (a, b) = (place(a).map(f32::to_bits), place(b).map(f32::to_bits));
@@ -846,13 +1226,17 @@ mod tests {
                     .iter()
                     .map(|i| Vec3::from(m.vertices[*i as usize].normal))
                     .sum();
-                outwards += usize::from((b - a).cross(c - a).dot(normal) > 0.);
+                // What is under the ground is never seen.
+                if a.y.max(b.y).max(c.y) > 0. {
+                    seen += 1;
+                    outwards += usize::from((b - a).cross(c - a).dot(normal) > 0.);
+                }
             }
             // In sharp folds of a coarse one, smooth normals lean over some.
             let least = if quality == Quality::Low { 97 } else { 99 };
             assert!(
-                outwards * 100 > m.triangles() * least,
-                "{quality:?}: {outwards}"
+                outwards * 100 > seen * least,
+                "{quality:?}: {outwards} of {seen}"
             );
             // Only the ring under the ground is open.
             for ((a, b), sum) in edges {

@@ -89,6 +89,13 @@ impl Material {
             }
         })
     }
+    /// The light that gets to a place, the roughness and the metal in it, in red, green and blue.
+    pub fn surfaces(&self) -> Option<Vec<u8>> {
+        let texture = self.texture.as_ref()?;
+        let mut pixels = texture.surface_pixels()?;
+        pixels.iter_mut().for_each(|p| p[3] = 255);
+        Some(png(texture.side() as u32, &pixels))
+    }
     /// The colours of its texture for a file.
     pub fn picture(&self) -> Option<Vec<[u8; 4]>> {
         let texture = self.texture.as_ref()?;

@@ -1,6 +1,6 @@
 //! How long the examples take to grow and to mesh: the median of five runs.
 //!
-//! `cargo run --release -p tree-mesh --example timing`
+//! `cargo run --release -p tree-mesh --example timing [NAME]`
 use std::time::Instant;
 use tree_grow::{Limits, grow};
 use tree_mesh::{Quality, mesh};
@@ -20,7 +20,9 @@ fn median<T>(mut run: impl FnMut() -> T) -> (f64, T) {
 
 fn main() {
     println!("plant           parts   grow ms  quality     triangles  mesh ms");
-    for example in &EXAMPLES {
+    let only = std::env::args().nth(1);
+    let wanted = |name: &str| only.as_ref().is_none_or(|o| o == name);
+    for example in EXAMPLES.iter().filter(|e| wanted(e.name)) {
         let model = (example.model)();
         let (time, plant) = median(|| grow(&model, Limits::default()));
         let head = format!("{:14}{:7} {time:9.1}", example.name, plant.parts.len());

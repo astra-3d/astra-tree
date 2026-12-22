@@ -427,12 +427,13 @@ fn cells(leaf: &Raw) -> (Vec<[u8; 4]>, f32) {
 
 impl Texture {
     /// Bark that a program painted, in rows from the top: colours divided by their `mean`, which
-    /// is as bright as `level` in them, and normals. It covers what it is for only once.
+    /// is as bright as `level` in them, normals, and what [`Texture::surface_pixels`] gives. It covers what it is for only once.
     pub fn made(
         name: &'static str,
         side: usize,
-        (color, normal): (Vec<[u8; 4]>, Vec<[u8; 4]>),
+        [color, normal, surface]: [Vec<[u8; 4]>; 3],
         (mean, level): ([u8; 3], f32),
+        deep: f32,
     ) -> Self {
         Self {
             name: name.into(),
@@ -441,7 +442,12 @@ impl Texture {
             level,
             wide: 1.,
             side,
-            source: Source::Own { color, normal },
+            deep,
+            source: Source::Own {
+                color,
+                normal,
+                surface: Some(surface),
+            },
             pixels: OnceLock::new(),
         }
     }
@@ -478,7 +484,12 @@ impl Texture {
             level,
             wide,
             side: SIZE,
-            source: Source::Own { color, normal },
+            deep: 0.,
+            source: Source::Own {
+                color,
+                normal,
+                surface: None,
+            },
             pixels: OnceLock::new(),
         })
     }

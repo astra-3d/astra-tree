@@ -278,8 +278,8 @@ impl<'a> Builder<'a> {
             })
             .collect();
         let color = self.paint.tint(part.key);
-        let photo = paint(&form, self.generator, &layers, color, self.quality);
-        let mesh = form.mesh(self.quality, part.phase, photo.mean);
+        let (photo, relief) = paint(&form, self.generator, &layers, color, self.quality);
+        let mesh = form.mesh(self.quality, part.phase, photo.mean, &relief);
         self.bodies.push((mesh, Photo::Own(photo.into())));
     }
     /// Moves the bare wood of all parts so far behind what is there. Returns its triangles.
@@ -841,13 +841,21 @@ mod tests {
                     continue;
                 }
                 // Only what grows from the ground is sculpted.
-                let body = p.key == "body" || p.only.is_some_and(|o| o.0 == "body");
+                let body =
+                    p.key == "body" || p.only.is_some_and(|o| ["body", "second"].contains(&o.0));
                 if body && base.generator(id).unwrap().parent != Some(base.root()) {
                     continue;
                 }
                 let mut m = base.clone();
                 let g = m.generator_mut(id).unwrap();
                 if let Some((key, choices)) = p.only {
+                    if key == "second" {
+                        g.set_choice("body", "sculpted");
+                    }
+                    if body {
+                        // Plain bark has no depth.
+                        g.set_choice("texture", "craggy");
+                    }
                     g.set_choice(key, choices[choices.len() - 1]);
                 }
                 if let Some((_, key, value)) = NEEDS.iter().find(|n| n.0 == p.key) {

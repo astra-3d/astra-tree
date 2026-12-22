@@ -234,6 +234,13 @@ impl File {
         if let Some((color, normal)) = pictures {
             material["pbrMetallicRoughness"]["baseColorTexture"] = json!({ "index": color });
             material["normalTexture"] = json!({ "index": normal });
+            if let Some(surfaces) = of.surfaces() {
+                let at = self.texture(&format!("{name} surface"), (PNG, &surfaces), 1);
+                let of = &mut material["pbrMetallicRoughness"];
+                of["roughnessFactor"] = 1.0.into();
+                of["metallicRoughnessTexture"] = json!({ "index": at });
+                material["occlusionTexture"] = json!({ "index": at });
+            }
             if surface == Surface::Card {
                 material["alphaMode"] = "MASK".into();
                 material["alphaCutoff"] = 0.4.into();
@@ -333,7 +340,10 @@ mod tests {
         let textures = used.iter().filter(|m| m.texture.is_some()).count();
         assert_eq!(textures, 2);
         let images = json["images"].as_array().unwrap().len();
-        assert_eq!(images, 2 * (with_cards + textures));
+        // Bark has a third one, for light and roughness.
+        let surfaces = used.iter().filter(|m| m.surfaces().is_some()).count();
+        assert_eq!(surfaces, 1);
+        assert_eq!(images, 2 * (with_cards + textures) + surfaces);
         let view = &json["bufferViews"][json["images"][0]["bufferView"].as_u64().unwrap() as usize];
         let at = view["byteOffset"].as_u64().unwrap() as usize;
         assert_eq!(&data[at + 1..at + 4], b"PNG");
