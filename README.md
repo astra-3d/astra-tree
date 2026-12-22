@@ -10,7 +10,8 @@ It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework
 
 ## What it does
 
-- **Fourteen kinds of generators** that grow on each other, with 48 presets and thirteen example plants: branches, vines, fronds, leaves and blobs; canopies, which make one chunky crown of a whole branch; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **Fourteen kinds of generators** that grow on each other, with 48 presets and fourteen example plants: branches, vines, fronds, leaves and blobs; canopies, which make one chunky crown of a whole branch; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **Three styles for every plant**: smooth, faceted for a low-poly look, or made of blocks for voxel worlds. One switch turns the same oak from one into the other.
 - **One model, five qualities.** Cinematic, High, Medium, Low and Billboard come from the same skeleton, so a plant keeps its shape. The oak has a million triangles for film and 16 as a billboard.
 - **Cards by a switch.** Set a branch to *cards*, and the program draws its twigs into pictures and uses them instead of leaves. There is nothing to export and import again.
 - **Wind** for the whole plant, each branch and each leaf, stored in the mesh in metres. [docs/wind.md](docs/wind.md) has the formula for your engine.

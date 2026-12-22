@@ -15,6 +15,7 @@
 mod atlas;
 mod bark;
 mod blob;
+mod blocks;
 mod build;
 mod canopy;
 mod cap;
@@ -60,7 +61,7 @@ pub struct Vertex {
 pub enum Surface {
     /// Closed, seen from outside.
     Bark,
-    /// Closed as well, but no bark: moss, mushrooms, canopies, and meshes from files.
+    /// Closed as well, but no bark: moss, mushrooms, canopies, cubes, and meshes from files.
     Solid,
     /// Thin, seen from both sides.
     Leaf,

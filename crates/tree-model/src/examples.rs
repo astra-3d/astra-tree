@@ -13,7 +13,7 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 13] = [
+pub const EXAMPLES: [Example; 14] = [
     Example {
         name: "Oak",
         about: "A wide crown on a short trunk with a flared foot.",
@@ -58,6 +58,11 @@ pub const EXAMPLES: [Example; 13] = [
         name: "Chunky tree",
         about: "A stout trunk with one crown in large faces, light above and dark below.",
         model: chunky,
+    },
+    Example {
+        name: "Block oak",
+        about: "The oak once more, made of cubes. Any plant can be: it is a style of the Tree.",
+        model: block_oak,
     },
     Example {
         name: "Toy pine",
@@ -504,6 +509,16 @@ fn chunky() -> Model {
         &[("start", 0.85, 0.), ("size", 0.8, 0.), ("lumps", 0.55, 0.)],
         &[],
     );
+    m
+}
+
+fn block_oak() -> Model {
+    let mut m = oak();
+    m.name = "Block oak".into();
+    let root = m.root();
+    let g = m.generator_mut(root).expect("every model has one");
+    g.set_choice("shading", "blocks");
+    g.set_number("block", 0.25);
     m
 }
 

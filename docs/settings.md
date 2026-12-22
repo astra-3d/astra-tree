@@ -10,7 +10,9 @@ Every setting of every kind of generator. A test writes this file from `crates/t
 |---|---|---|---|---|---|---|
 | Plant | Scale | `scale` | 1× | 0.05 to 20 |  | Makes the whole plant larger or smaller. |
 | Plant | Ground radius | `ground` | 0 m | 0 to 50 |  | Spreads what grows from the ground over a disc of this radius. |
-| Look | Shading | `shading` | smooth | smooth, faceted |  | Smooth for natural plants, faceted for a low-poly look. |
+| Look | Style | `shading` | smooth | smooth, faceted, blocks |  | Smooth for natural plants, faceted for a low-poly look, blocks for a plant made of cubes. |
+| Look | Block size | `block` | 0.2 m | 0.02 to 2 |  | Edges of the cubes. A plant has at most 200 along its longest side. Only when `shading` is blocks. |
+| Look | Fullness | `fullness` | 0.5 | 0 to 1 |  | How little is enough to fill a cube. Lower values leave out thin twigs and single leaves. Only when `shading` is blocks. |
 | Look | Ambient shade | `ambient` | 0.7 | 0 to 1 |  | Darkens parts deep inside the crown, where little light gets. |
 | Wind | Sway | `sway` | 0.04 | 0 to 0.5 |  | How far the top moves at full wind, as a share of the height. |
 
@@ -347,6 +349,7 @@ In the library: Own mesh.
 - **Ivy trunk**: A broken trunk with vines that carry leaves.
 - **Low-poly tree**: Forks with faceted leaf clouds.
 - **Chunky tree**: A stout trunk with one crown in large faces, light above and dark below.
+- **Block oak**: The oak once more, made of cubes. Any plant can be: it is a style of the Tree.
 - **Toy pine**: A stylized conifer made of cones.
 - **Game maple**: Every twig is a card, ready for a game.
 - **Old stump**: Torn wood, moss, mushrooms and a hollow, among fallen leaves.

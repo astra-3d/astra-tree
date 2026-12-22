@@ -38,7 +38,11 @@ On the ground, parts spread over a disc of the size *Ground radius*, evenly by a
 
 ## Tree
 
-One per model, cannot be deleted. **Scale** resizes everything. **Shading** *faceted* gives each triangle one flat face. **Ambient shade** darkens the inside of the crown. **Sway** is how far the top moves in the wind; places below move less, with the square of their height.
+One per model, cannot be deleted. **Scale** resizes everything. **Style** is *smooth*, *faceted*, which gives each triangle one flat face, or *blocks*. **Ambient shade** darkens the inside of the crown. **Sway** is how far the top moves in the wind; places below move less, with the square of their height.
+
+### Blocks
+
+Turns the whole plant into cubes that stand on a grid from the ground up, so they fit the grid of a voxel world with the same **Block size**. A cube is filled when there is enough surface in it, which **Fullness** decides, and gets the colour of whatever fills most of it. Hollows inside are left out. Neighbours move together in the wind, so no gaps open. Every face shows 0 to 1 of a texture, for games that put pictures on their blocks.
 
 ## Branch
 
@@ -161,6 +165,7 @@ Preset: Own mesh.
 | Tree for a game | the same, with the last Twigs set to cards *far* or *always* |
 | Low-poly tree | Trunk → Fork → Leaf cloud, with the Tree set to *faceted* |
 | Chunky tree | a thick Trunk → Fork, and Crown on the Trunk, with the Tree set to *faceted* |
+| Voxel tree | any of these, with the Tree set to *blocks* |
 | Stylized conifer | Trunk → Cone tiers, or Pointed crown |
 | Palm | Trunk → Stalks (from First 0.96) → Palm frond |
 | Grass | Stalks → Blade, on a ground of 0.2 m |

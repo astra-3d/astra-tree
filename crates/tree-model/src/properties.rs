@@ -150,10 +150,10 @@ pub const FINS: &[&str] = &["shelf", "strip"];
 /// Values of `ends`: which ends of branches get a cap.
 pub const ENDS: &[&str] = &["broken", "all"];
 /// Values of `shading`: round, or every triangle flat.
-pub const SHADINGS: &[&str] = &["smooth", "faceted"];
+pub const SHADINGS: &[&str] = &["smooth", "faceted", "blocks"];
 
 /// The ground, and what belongs to the plant as a whole.
-const TREE: [Property; 5] = [
+const TREE: [Property; 7] = [
     Property::number(
         ("Plant", "scale", "Scale"),
         1.0,
@@ -169,10 +169,26 @@ const TREE: [Property; 5] = [
         "Spreads what grows from the ground over a disc of this radius.",
     ),
     Property::of(
-        (LOOK, "shading", "Shading"),
+        (LOOK, "shading", "Style"),
         Holds::Choice(SHADINGS),
-        "Smooth for natural plants, faceted for a low-poly look.",
+        "Smooth for natural plants, faceted for a low-poly look, blocks for a plant made of cubes.",
     ),
+    Property::number(
+        (LOOK, "block", "Block size"),
+        0.2,
+        (0.02, 2.0),
+        (2, " m"),
+        "Edges of the cubes. A plant has at most 200 along its longest side.",
+    )
+    .only("shading", &["blocks"]),
+    Property::number(
+        (LOOK, "fullness", "Fullness"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "How little is enough to fill a cube. Lower values leave out thin twigs and single leaves.",
+    )
+    .only("shading", &["blocks"]),
     Property::number(
         (LOOK, "ambient", "Ambient shade"),
         0.7,
@@ -1502,6 +1518,8 @@ const BLOB_LOOK: [Property; 4] = [
 /// The properties that change the surface of a plant only. Its skeleton stays the same.
 pub const OF_THE_SURFACE: &[&str] = &[
     "shading",
+    "block",
+    "fullness",
     "ambient",
     "sway",
     "sides",

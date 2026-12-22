@@ -1,6 +1,7 @@
 use crate::atlas::{Shot, draw};
 use crate::bark::Bark;
 use crate::blob::BlobMaker;
+use crate::blocks::blocks;
 use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
 use crate::card::{Picture, billboards, frame};
@@ -30,12 +31,32 @@ pub fn mesh(model: &Model, plant: &Plant, quality: Quality) -> Mesh {
     let mut out = if quality == Quality::Billboard {
         billboard(model, plant)
     } else {
-        let mut out = build(model, plant, quality, true);
-        finish(&mut out, model);
-        out
+        finished(model, plant, quality, true)
     };
     shade::face(&mut out);
     shade::sway(&mut out, root.number("sway"));
+    out
+}
+
+/// The surface with its shading, or the cubes that take its place.
+fn finished(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Mesh {
+    let root = &model.generators()[0];
+    if root.choice("shading") != "blocks" {
+        let mut out = build(model, plant, quality, with_cards);
+        finish(&mut out, model);
+        return out;
+    }
+    // From everything there is, so that cubes are the same at every quality but the lowest.
+    let mut out = build(model, plant, Quality::High, false);
+    if out.indices.is_empty() {
+        return out;
+    }
+    let shade = root.number("ambient");
+    shade::ambient(&mut out, shade);
+    let larger = if quality == Quality::Low { 2. } else { 1. };
+    let size = root.number("block") * larger;
+    let mut out = blocks(&out, size, root.number("fullness"), shade);
+    out.bounds = bounds(&out);
     out
 }
 
@@ -57,11 +78,10 @@ fn finish(out: &mut Mesh, model: &Model) {
 }
 
 fn billboard(model: &Model, plant: &Plant) -> Mesh {
-    let mut whole = build(model, plant, Quality::Billboard, false);
+    let whole = finished(model, plant, Quality::Billboard, false);
     if whole.indices.is_empty() {
         return whole;
     }
-    finish(&mut whole, model);
     let front = Shot {
         mesh: whole,
         frame: [Vec3::X, Vec3::Y, Vec3::Z],
@@ -550,7 +570,10 @@ mod tests {
             let mut last = 0;
             for quality in Quality::ALL {
                 let m = mesh(&model, &plant, quality);
-                assert!(m.triangles() > last, "{} {quality:?}", example.name);
+                // Cubes stay as they are from Medium on.
+                let cubes = model.generators()[0].choice("shading") == "blocks";
+                let same = cubes && quality > Quality::Medium && m.triangles() == last;
+                assert!(m.triangles() > last || same, "{} {quality:?}", example.name);
                 last = m.triangles();
                 assert!(!m.cut);
                 let cards =

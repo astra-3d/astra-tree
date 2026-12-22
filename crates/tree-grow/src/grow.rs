@@ -1423,7 +1423,7 @@ mod tests {
             .collect();
         assert_eq!(prints, PRINTS);
     }
-    const PRINTS: [(&str, u64); 13] = [
+    const PRINTS: [(&str, u64); 14] = [
         ("Oak", 14148518037403821084),
         ("Birch", 15311181731509174137),
         ("Spruce", 15646699112219785684),
@@ -1433,6 +1433,7 @@ mod tests {
         ("Ivy trunk", 609492184559197406),
         ("Low-poly tree", 7083633704951937764),
         ("Chunky tree", 10410616893572304581),
+        ("Block oak", 14148518037403821084),
         ("Toy pine", 13670890498431662896),
         ("Game maple", 8998821161025103001),
         ("Old stump", 10635727447612020965),
