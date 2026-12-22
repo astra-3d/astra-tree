@@ -1,0 +1,1013 @@
+use crate::chance::{child, salt, share, signed, wander};
+use crate::{Blob, Branch, Frond, Leaf, Part, Plant, Point, Shape};
+use glam::{Quat, Vec2, Vec3};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use tree_model::{Curve, Generator, Kind, Model};
+
+/// Where growing stops, as models can come from anyone and small numbers can ask for billions
+/// of leaves.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// Branches, leaves and all others together.
+    pub parts: usize,
+    /// Points of branches.
+    pub points: usize,
+}
+impl Default for Limits {
+    /// Far more than a tree for film has, in less than a gigabyte.
+    fn default() -> Self {
+        Self {
+            parts: 1_000_000,
+            points: 8_000_000,
+        }
+    }
+}
+
+/// A number with its variance and its curve over the parent, ready to be asked for often.
+struct Number<'a> {
+    value: f32,
+    variance: f32,
+    across: Option<&'a Curve>,
+    salt: u64,
+}
+impl<'a> Number<'a> {
+    fn of(generator: &'a Generator, key: &str) -> Self {
+        Self {
+            value: generator.number(key),
+            variance: generator.variance(key),
+            across: generator.across(key),
+            salt: salt(key),
+        }
+    }
+    /// For the part `key` that grows at `place`, from 0 to 1 between First and Last.
+    fn at(&self, key: u64, place: f32) -> f32 {
+        let factor = self.across.map_or(1., |c| c.at(place));
+        self.value * factor * (1. + self.variance * signed(key, self.salt))
+    }
+}
+
+/// What parts grow on.
+#[derive(Clone, Copy)]
+struct Host {
+    key: u64,
+    /// None is the ground.
+    part: Option<u32>,
+    length: f32,
+    phase: f32,
+}
+
+/// Where a new part starts.
+struct Seat {
+    key: u64,
+    /// Where between First and Last it is, which is what curves over the parent go by.
+    within: f32,
+    /// The parent at that place. For the ground, a place on it with an endless radius.
+    on: Point,
+    /// Turn around the parent.
+    around: f32,
+    phase: f32,
+}
+
+/// What a generator knows about its place in the model.
+struct Stage {
+    index: u32,
+    /// The radius of the ground.
+    ground: f32,
+    /// Something grows on the tips, so they must be thick enough to carry it.
+    forked: bool,
+    /// The size of this repeat compared to the first.
+    fade: f32,
+}
+
+/// Grows a plant. Equal models give equal plants, to the last bit.
+pub fn grow(model: &Model, limits: Limits) -> Plant {
+    let generators = model.generators();
+    let mut plant = Plant::default();
+    // The parts of each generator, which are one range.
+    let mut made: Vec<std::ops::Range<usize>> = Vec::with_capacity(generators.len());
+    let mut place_of = std::collections::BTreeMap::new();
+    let is_fork = |g: &Generator| g.kind == Kind::Branch && g.choice("mode") == "tip";
+    for (i, g) in generators.iter().enumerate() {
+        place_of.insert(g.id, i);
+        let start = plant.parts.len();
+        let parent = g.parent.map(|p| place_of[&p]);
+        if let Some(parent) = parent.filter(|_| !g.hidden) {
+            let mut hosts = if generators[parent].kind != Kind::Tree {
+                hosts(&plant, made[parent].clone())
+            } else if generators[parent].hidden {
+                Vec::new()
+            } else {
+                vec![Host {
+                    key: child(0, u64::from(model.seed)),
+                    part: None,
+                    length: 0.,
+                    phase: 0.,
+                }]
+            };
+            let carries_fork = (generators.iter())
+                .any(|child| child.parent == Some(g.id) && !child.hidden && is_fork(child));
+            let repeats = g.number("repeat") as i32;
+            for repeat in 0..=repeats {
+                let from = plant.parts.len();
+                let stage = Stage {
+                    index: i as u32,
+                    ground: generators[0].number("ground"),
+                    forked: carries_fork || is_fork(g) && repeat < repeats,
+                    fade: (0..repeat).fold(1., |f, _| f * g.number("shrink")),
+                };
+                match g.kind {
+                    Kind::Vine => climb(&mut plant, g, &stage, &hosts, limits),
+                    Kind::Frond => unroll(&mut plant, g, &stage, &hosts, limits),
+                    _ => populate(&mut plant, g, &stage, &hosts, limits),
+                }
+                if repeat < repeats {
+                    hosts = self::hosts(&plant, from..plant.parts.len());
+                }
+            }
+        }
+        made.push(start..plant.parts.len());
+    }
+    let scale = generators[0].number("scale");
+    if scale != 1. {
+        resize(&mut plant, scale);
+    }
+    plant
+}
+
+/// The branches among some parts, for others to grow on.
+fn hosts(plant: &Plant, parts: std::ops::Range<usize>) -> Vec<Host> {
+    let hosts = parts.filter_map(|at| match plant.parts[at].shape {
+        Shape::Branch(b) => Some(Host {
+            key: plant.parts[at].key,
+            part: Some(at as u32),
+            length: b.length,
+            phase: plant.parts[at].phase,
+        }),
+        _ => None,
+    });
+    hosts.collect()
+}
+
+fn resize(plant: &mut Plant, scale: f32) {
+    for p in &mut plant.points {
+        p.position *= scale;
+        p.radius *= scale;
+        p.swing *= scale;
+    }
+    for part in &mut plant.parts {
+        match &mut part.shape {
+            Shape::Branch(b) => {
+                b.length *= scale;
+                b.radius *= scale;
+            }
+            Shape::Frond(f) => f.width *= scale,
+            Shape::Leaf(l) => {
+                l.position *= scale;
+                l.size *= scale;
+                l.swing *= scale;
+            }
+            Shape::Blob(b) => {
+                b.position *= scale;
+                b.size *= scale;
+                b.swing *= scale;
+            }
+        }
+    }
+}
+
+impl Plant {
+    /// The middle of a branch at a place from 0 at its base to 1 at its tip.
+    pub fn sample(&self, part: &Part, place: f32) -> Option<Point> {
+        let spine = self.spine(part);
+        let x = place.clamp(0., 1.) * spine.len().checked_sub(1)? as f32;
+        let i = (x as usize).min(spine.len().checked_sub(2)?);
+        let t = x - i as f32;
+        let (a, b) = (spine[i], spine[i + 1]);
+        Some(Point {
+            position: a.position.lerp(b.position, t),
+            rotation: a.rotation.lerp(b.rotation, t),
+            radius: a.radius + (b.radius - a.radius) * t,
+            ridge: a.ridge + (b.ridge - a.ridge) * t,
+            swing: a.swing + (b.swing - a.swing) * t,
+        })
+    }
+    fn is_full(&mut self, limits: Limits) -> bool {
+        let full = self.parts.len() >= limits.parts || self.points.len() >= limits.points;
+        self.cut |= full;
+        full
+    }
+}
+
+/// The place where something grows.
+fn seat(plant: &Plant, host: &Host, place: f32) -> Point {
+    let on = host
+        .part
+        .and_then(|p| plant.sample(&plant.parts[p as usize], place));
+    on.unwrap_or(Point {
+        position: Vec3::ZERO,
+        // Z, the direction of growth, points up.
+        rotation: Quat::from_rotation_x(-FRAC_PI_2),
+        radius: f32::INFINITY,
+        ridge: 0.,
+        swing: 0.,
+    })
+}
+
+/// Makes the parts of one generator on all of its parents.
+fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let count = Number::of(g, "count");
+    let spiral = Number::of(g, "spiral");
+    let knockout = Number::of(g, "knockout");
+    let interval = g.number("interval");
+    let mode = g.choice("mode");
+    let (first, last) = (g.number("first"), g.number("last"));
+    let (first, last) = match mode {
+        "tip" => (1., 1.),
+        _ => (first.min(last), first.max(last)),
+    };
+    let range = last - first;
+    let spread = g.number("spread") * 0.5;
+    let maker = Maker::new(g, stage);
+    let own = child(u64::from(g.id.0), u64::from(g.seed));
+    for host in hosts {
+        let family = child(host.key, own);
+        let many = (count.at(family, 0.) + 0.5) as usize;
+        let (groups, together, step) = match mode {
+            "tip" => (1, many, f32::INFINITY),
+            "interval" => {
+                // Relative to the parent, where the ground is a single place.
+                let step = if host.length > 0. {
+                    interval / host.length
+                } else {
+                    f32::INFINITY
+                };
+                let together = g.number("together") as usize;
+                ((range / step) as usize + 1, together, step)
+            }
+            _ => (many, 1, range / many.max(1) as f32),
+        };
+        let start = if mode == "count" { 0.5 } else { 0. };
+        let phase = share(family, salt("phase")) * TAU;
+        for group in 0..groups {
+            for member in 0..together {
+                if plant.is_full(limits) {
+                    return;
+                }
+                let key = child(family, (group * 512 + member) as u64);
+                let mut place = first + (group as f32 + start) * step.min(1.);
+                if step.is_finite() {
+                    place += spread * step * signed(key, salt("spread"));
+                }
+                let place = place.clamp(first, last);
+                let within = if range > 0. {
+                    (place - first) / range
+                } else {
+                    place
+                };
+                if share(key, knockout.salt) < knockout.at(key, within) {
+                    continue;
+                }
+                let turn =
+                    spiral.value * (group as f32 + spiral.variance * signed(key, spiral.salt));
+                let mut on = seat(plant, host, place);
+                if host.part.is_none() && groups * together > 1 {
+                    let r = stage.ground * share(key, salt("ground")).sqrt();
+                    let (sin, cos) = libm::sincosf(share(key, salt("ground turn")) * TAU);
+                    on.position = Vec3::new(cos * r, 0., sin * r);
+                }
+                let mut seat = Seat {
+                    key,
+                    within,
+                    on,
+                    around: phase + turn.to_radians() + TAU * member as f32 / together as f32,
+                    phase: host.phase,
+                };
+                // Something new begins to swing where its parent stands still. The gap this
+                // leaves is inside the bark.
+                if seat.on.swing < (seat.on.radius * 0.5).min(0.02) {
+                    seat.on.swing = 0.;
+                    seat.phase = share(key, salt("wind"));
+                }
+                let shape = maker.make(&mut plant.points, &seat, host);
+                plant.parts.push(Part {
+                    generator: stage.index,
+                    parent: host.part,
+                    key,
+                    place,
+                    phase: seat.phase,
+                    shape,
+                });
+            }
+        }
+    }
+}
+
+/// Lets vines wind up their parents.
+fn climb(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let count = Number::of(g, "count");
+    let last = Number::of(g, "last");
+    let turns = Number::of(g, "turns");
+    let radius = Number::of(g, "radius");
+    let taper = g.along("radius");
+    let lift = g.number("lift");
+    let lift_along = g.along("lift");
+    let stray = g.number("wander") * FRAC_PI_2;
+    let first = g.number("first");
+    let own = child(u64::from(g.id.0), u64::from(g.seed));
+    for host in hosts {
+        let family = child(host.key, own);
+        let many = (count.at(family, 0.) + 0.5) as usize;
+        for i in 0..many {
+            if plant.is_full(limits) {
+                return;
+            }
+            let key = child(family, i as u64);
+            let last = last.at(key, 0.).clamp(0., 1.);
+            let turns = turns.at(key, 0.);
+            let from = seat(plant, host, first);
+            let radius = radius.at(key, 0.).min(from.radius).max(1e-4);
+            let begin = TAU * (i as f32 + share(key, salt("phase"))) / many as f32;
+            let n = ((turns.abs() * 14. + stray * 8.) as usize + 16).min(400);
+            let place = |i: usize| {
+                let t = i as f32 / n as f32;
+                let on = seat(plant, host, first + (last - first) * t);
+                let around = begin + TAU * turns * t + stray * wander(key, salt("wander"), t * 7.);
+                let (sin, cos) = libm::sincosf(around);
+                let radius = radius * taper.at(t);
+                let out = on.radius + radius * 0.6 + lift * lift_along.at(t);
+                let position = on.position + on.rotation * Vec3::new(cos * out, sin * out, 0.);
+                (position, radius, on)
+            };
+            let places: Vec<_> = (0..=n).map(place).collect();
+            let mut direction = Vec3::Z;
+            let mut rotation = Quat::IDENTITY;
+            let mut length = 0.;
+            let begins = plant.points.len() as u32;
+            for i in 0..=n {
+                let along = places[(i + 1).min(n)].0 - places[i.saturating_sub(1)].0;
+                let next = along.normalize_or(direction);
+                // The shortest turn from one direction to the next does not twist.
+                rotation = (Quat::from_rotation_arc(direction, next) * rotation).normalize();
+                direction = next;
+                let (position, radius, on) = places[i];
+                length += position.distance(places[i.saturating_sub(1)].0);
+                plant.points.push(Point {
+                    position,
+                    rotation,
+                    radius,
+                    ridge: 0.,
+                    swing: on.swing,
+                });
+            }
+            plant.parts.push(Part {
+                generator: stage.index,
+                parent: host.part,
+                key,
+                place: first,
+                phase: host.phase,
+                shape: Shape::Branch(Branch {
+                    first: begins,
+                    count: n as u32 + 1,
+                    length: length.max(1e-4),
+                    radius,
+                    ridges: 0,
+                    broken: false,
+                }),
+            });
+        }
+    }
+}
+
+/// Puts one frond on every parent.
+fn unroll(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let width = Number::of(g, "width");
+    let width_share = g.number("width_share");
+    let roll = Number::of(g, "roll");
+    let (start, end) = (g.number("start"), g.number("end"));
+    let own = child(u64::from(g.id.0), u64::from(g.seed));
+    for host in hosts {
+        if plant.is_full(limits) {
+            return;
+        }
+        let key = child(host.key, own);
+        // Where the parent itself grows is what its size may depend on.
+        let place = (host.part).map_or(0., |p| plant.parts[p as usize].place);
+        plant.parts.push(Part {
+            generator: stage.index,
+            parent: host.part,
+            key,
+            place: start.min(end),
+            phase: host.phase,
+            shape: Shape::Frond(Frond {
+                range: [start.min(end), start.max(end)],
+                width: (width.at(key, place) + width_share * host.length).max(1e-4),
+                roll: roll.at(key, 0.).to_radians(),
+            }),
+        });
+    }
+}
+
+/// The settings of a generator that shape its parts.
+enum Maker<'a> {
+    Branch(Box<BranchMaker<'a>>),
+    Leaf(LeafMaker<'a>),
+    Blob(BlobMaker<'a>),
+}
+struct BranchMaker<'a> {
+    fade: f32,
+    forked: bool,
+    angle: Number<'a>,
+    length: Number<'a>,
+    length_share: f32,
+    crown: &'a str,
+    gravity: Number<'a>,
+    gravity_along: Curve,
+    gnarl: Number<'a>,
+    gnarl_along: Curve,
+    bends: f32,
+    curl: Number<'a>,
+    curl_along: Curve,
+    zigzag: f32,
+    broken: Number<'a>,
+    broken_at: Number<'a>,
+    radius: Number<'a>,
+    radius_share: f32,
+    taper: Curve,
+    flare: f32,
+    flare_height: f32,
+    ridge: f32,
+    ridges: u32,
+    swing: f32,
+}
+struct LeafMaker<'a> {
+    angle: Number<'a>,
+    size: Number<'a>,
+    width: Number<'a>,
+    fold: f32,
+    droop: Number<'a>,
+    sky: f32,
+    stalk: f32,
+}
+struct BlobMaker<'a> {
+    angle: Number<'a>,
+    size: Number<'a>,
+    height: Number<'a>,
+    upright: f32,
+    sink: f32,
+}
+impl<'a> Maker<'a> {
+    fn new(g: &'a Generator, stage: &Stage) -> Self {
+        let angle = Number::of(g, "angle");
+        match g.kind {
+            Kind::Leaf => Self::Leaf(LeafMaker {
+                angle,
+                size: Number::of(g, "size"),
+                width: Number::of(g, "width"),
+                fold: g.number("fold").to_radians(),
+                droop: Number::of(g, "droop"),
+                sky: g.number("sky"),
+                stalk: g.number("stalk"),
+            }),
+            Kind::Blob => Self::Blob(BlobMaker {
+                angle,
+                size: Number::of(g, "size"),
+                height: Number::of(g, "height"),
+                upright: g.number("upright"),
+                sink: g.number("sink"),
+            }),
+            _ => Self::Branch(Box::new(BranchMaker {
+                fade: stage.fade,
+                forked: stage.forked,
+                angle,
+                length: Number::of(g, "length"),
+                length_share: g.number("length_share"),
+                crown: g.choice("crown"),
+                gravity: Number::of(g, "gravity"),
+                gravity_along: g.along("gravity"),
+                gnarl: Number::of(g, "gnarl"),
+                gnarl_along: g.along("gnarl"),
+                bends: g.number("bends"),
+                curl: Number::of(g, "curl"),
+                curl_along: g.along("curl"),
+                zigzag: g.number("zigzag").to_radians(),
+                broken: Number::of(g, "broken"),
+                broken_at: Number::of(g, "broken_at"),
+                radius: Number::of(g, "radius"),
+                radius_share: g.number("radius_share"),
+                taper: g.along("radius"),
+                flare: g.number("flare"),
+                flare_height: g.number("flare_height"),
+                ridge: g.number("ridges"),
+                ridges: g.number("ridge_count") as u32,
+                swing: g.number("swing"),
+            })),
+        }
+    }
+    fn make(&self, points: &mut Vec<Point>, seat: &Seat, host: &Host) -> Shape {
+        match self {
+            Self::Branch(maker) => Shape::Branch(maker.make(points, seat, host)),
+            Self::Leaf(maker) => Shape::Leaf(maker.make(seat)),
+            Self::Blob(maker) => Shape::Blob(maker.make(seat)),
+        }
+    }
+}
+
+/// Turns from the direction of the parent to that of the part.
+fn aim(seat: &Seat, angle: &Number<'_>) -> Quat {
+    let angle = angle.at(seat.key, seat.within).to_radians();
+    seat.on.rotation * Quat::from_rotation_z(seat.around) * Quat::from_rotation_x(angle)
+}
+
+/// How long branches are compared to the longest, for the outline of a crown at a height
+/// from 0 to 1.
+fn crown(name: &str, h: f32) -> f32 {
+    let round = |x: f32| (1. - x * x).max(0.).sqrt();
+    match name {
+        "cone" => 1. - 0.94 * h,
+        "dome" => 0.12 + 0.88 * round(h),
+        "ball" => 0.15 + 0.85 * round(2. * h - 1.),
+        "flame" if h < 0.3 => 0.55 + 1.5 * h,
+        "flame" => 0.06 + 0.94 * (1. - h) / 0.7,
+        "column" => 0.35,
+        "umbrella" => 0.15 + 0.85 * h * h,
+        _ => 1.,
+    }
+}
+
+/// The points of a branch, whatever the quality of its mesh: enough for its bends.
+fn steps(length: f32) -> usize {
+    ((length.sqrt() * 12.) as usize).clamp(8, 96)
+}
+
+impl BranchMaker<'_> {
+    fn make(&self, points: &mut Vec<Point>, seat: &Seat, host: &Host) -> Branch {
+        let (key, within) = (seat.key, seat.within);
+        let full = (self.length.at(key, within) * self.fade + self.length_share * host.length)
+            * crown(self.crown, within);
+        let broken = share(key, self.broken.salt) < self.broken.at(key, within);
+        let end = if broken {
+            self.broken_at.at(key, within).clamp(0.02, 1.)
+        } else {
+            1.
+        };
+        let length = (full * end).max(1e-3);
+        let of_parent = if seat.on.radius.is_finite() {
+            self.radius_share * seat.on.radius
+        } else {
+            0.
+        };
+        let radius = (self.radius.at(key, within) * self.fade + of_parent)
+            .min(seat.on.radius)
+            .max(1e-4);
+        let gravity = self.gravity.at(key, within);
+        let gnarl = self.gnarl.at(key, within).to_radians();
+        let curl = self.curl.at(key, within).to_radians();
+        // Thin branches bend, thick ones hardly do.
+        let slender = (length / radius / 100.).min(1.);
+        let swing = self.swing * length * slender * slender;
+        let n = steps(length).max((curl.abs() * 4.) as usize).min(160);
+        let first = points.len() as u32;
+        let mut rotation = aim(seat, &self.angle) * Quat::from_rotation_y(-0.5 * self.zigzag);
+        let mut position = seat.on.position;
+        let step = length / n as f32;
+        for i in 0..=n {
+            // Broken branches have the shape of whole ones, up to where they end.
+            let own = i as f32 / n as f32;
+            let t = own * end;
+            let height = own * length;
+            let foot = libm::expf(-height / self.flare_height);
+            let mut taper = self.taper.at(t);
+            if self.forked {
+                taper = taper.max(1. - 0.4 * t);
+            }
+            points.push(Point {
+                position,
+                rotation,
+                radius: radius * (taper + self.flare * foot),
+                // It fades more slowly than the flare.
+                ridge: self.ridge * foot.sqrt(),
+                swing: seat.on.swing + swing * own * own,
+            });
+            if i == n {
+                break;
+            }
+            let direction = rotation * Vec3::Z;
+            let share = end / n as f32;
+            // The cross product is longest where the branch is level, as is the lever.
+            let bend =
+                direction.cross(-Vec3::Y) * (gravity * self.gravity_along.at(t) * PI * share);
+            let sway = gnarl * self.gnarl_along.at(t) * 2. * self.bends * share;
+            let x = t * self.bends;
+            let bud = ((t + share) * self.bends) as u32;
+            let mut turn = Vec3::new(
+                wander(key, salt("gnarl x"), x) * sway + curl * self.curl_along.at(t) * share,
+                wander(key, salt("gnarl y"), x) * sway,
+                0.,
+            );
+            if bud != x as u32 {
+                turn.y += if bud % 2 == 1 {
+                    self.zigzag
+                } else {
+                    -self.zigzag
+                };
+            }
+            // All turn around axes at a right angle to the branch, so it does not twist.
+            let turn = Quat::from_scaled_axis(bend + rotation * turn);
+            rotation = (turn * rotation).normalize();
+            position += rotation * Vec3::Z * step;
+        }
+        Branch {
+            first,
+            count: n as u32 + 1,
+            length,
+            radius,
+            ridges: self.ridges,
+            broken,
+        }
+    }
+}
+
+impl LeafMaker<'_> {
+    fn make(&self, seat: &Seat) -> Leaf {
+        let (key, within) = (seat.key, seat.within);
+        let length = self.size.at(key, within).max(1e-4);
+        let width = length * self.width.at(key, within);
+        let rotation = aim(seat, &self.angle);
+        let direction = rotation * Vec3::Z;
+        let branch = seat.on.rotation * Vec3::Z;
+        // Away from the middle of the branch, or along it for a leaf at its tip.
+        let away = (direction - branch * direction.dot(branch)).normalize_or(direction);
+        // The upper side is towards the tip of the branch, and turns to the sky.
+        let grown = (branch - direction * branch.dot(direction)).normalize_or(rotation * Vec3::Y);
+        let sky = Vec3::Y - direction * direction.y;
+        let up = (grown * (1. - self.sky) + sky.normalize_or(grown) * self.sky).normalize_or(grown);
+        let side = up.cross(direction);
+        Leaf {
+            position: seat.on.position + away * seat.on.radius + direction * (self.stalk * length),
+            rotation: Quat::from_mat3(&glam::Mat3::from_cols(side, up, direction)).normalize(),
+            size: Vec2::new(width, length),
+            fold: self.fold,
+            droop: self.droop.at(key, within).to_radians(),
+            swing: seat.on.swing,
+        }
+    }
+}
+
+impl BlobMaker<'_> {
+    fn make(&self, seat: &Seat) -> Blob {
+        let (key, within) = (seat.key, seat.within);
+        let width = self.size.at(key, within).max(1e-4);
+        let height = width * self.height.at(key, within).max(0.01);
+        let direction = aim(seat, &self.angle) * Vec3::Z;
+        let up = direction.lerp(Vec3::Y, self.upright).normalize_or(Vec3::Y);
+        let turn = Quat::from_rotation_z(share(key, salt("turn")) * TAU);
+        Blob {
+            position: seat.on.position + up * (height * (0.5 - self.sink)),
+            rotation: (Quat::from_rotation_arc(Vec3::Z, up) * turn).normalize(),
+            size: Vec3::new(width, width, height),
+            swing: seat.on.swing,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tree_model::examples::EXAMPLES;
+    use tree_model::properties::{Holds, OF_THE_SURFACE, properties};
+    use tree_model::{GeneratorId, Setting, Value};
+
+    fn plant(model: &Model) -> Plant {
+        grow(model, Limits::default())
+    }
+
+    /// A trunk with twigs that have leaves, in which every property has something to act on.
+    fn example() -> (Model, [GeneratorId; 3]) {
+        let mut m = Model::new("Test");
+        let trunk = m.add(Kind::Branch, "Trunk", m.root()).unwrap();
+        m.generator_mut(trunk).unwrap().set_number("radius", 0.3);
+        m.generator_mut(trunk).unwrap().set_number("length", 6.);
+        let twig = m.add(Kind::Branch, "Twigs", trunk).unwrap();
+        m.generator_mut(twig).unwrap().set_number("count", 9.);
+        let leaf = m.add(Kind::Leaf, "Leaves", twig).unwrap();
+        m.generator_mut(leaf).unwrap().set_number("count", 7.);
+        (m, [trunk, twig, leaf])
+    }
+
+    #[test]
+    fn parts_stand_on_their_parents() {
+        let (m, _) = example();
+        let p = plant(&m);
+        assert_eq!(p.parts.len(), 1 + 9 + 63);
+        for part in &p.parts {
+            let Some(parent) = part.parent else { continue };
+            let parent = &p.parts[parent as usize];
+            assert_eq!(parent.generator + 1, part.generator);
+            let (at, slack) = match part.shape {
+                Shape::Branch(_) => (p.spine(part)[0].position, 1e-3),
+                Shape::Leaf(l) => (l.position, 0.2),
+                _ => unreachable!(),
+            };
+            let spine = p.spine(parent);
+            let gap = |q: &Point| q.position.distance(at) - q.radius;
+            let near = spine.iter().map(gap).fold(f32::INFINITY, f32::min);
+            assert!(near < slack + 0.15, "{near}");
+        }
+    }
+
+    #[test]
+    fn branches_have_their_length_and_do_not_twist() {
+        let (m, _) = example();
+        let p = plant(&m);
+        for part in &p.parts {
+            let Shape::Branch(b) = part.shape else {
+                continue;
+            };
+            let spine = p.spine(part);
+            let sum: f32 = spine
+                .windows(2)
+                .map(|w| w[0].position.distance(w[1].position))
+                .sum();
+            assert!((sum - b.length).abs() < 1e-3 * b.length);
+            for w in spine.windows(2) {
+                let turn = w[1].rotation * w[0].rotation.inverse();
+                let (axis, angle) = turn.to_axis_angle();
+                let twist = angle * axis.dot(w[0].rotation * Vec3::Z);
+                assert!(twist.abs() < 1e-3, "{twist}");
+            }
+        }
+    }
+
+    /// Some of everything, in which every property has something to act on.
+    fn zoo() -> Model {
+        let (mut m, [trunk, twig, _]) = example();
+        for (kind, on, count) in [
+            (Kind::Vine, trunk, 2.),
+            (Kind::Frond, twig, 0.),
+            (Kind::Blob, twig, 3.),
+        ] {
+            let id = m.add(kind, kind.name(), on).unwrap();
+            m.generator_mut(id).unwrap().set_number("count", count);
+            // A blob that stands straight does not show where its branch points.
+            m.generator_mut(id).unwrap().set_number("upright", 0.5);
+        }
+        m
+    }
+
+    /// A setting that does nothing is worse than none. `tree-mesh` tests the others.
+    #[test]
+    fn every_setting_of_the_skeleton_changes_it() {
+        // These need another setting before they can show.
+        const NEEDS: [(&str, &str, f32); 5] = [
+            ("flare_height", "flare", 1.),
+            ("ridge_count", "ridges", 0.5),
+            ("broken_at", "broken", 1.),
+            ("shrink", "repeat", 1.),
+            ("ground", "", 0.),
+        ];
+        let base = zoo();
+        for id in base.generators().iter().map(|g| g.id) {
+            let g = base.generator(id).unwrap();
+            // Stems on the ground have no parent to take a share or a place of.
+            if g.parent == Some(base.root()) {
+                continue;
+            }
+            let kind = g.kind;
+            for p in properties(kind).filter(|p| !OF_THE_SURFACE.contains(&p.key)) {
+                if kind == Kind::Frond && p.key == "fold" {
+                    continue;
+                }
+                let mut m = base.clone();
+                let trunk = m.generators()[1].id;
+                m.generator_mut(trunk).unwrap().set_number("count", 3.);
+                let g = m.generator_mut(id).unwrap();
+                if let Some((key, choices)) = p.only {
+                    g.set_choice(key, choices[0]);
+                }
+                if let Some((_, key, value)) = NEEDS.iter().find(|n| n.0 == p.key) {
+                    g.set_number(key, *value);
+                }
+                let before = plant(&m);
+                let try_with = |what: &str, change: &dyn Fn(&mut Setting)| {
+                    let mut m = m.clone();
+                    m.generator_mut(id).unwrap().change(p.key, change);
+                    let same = plant(&m) == before;
+                    assert!(!same, "{what} of {} on {kind:?} does nothing", p.key);
+                };
+                match p.holds {
+                    Holds::Number { range, .. } => {
+                        // Below what it is, unless that is the least.
+                        let now = m.generator(id).unwrap().number(p.key);
+                        let other = if now > range.0 && now != 0. {
+                            ((now + range.0) / 2.).floor().max(range.0)
+                        } else {
+                            (range.1 * 0.6).ceil().min(range.1)
+                        };
+                        try_with("value", &|s| s.value = Some(Value::Number(other)));
+                    }
+                    Holds::Choice(names) => {
+                        try_with("choice", &|s| s.value = Some(Value::Text(names[1].into())));
+                    }
+                    Holds::Color(_) => unreachable!("colours are of the surface"),
+                }
+                let zero = matches!(p.holds, Holds::Number { default: 0., .. });
+                if p.varies && !zero {
+                    try_with("variance", &|s| s.variance = Some(0.9));
+                }
+                if p.across && !zero {
+                    try_with("curve across", &|s| s.across = Some(Curve::flat(0.4)));
+                }
+                if p.along.is_some() && !zero && kind != Kind::Frond {
+                    try_with("curve along", &|s| s.along = Some(Curve::flat(0.4)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn forks_carry_themselves() {
+        let mut m = Model::new("Fork");
+        let trunk = m.add(Kind::Branch, "Trunk", m.root()).unwrap();
+        m.generator_mut(trunk).unwrap().set_number("radius", 0.2);
+        let fork = m.add(Kind::Branch, "Fork", trunk).unwrap();
+        let g = m.generator_mut(fork).unwrap();
+        g.set_choice("mode", "tip");
+        for (key, value) in [
+            ("count", 2.),
+            ("repeat", 3.),
+            ("radius", 0.),
+            ("radius_share", 0.7),
+        ] {
+            g.set_number(key, value);
+        }
+        let p = plant(&m);
+        assert_eq!(p.parts.len(), 1 + 2 + 4 + 8 + 16);
+        for part in &p.parts[1..] {
+            let parent = &p.parts[part.parent.unwrap() as usize];
+            let end = p.spine(parent).last().unwrap();
+            assert!(p.spine(part)[0].position.distance(end.position) < 1e-4);
+            let Shape::Branch(b) = part.shape else {
+                panic!()
+            };
+            assert!((b.radius - end.radius * 0.7).abs() < 1e-4 && b.radius > 0.005);
+        }
+    }
+
+    #[test]
+    fn vines_lie_on_the_bark() {
+        let m = zoo();
+        let p = plant(&m);
+        let vines = p
+            .parts
+            .iter()
+            .filter(|p| m.generators()[p.generator as usize].kind == Kind::Vine);
+        for vine in vines.clone() {
+            let trunk = p.spine(&p.parts[vine.parent.unwrap() as usize]);
+            for at in p.spine(vine) {
+                let near = trunk
+                    .iter()
+                    .map(|q| (q.position.distance(at.position), q.radius))
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .unwrap();
+                assert!(near.0 > near.1 * 0.7 && near.0 < near.1 + 0.12, "{near:?}");
+            }
+        }
+        assert_eq!(vines.count(), 2);
+    }
+
+    /// Where a part is attached it moves as its parent does, or the plant would come apart.
+    #[test]
+    fn wind_keeps_parts_together() {
+        for example in &EXAMPLES {
+            let p = plant(&(example.model)());
+            for part in &p.parts {
+                let Some(parent) = part.parent.map(|i| &p.parts[i as usize]) else {
+                    continue;
+                };
+                let on = p.sample(parent, part.place).unwrap();
+                let swing = match part.shape {
+                    Shape::Branch(_) => p.spine(part)[0].swing,
+                    Shape::Leaf(l) => l.swing,
+                    Shape::Blob(b) => b.swing,
+                    Shape::Frond(_) => continue,
+                };
+                let gap = if part.phase == parent.phase {
+                    (swing - on.swing).abs()
+                } else {
+                    on.swing
+                };
+                assert!(
+                    gap <= (on.radius * 0.5).min(0.02) + 1e-6,
+                    "{}: {gap}",
+                    example.name
+                );
+            }
+        }
+    }
+
+    /// Editing one thing leaves everything else where it was.
+    #[test]
+    fn chance_is_looked_up() {
+        let (base, [trunk, twig, leaf]) = example();
+        let mut m = base.clone();
+        for id in [trunk, twig] {
+            m.generator_mut(id)
+                .unwrap()
+                .change("length", |s| s.variance = Some(0.5));
+        }
+        let before = plant(&m);
+        // More leaves and thinner twigs do not move a single twig.
+        m.generator_mut(leaf).unwrap().set_number("count", 30.);
+        m.generator_mut(twig).unwrap().set_number("radius", 0.01);
+        let after = plant(&m);
+        for (a, b) in before.parts[..10].iter().zip(&after.parts[..10]) {
+            assert_eq!(a.key, b.key);
+            for (a, b) in before.spine(a).iter().zip(after.spine(b)) {
+                assert_eq!(a.position, b.position);
+            }
+        }
+        // Another seed for the twigs leaves the trunk alone.
+        m.generator_mut(twig).unwrap().seed += 1;
+        let seeded = plant(&m);
+        assert_eq!(seeded.spine(&seeded.parts[0]), after.spine(&after.parts[0]));
+        assert_ne!(seeded.spine(&seeded.parts[1]), after.spine(&after.parts[1]));
+        m.seed += 1;
+        assert_ne!(plant(&m).points[5], seeded.points[5]);
+    }
+
+    #[test]
+    fn hidden_parts_take_theirs_with_them() {
+        let (mut m, [_, twig, _]) = example();
+        m.generator_mut(twig).unwrap().hidden = true;
+        assert_eq!(plant(&m).parts.len(), 1);
+    }
+
+    #[test]
+    fn limits_hold() {
+        let (mut m, [_, twig, leaf]) = example();
+        for id in [twig, leaf] {
+            m.generator_mut(id).unwrap().set_number("count", 500.);
+        }
+        let limits = Limits {
+            parts: 5_000,
+            points: 100_000,
+        };
+        let p = grow(&m, limits);
+        assert!(p.cut && p.parts.len() == 5_000);
+        // Also with the widest range of everything at once.
+        for lowest in [true, false] {
+            let mut m = m.clone();
+            for id in [twig, leaf] {
+                let g = m.generator_mut(id).unwrap();
+                for p in properties(g.kind) {
+                    if let Holds::Number { range, .. } = p.holds {
+                        g.set_number(p.key, if lowest { range.0 } else { range.1 });
+                    }
+                }
+                g.set_choice("mode", "interval");
+            }
+            let p = grow(&m, limits);
+            assert!(
+                p.points
+                    .iter()
+                    .all(|p| p.position.is_finite() && p.rotation.is_normalized())
+            );
+        }
+    }
+
+    /// The same numbers on every system. If growing changes on purpose, saved plants change
+    /// too: say so in `docs/decisions.md` and put the new numbers here.
+    #[test]
+    fn plants_are_the_same_on_every_system() {
+        let print = |p: &Plant| {
+            let mut hash = 0u64;
+            let mut add = |v: f32| hash = child(hash, u64::from(v.to_bits()));
+            for p in &p.points {
+                p.position.to_array().into_iter().for_each(&mut add);
+                p.rotation.to_array().into_iter().for_each(&mut add);
+                add(p.radius);
+            }
+            for part in &p.parts {
+                let (position, rotation) = match part.shape {
+                    Shape::Leaf(l) => (l.position, l.rotation),
+                    Shape::Blob(b) => (b.position, b.rotation),
+                    _ => continue,
+                };
+                position.to_array().into_iter().for_each(&mut add);
+                rotation.to_array().into_iter().for_each(&mut add);
+            }
+            hash
+        };
+        let prints: Vec<_> = EXAMPLES
+            .iter()
+            .map(|e| (e.name, print(&plant(&(e.model)()))))
+            .collect();
+        assert_eq!(prints, PRINTS);
+    }
+    const PRINTS: [(&str, u64); 4] = [
+        ("Oak", 6890422475380961432),
+        ("Birch", 3336454423037218664),
+        ("Spruce", 3664421921700348132),
+        ("Shrub", 14712471782785325169),
+    ];
+}
