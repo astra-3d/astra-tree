@@ -36,3 +36,5 @@
 | 2026-12-22 | Cubes are a style of the whole plant and not a generator. | Trunk and leaves have to become cubes together, and so every plant can be one without being built anew. |
 | 2026-12-22 | Edges and grain of cubes are a picture with normals, drawn by our own script. | Real bevels would need many times the triangles. |
 | 2026-12-22 | Faces of cubes are joined, but for Cinematic, where they look alike and move alike. The picture brings the tones of single cubes. | A tree for a game should have 10,000 to 20,000 triangles; one face for each side of a cube took 90,000. |
+| 2026-12-23 | Cards fold along their branch, and always show the side of it that gets light. | Flat ones are thin lines from the side, and half of them were lit from behind. |
+| 2026-12-23 | The Oak is one model for games and films: cards from High down, every leaf at Cinematic. | A studio needs both of the same tree, and 20,000 to 40,000 triangles is what one near the camera may cost. |

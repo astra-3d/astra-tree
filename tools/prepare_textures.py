@@ -23,6 +23,7 @@ BARKS = {
     "ridged": "Bark012",
     "smooth": "Bark007",
     "patchy": "Bark009",
+    "moss": "Moss002",
 }
 # The asset, quarter turns to the left that bring the stalk down, and which leaves to take,
 # counted by rows.

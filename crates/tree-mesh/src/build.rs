@@ -23,7 +23,7 @@ use tree_texture::Photo;
 pub const MAX_VERTICES: usize = 12_000_000;
 
 /// How dark pictures of cards become inside, whatever the plant asks for.
-const PICTURE_SHADE: f32 = 0.5;
+const PICTURE_SHADE: f32 = 0.3;
 
 /// Builds the surface of `plant`, which was grown from `model`.
 pub fn mesh(model: &Model, plant: &Plant, quality: Quality) -> Mesh {
@@ -90,11 +90,26 @@ fn finish(out: &mut Mesh, model: &Model) {
         // Below the middle, so that most of a crown is lit from above.
         let middle = low + (high - low) * Vec3::new(0.5, 0.4, 0.5);
         for i in 0..out.sections.len() {
-            let g = &model.generators()[out.sections[i].generator as usize];
-            shade::soften(out, middle, i, g.number("soft"));
+            let section = &out.sections[i];
+            let g = &model.generators()[section.generator as usize];
+            let soft = if g.kind == Kind::Branch && section.surface == Surface::Card {
+                softest(model, g)
+            } else {
+                g.number("soft")
+            };
+            shade::soften(out, middle, i, soft);
         }
     }
     shade::ambient(out, root.number("ambient"));
+}
+
+/// How soft the light is on what grows on a branch, which its picture shows.
+fn softest(model: &Model, on: &Generator) -> f32 {
+    let grown = model.generators().iter();
+    let grown = grown.filter(|g| g.parent == Some(on.id) && g.id != on.id);
+    grown.fold(0., |most, g| {
+        most.max(g.number("soft")).max(softest(model, g))
+    })
 }
 
 fn billboard(model: &Model, plant: &Plant) -> Mesh {
@@ -327,18 +342,31 @@ struct Cards {
     pictures: usize,
     /// None is one that turns to the viewer.
     planes: usize,
+    /// How far both halves bend down.
+    fold: f32,
 }
 impl Cards {
     fn of(g: &Generator, quality: Quality) -> Option<Self> {
         match g.kind {
             Kind::Branch => {
                 let cards = g.choice("cards");
-                (cards == "always" || cards == "far" && quality <= Quality::Medium).then(|| Self {
+                let from = match cards {
+                    "always" => Quality::Cinematic,
+                    "games" => Quality::High,
+                    "far" => Quality::Medium,
+                    _ => return None,
+                };
+                (quality <= from).then(|| Self {
                     pictures: g.number("pictures") as usize,
                     planes: if g.choice("faces") == "viewer" {
                         0
                     } else {
                         g.number("planes") as usize
+                    },
+                    fold: if quality >= Quality::Medium {
+                        g.number("card_fold").to_radians()
+                    } else {
+                        0.
                     },
                 })
             }
@@ -351,6 +379,7 @@ impl Cards {
             .map(|planes| Self {
                 pictures: 1,
                 planes,
+                fold: 0.,
             }),
             _ => None,
         }
@@ -420,7 +449,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                     // Of the leaves in the picture, which are small beside it.
                     _ => 0.02,
                 };
-                let how = (card.planes, builder.keep.1, flutter);
+                let how = (card.planes, card.fold, builder.keep.1, flutter);
                 pictures[pick].add(&mut out, &builder.paint, plant, part, how);
             }
         }
@@ -564,6 +593,21 @@ fn bounds(mesh: &Mesh) -> [[f32; 3]; 2] {
 
 #[cfg(test)]
 mod tests {
+    /// What games can afford, and a tree for films from the same model.
+    #[test]
+    fn the_oak_fits_into_a_game_and_a_film() {
+        let oak = tree_model::examples::EXAMPLES
+            .iter()
+            .find(|e| e.name == "Oak");
+        let model = (oak.unwrap().model)();
+        let plant = grow(&model, Limits::default());
+        let count = |quality| super::finished(&model, &plant, quality, true).triangles();
+        assert!((20_000..40_000).contains(&count(Quality::High)));
+        assert!(count(Quality::Medium) < 20_000);
+        assert!(count(Quality::Low) < 10_000);
+        assert!(count(Quality::Cinematic) > 2_000_000);
+    }
+
     use super::*;
     use std::collections::HashMap;
     use tree_grow::{Limits, grow};

@@ -118,7 +118,7 @@ macro_rules! texture {
 }
 
 /// All of them.
-pub static ALL: [Texture; 16] = [
+pub static ALL: [Texture; 17] = [
     texture!(
         "furrowed",
         "furrowed",
@@ -132,6 +132,7 @@ pub static ALL: [Texture; 16] = [
     texture!("ridged", "ridged", "jpg", [0x82, 0x73, 0x4E], 0.2856, 1.),
     texture!("smooth", "smooth", "jpg", [0x9A, 0x97, 0x81], 0.3317, 1.),
     texture!("patchy", "patchy", "jpg", [0xCC, 0xCA, 0xAD], 0.5763, 1.),
+    texture!("moss", "moss", "jpg", [0x39, 0x4E, 0x12], 0.1795, 1.),
     texture!("oak", "oak", "png", [0x98, 0xB8, 0x50], 0.3191, 0.655),
     texture!(
         "dry oak",

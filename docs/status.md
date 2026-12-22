@@ -5,7 +5,7 @@ As of 22 December 2026.
 ## Works
 
 - **Generators.** All fourteen kinds with every setting in [settings.md](settings.md), 49 presets, fourteen examples. Every plant can be smooth, faceted or made of cubes. Meshes from OBJ files.
-- **Textures.** Six barks and eight sets of leaves (colour, relief, holes), with a tint, in the viewport, in the pictures of cards and in both exports. Pictures of your own as PNG or JPEG.
+- **Textures.** Six barks, moss and eight sets of leaves (colour, relief, holes), with a tint, in the viewport, in the pictures of cards and in both exports. Pictures of your own as PNG or JPEG.
 - **Editor.** Library with search and groups that fold; hierarchy with connecting, moving, copying, deleting, hiding and a picker; details with sliders, variance, curves, colours and reset; undo for everything; a viewport with sun, shadows, ground, wind, and marking of what a generator made; five qualities; open and save.
 - **Export.** glTF with one level or all four, with colours, light, wind, textures and the pictures of cards; OBJ with its materials and pictures. With and without a window.
 
@@ -35,6 +35,5 @@ As of 22 December 2026.
 - Joints show an edge from very near.
 - OBJ has no wind and one level. Few programs read its colours of corners, so parts without a texture have one colour each.
 - Cards of long twigs look like ribbons from the side; *Planes* 2 helps, at twice the triangles.
-- The oak has half a million triangles at High, as every leaf is there. For a game, set its twigs to cards *always*.
 - Curves are always smooth; the switch in the curve editor that makes them straight has no effect.
 - Drawing the pictures of cards takes most of the time at High (214 ms for the maple). It uses up to four cores.

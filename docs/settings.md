@@ -57,10 +57,11 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Segments | Sides | `sides` | 8 | 3 to 64 |  | Sides of the cross-section at high quality. |
 | Segments | Detail | `detail` | 1× | 0.1 to 8 |  | Length segments: a higher value follows bends more closely. |
 | Segments | Bark tiling | `tiling` | 1 | 0.1 to 20 |  | How often the bark repeats around the base. |
-| Cards | As cards | `cards` | never | never, far, always |  | Shows the branch, with all that grows on it, as a flat picture with transparency: never, at Medium quality and below, or always. |
-| Cards | Pictures | `pictures` | 3 | 1 to 8 |  | Different pictures to choose from. Each takes room in the texture. Only when `cards` is far or always. |
-| Cards | Planes | `planes` | 1 | 1 to 3 |  | Pictures that cross each other in every card. Only when `cards` is far or always. |
-| Cards | Faces | `faces` | branch | branch, viewer |  | Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how. Only when `cards` is far or always. |
+| Cards | As cards | `cards` | never | never, far, games, always |  | Shows the branch, with all that grows on it, as a flat picture with transparency: never, far away at Medium quality and below, for games at High as well, or always. |
+| Cards | Pictures | `pictures` | 3 | 1 to 8 |  | Different pictures to choose from. Each takes room in the texture. Only when `cards` is far or games or always. |
+| Cards | Planes | `planes` | 1 | 1 to 3 |  | Pictures that cross each other in every card. Only when `cards` is far or games or always. |
+| Cards | Fold | `card_fold` | 0° | 0 to 80 |  | How far both halves of a card bend down along the branch, so that it is never seen as a line. Takes twice the triangles, at Medium quality and above. Only when `cards` is far or games or always. |
+| Cards | Faces | `faces` | branch | branch, viewer |  | Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how. Only when `cards` is far or games or always. |
 | Wind | Swing | `swing` | 0.12 | 0 to 1 |  | How far the tip swings at full wind, as a share of the length. Thick branches swing less by themselves. |
 | Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, a plain colour, or a picture of your own. |
 | Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy. |
@@ -252,6 +253,8 @@ In the library: Moss, Snow, Lichen.
 | Shape | Thickness | `thickness` | 0.02 m | 0.001 to 1 | B | How far it stands off the bark, never more than the branch is wide. |
 | Shape | Lumps | `lumps` | 0.4 | 0 to 1 |  | How uneven the surface is. |
 | Segments | Detail | `detail` | 1× | 0.1 to 8 |  | A higher value follows the edges of the patches more closely. |
+| Look | Texture | `texture` | plain | plain, own, moss |  | Moss from a photo, a plain colour, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or moss. |
 | Look | Colour | `color` | #5f7a35 | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
 
@@ -344,7 +347,7 @@ In the library: Own mesh.
 
 ## Examples
 
-- **Oak**: A wide crown on a short trunk with a flared foot.
+- **Oak**: An old tree with moss on its roots. Every leaf at Cinematic, 30,000 triangles for games at High.
 - **Birch**: A slender trunk with hanging twigs.
 - **Spruce**: Whorls of boughs that become shorter towards the top.
 - **Shrub**: Many stems from one place.

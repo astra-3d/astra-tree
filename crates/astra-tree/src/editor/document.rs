@@ -631,14 +631,20 @@ mod tests {
         std::fs::copy(photo, &bark).unwrap();
         let d = oak();
         let before = d.model.get();
-        let ids: Vec<_> = before.generators().iter().map(|g| (g.id, g.kind)).collect();
-        for &(id, kind) in &ids {
+        // All but the tree itself and its burls, which have the bark of the trunk.
+        let takes = before
+            .generators()
+            .iter()
+            .filter(|g| g.takes_picture().is_some());
+        let ids: Vec<_> = takes.map(|g| g.id).collect();
+        assert_eq!(ids.len(), before.generators().len() - 2);
+        for &id in &ids {
             d.picture(id, &bark).unwrap();
             let model = d.model.get();
             let g = model.generator(id).unwrap();
-            assert_eq!(g.texture().is_some(), kind != Kind::Tree);
+            assert!(g.texture().is_some());
         }
-        assert_eq!(d.model.get().pictures().len(), ids.len() - 1);
+        assert_eq!(d.model.get().pictures().len(), ids.len());
         d.save(&model).unwrap();
         let again = read(&model).unwrap();
         assert_eq!(again, *d.model.get());
@@ -646,9 +652,9 @@ mod tests {
         assert_eq!(again.pictures().len(), 2);
         std::fs::write(&bark, "no picture").unwrap();
         let now = d.model.get();
-        assert!(d.picture(ids[1].0, &bark).unwrap_err().contains("bark.png"));
+        assert!(d.picture(ids[0], &bark).unwrap_err().contains("bark.png"));
         assert!(Rc::ptr_eq(&d.model.get(), &now));
-        (1..ids.len()).for_each(|_| d.apply(Edit::Undo));
+        (0..ids.len()).for_each(|_| d.apply(Edit::Undo));
         assert_eq!(d.model.get(), before);
         std::fs::remove_dir_all(&folder).unwrap();
     }
@@ -658,12 +664,12 @@ mod tests {
         let d = oak();
         let before = d.model.get();
         let ids: Vec<u64> = d.graph.with(|g| g.nodes().iter().map(|n| n.id).collect());
-        let bough = GeneratorId(ids[2] as u32);
+        let bough = GeneratorId(ids[3] as u32);
         d.apply(Edit::Move([ids[1]].into(), Vec2::new(5., 5.)));
-        d.apply(Edit::Duplicate([ids[2], ids[3]].into()));
-        assert_eq!(count(d), 6 + 4, "a bough with all that is on it, once");
-        d.apply(Edit::Delete([ids[2]].into()));
-        assert_eq!(count(d), 6);
+        d.apply(Edit::Duplicate([ids[3], ids[4]].into()));
+        assert_eq!(count(d), 12 + 6, "a bough with all that is on it, once");
+        d.apply(Edit::Delete([ids[3]].into()));
+        assert_eq!(count(d), 12);
         d.select(GeneratorId(ids[1] as u32));
         d.add(preset("Trunk"), None);
         d.reseed(None);

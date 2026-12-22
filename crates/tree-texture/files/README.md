@@ -10,6 +10,7 @@ Made from materials of [ambientCG](https://ambientcg.com) by Lennart Demes, whic
 | ridged | [Bark012](https://ambientcg.com/a/Bark012) |
 | smooth | [Bark007](https://ambientcg.com/a/Bark007) |
 | patchy | [Bark009](https://ambientcg.com/a/Bark009) |
+| moss | [Moss002](https://ambientcg.com/a/Moss002) |
 | oak | [LeafSet016](https://ambientcg.com/a/LeafSet016) |
 | dry_oak | [LeafSet012](https://ambientcg.com/a/LeafSet012) |
 | maple | [LeafSet027](https://ambientcg.com/a/LeafSet027) |

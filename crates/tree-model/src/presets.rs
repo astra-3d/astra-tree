@@ -649,7 +649,7 @@ pub const PRESETS: [Preset; 49] = [
         name: "Moss",
         about: "Soft patches on the north side of the bark.",
         kind: Kind::Shell,
-        choices: &[("side", "north")],
+        choices: &[("side", "north"), ("texture", "moss")],
         numbers: &[
             ("cover", 0.6, 0.0),
             ("end", 0.6, 0.3),

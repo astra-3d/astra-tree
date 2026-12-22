@@ -122,7 +122,7 @@ pub const CROWNS: &[&str] = &[
     "free", "cone", "dome", "ball", "flame", "column", "umbrella",
 ];
 /// Values of `cards`: whether a branch with all that is on it becomes a picture.
-pub const CARDS: &[&str] = &["never", "far", "always"];
+pub const CARDS: &[&str] = &["never", "far", "games", "always"];
 /// Values of `outline`: the shape of a leaf.
 pub const OUTLINES: &[&str] = &["oval", "lance", "drop", "heart", "oak", "maple", "needle"];
 /// Values of `style`: what a leaf is made of, from the finest to the cheapest.
@@ -133,6 +133,8 @@ pub const SURFACES: &[&str] = &["solid", "thin"];
 pub const BARKS: &[&str] = &[
     "plain", "own", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
 ];
+/// Values of `texture` for shells. The first is none.
+pub const COVERS: &[&str] = &["plain", "own", "moss"];
 /// Values of `texture` for leaves. The first is none, but the outline.
 pub const PHOTOS: &[&str] = &[
     "drawn", "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
@@ -315,7 +317,7 @@ const ANGLE: [Property; 1] = [Property::number(
 .across()];
 
 /// Trunks, boughs, twigs and roots.
-const BRANCH: [Property; 27] = [
+const BRANCH: [Property; 28] = [
     Property::number(
         (PLACE, "repeat", "Repeat"),
         0.0,
@@ -485,7 +487,7 @@ const BRANCH: [Property; 27] = [
     Property::of(
         (CARD, "cards", "As cards"),
         Holds::Choice(CARDS),
-        "Shows the branch, with all that grows on it, as a flat picture with transparency: never, at Medium quality and below, or always.",
+        "Shows the branch, with all that grows on it, as a flat picture with transparency: never, far away at Medium quality and below, for games at High as well, or always.",
     ),
     Property::number(
         (CARD, "pictures", "Pictures"),
@@ -494,7 +496,7 @@ const BRANCH: [Property; 27] = [
         (0, ""),
         "Different pictures to choose from. Each takes room in the texture.",
     )
-    .only("cards", &["far", "always"]),
+    .only("cards", &["far", "games", "always"]),
     Property::number(
         (CARD, "planes", "Planes"),
         1.0,
@@ -502,13 +504,21 @@ const BRANCH: [Property; 27] = [
         (0, ""),
         "Pictures that cross each other in every card.",
     )
-    .only("cards", &["far", "always"]),
+    .only("cards", &["far", "games", "always"]),
+    Property::number(
+        (CARD, "card_fold", "Fold"),
+        0.0,
+        (0.0, 80.0),
+        (0, "°"),
+        "How far both halves of a card bend down along the branch, so that it is never seen as a line. Takes twice the triangles, at Medium quality and above.",
+    )
+    .only("cards", &["far", "games", "always"]),
     Property::of(
         (CARD, "faces", "Faces"),
         Holds::Choice(FACES),
         "Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how.",
     )
-    .only("cards", &["far", "always"]),
+    .only("cards", &["far", "games", "always"]),
     Property::number(
         (WIND, "swing", "Swing"),
         0.12,
@@ -1152,7 +1162,20 @@ const SHELL: [Property; 9] = [
     ),
 ];
 /// The surface of shells.
-const SHELL_LOOK: [Property; 2] = [
+const SHELL_LOOK: [Property; 4] = [
+    Property::of(
+        (LOOK, "texture", "Texture"),
+        Holds::Choice(COVERS),
+        "Moss from a photo, a plain colour, or a picture of your own.",
+    ),
+    Property::number(
+        (LOOK, "tint", "Tint"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "At 0 the texture keeps the colour of its photo, at 1 it gets the one below.",
+    )
+    .only("texture", &["own", "moss"]),
     Property::of(
         (LOOK, "color", "Colour"),
         Holds::Color("#5f7a35"),
@@ -1562,6 +1585,7 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "cards",
     "pictures",
     "planes",
+    "card_fold",
     "faces",
     "surface",
     "texture",

@@ -119,7 +119,8 @@ impl ShellMaker {
                 Vertex {
                     position: (on.position + on.out * height).to_array(),
                     normal: (on.out * (1. - full) * 0.7).to_array(),
-                    uv: [c as f32 / columns as f32 * on.tiling, on.uv[1]],
+                    // Finer than the bark below.
+                    uv: [c as f32 / columns as f32 * on.tiling * 2., on.uv[1] * 2.],
                     color,
                     turn: [0.; 2],
                     wind: [0., on.swing, 0., part.phase],

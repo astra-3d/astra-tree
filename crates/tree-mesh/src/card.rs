@@ -19,6 +19,8 @@ pub fn frame(plant: &Plant, part: &Part) -> (Vec3, [Vec3; 3]) {
             let along = (tip.position - base.position).normalize_or(base.rotation * Vec3::Z);
             let up = base.rotation * Vec3::Y;
             let up = (up - along * up.dot(along)).normalize_or(along.any_orthonormal_vector());
+            // Seen from the side that gets the light, where the upper sides of its leaves are.
+            let up = if up.y < 0. { -up } else { up };
             (base.position, [up.cross(along), along, up])
         }
     }
@@ -54,7 +56,7 @@ impl Picture {
         paint: &Paint,
         plant: &Plant,
         part: &Part,
-        (planes, larger, flutter): (usize, f32, f32),
+        (planes, fold, larger, flutter): (usize, f32, f32, f32),
     ) {
         if planes == 0 {
             return self.face(out, paint, plant, part, (larger, flutter));
@@ -75,25 +77,34 @@ impl Picture {
             let across = side * cos + up * sin;
             let normal = up * cos - side * sin;
             let first = out.vertices.len() as u32;
-            for (x, y, u, v) in [
-                (low.x, low.y, 0, 0),
-                (high.x, low.y, 1, 0),
-                (high.x, high.y, 1, 1),
-                (low.x, high.y, 0, 1),
-            ] {
-                let cell = [self.cell.low, self.cell.high];
-                let t = v as f32;
-                out.vertices.push(Vertex {
-                    position: (origin + across * x + along * y).to_array(),
-                    normal: normal.to_array(),
-                    uv: [cell[u][0], cell[v][1]],
-                    color,
-                    turn: [0.; 2],
-                    wind: [0., base + (tip - base) * t, flutter * size * t, part.phase],
-                });
+            // From the left to the right, with the branch between if it folds there.
+            let middle = low.x < 0. && high.x > 0. && fold > 0.;
+            let columns = [Some(low.x), middle.then_some(0.), Some(high.x)];
+            let (sink, narrow) = libm::sincosf(fold);
+            for (y, v) in [(low.y, 0), (high.y, 1)] {
+                for x in columns.into_iter().flatten() {
+                    let cell = [self.cell.low, self.cell.high];
+                    let t = v as f32;
+                    let u = (x - low.x) / (high.x - low.x);
+                    let place = across * x * narrow - normal * x.abs() * sink;
+                    // Round, as the leaves around a branch are.
+                    let out_of = normal * narrow + across * x.signum() * sink;
+                    let bent = if middle && x != 0. { out_of } else { normal };
+                    out.vertices.push(Vertex {
+                        position: (origin + place + along * y).to_array(),
+                        normal: bent.to_array(),
+                        uv: [cell[0][0] + (cell[1][0] - cell[0][0]) * u, cell[v][1]],
+                        color,
+                        turn: [0.; 2],
+                        wind: [0., base + (tip - base) * t, flutter * size * t, part.phase],
+                    });
+                }
             }
-            out.indices
-                .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+            let row = 2 + u32::from(middle);
+            for left in first..first + row - 1 {
+                out.indices
+                    .extend([0, 1, row + 1, 0, row + 1, row].map(|corner| left + corner));
+            }
         }
     }
 }

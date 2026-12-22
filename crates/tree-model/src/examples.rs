@@ -16,7 +16,7 @@ pub struct Example {
 pub const EXAMPLES: [Example; 14] = [
     Example {
         name: "Oak",
-        about: "A wide crown on a short trunk with a flared foot.",
+        about: "An old tree with moss on its roots. Every leaf at Cinematic, 30,000 triangles for games at High.",
         model: oak,
     },
     Example {
@@ -829,105 +829,258 @@ fn photo(model: &mut Model, id: GeneratorId, texture: &str, tint: f32, tiling: O
     }
 }
 
+/// An old oak in the open. For games, its twigs are cards from High on; Cinematic has every leaf.
 fn oak() -> Model {
-    use Kind::{Branch, Leaf};
     let mut m = Model::new("Oak");
+    m.seed = 6;
     let root = m.root();
-    let trunk = part(
+    let g = m.generator_mut(root).expect("there is always a tree");
+    g.set_number("ambient", 0.85);
+    let trunk = grown(
         &mut m,
-        (Branch, "Trunk", root),
-        "count",
+        (Kind::Branch, "Trunk", root),
         &[
-            ("angle", 3., 0.),
-            ("length", 8.5, 0.1),
-            ("radius", 0.42, 0.),
+            ("length", 6.4, 0.03),
+            ("radius", 0.72, 0.),
+            ("angle", 0., 0.),
+            ("gravity", -0.3, 0.),
+            ("gnarl", 7., 0.),
+            ("bends", 4., 0.),
+            ("flare", 1., 0.),
+            ("flare_height", 0.8, 0.),
+            ("ridges", 0.6, 0.),
+            ("ridge_count", 7., 0.),
+            ("sides", 32., 0.),
+            ("tiling", 3., 0.),
+            ("tint", 0.45, 0.),
+        ],
+        &[("color", "#7a6750"), ("texture", "furrowed")],
+        &[],
+    );
+    let roots = grown(
+        &mut m,
+        (Kind::Branch, "Roots", trunk),
+        &[
+            ("count", 11., 0.),
+            ("first", 0.006, 0.),
+            ("last", 0.02, 0.),
+            ("angle", 97., 0.02),
+            ("length", 2.2, 0.3),
+            ("gravity", 0.4, 0.),
+            ("gnarl", 24., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.26, 0.),
+            ("sides", 8., 0.),
+            ("detail", 0.8, 0.),
+            ("tint", 0.45, 0.),
+        ],
+        &[
+            ("color", "#75634c"),
+            ("texture", "furrowed"),
+            ("mode", "count"),
+        ],
+        &[],
+    );
+    let boughs = grown(
+        &mut m,
+        (Kind::Branch, "Boughs", trunk),
+        &[
+            ("count", 13., 0.),
+            ("first", 0.4, 0.),
+            ("last", 0.98, 0.),
+            ("angle", 74., 0.1),
+            ("length", 5.6, 0.1),
+            ("gravity", -0.13, 0.3),
+            ("gnarl", 18., 0.),
+            ("bends", 7., 0.),
+            ("zigzag", 13., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.52, 0.),
+            ("flare", 0.35, 0.),
+            ("sides", 10., 0.),
+            ("tiling", 2., 0.),
+            ("tint", 0.45, 0.),
+        ],
+        &[
+            ("color", "#6f5c46"),
+            ("texture", "furrowed"),
+            ("mode", "count"),
+        ],
+        &[
+            ("length", &[[0., 1.], [0.3, 1.], [1., 0.62]]),
+            ("angle", &[[0., 1.], [1., 0.42]]),
+        ],
+    );
+    let branches = grown(
+        &mut m,
+        (Kind::Branch, "Branches", boughs),
+        &[
+            ("interval", 0.45, 0.),
+            ("first", 0.28, 0.),
+            ("angle", 50., 0.25),
+            ("length", 1.9, 0.3),
+            ("gravity", -0.08, 0.6),
             ("gnarl", 22., 0.),
-            ("gravity", -0.12, 0.),
-            ("flare", 0.75, 0.),
-            ("flare_height", 0.45, 0.),
-            ("ridges", 0.35, 0.),
-            ("sides", 24., 0.),
+            ("zigzag", 10., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.5, 0.),
+            ("sides", 5., 0.),
+            ("detail", 0.7, 0.),
+            ("tint", 0.45, 0.),
+        ],
+        &[
+            ("color", "#64523d"),
+            ("texture", "furrowed"),
+            ("mode", "interval"),
         ],
         &[],
     );
-    let boughs = part(
+    let sprays = grown(
         &mut m,
-        (Branch, "Boughs", trunk),
-        "count",
+        (Kind::Branch, "Sprays", branches),
         &[
-            ("count", 19., 0.),
-            ("first", 0.26, 0.),
-            ("angle", 62., 0.2),
-            ("length", 6., 0.2),
-            ("gravity", -0.16, 0.5),
-            ("gnarl", 28., 0.2),
-            ("bends", 5., 0.),
-            ("radius", 0., 0.),
-            ("radius_share", 0.55, 0.),
-            ("sides", 12., 0.),
-        ],
-        &[
-            ("length", &[[0., 0.85], [0.3, 1.], [1., 0.42]]),
-            ("angle", &[[0., 1.], [1., 0.45]]),
-        ],
-    );
-    let branches = part(
-        &mut m,
-        (Branch, "Branches", boughs),
-        "interval",
-        &[
-            ("interval", 0.34, 0.),
-            ("first", 0.18, 0.),
-            ("angle", 52., 0.25),
-            ("length", 2.1, 0.3),
-            ("gravity", -0.12, 0.6),
-            ("gnarl", 30., 0.),
-            ("radius", 0., 0.),
-            ("radius_share", 0.55, 0.),
-            ("sides", 7., 0.),
-        ],
-        &[("length", &[[0., 0.8], [0.35, 1.], [1., 0.4]])],
-    );
-    let twigs = part(
-        &mut m,
-        (Branch, "Twigs", branches),
-        "interval",
-        &[
-            ("interval", 0.15, 0.),
-            ("first", 0.2, 0.),
-            ("angle", 48., 0.3),
-            ("length", 0.6, 0.35),
-            ("gnarl", 30., 0.),
-            ("radius", 0.006, 0.),
+            ("interval", 0.105, 0.),
+            ("first", 0.25, 0.),
+            ("angle", 52., 0.3),
+            ("length", 0.8, 0.25),
+            ("gravity", 0.03, 0.5),
+            ("gnarl", 26., 0.),
+            ("radius", 0.011, 0.),
             ("sides", 4., 0.),
+            ("pictures", 4., 0.),
+            ("planes", 1., 0.),
+            ("card_fold", 38., 0.),
+        ],
+        &[
+            ("color", "#5d4a36"),
+            ("cards", "games"),
+            ("mode", "interval"),
         ],
         &[],
     );
-    let leaves = part(
+    let shoots = grown(
         &mut m,
-        (Leaf, "Leaves", twigs),
-        "interval",
+        (Kind::Branch, "Shoots", sprays),
         &[
-            ("interval", 0.05, 0.),
-            ("first", 0.15, 0.),
-            ("angle", 58., 0.25),
-            ("size", 0.16, 0.25),
-            ("width", 0.62, 0.15),
+            ("interval", 0.09, 0.),
+            ("first", 0.12, 0.),
+            ("angle", 52., 0.3),
+            ("length", 0.3, 0.3),
+            ("gnarl", 20., 0.),
+            ("radius", 0.004, 0.),
+            ("sides", 3., 0.),
+        ],
+        &[("color", "#5d4a36"), ("mode", "interval")],
+        &[],
+    );
+    grown(
+        &mut m,
+        (Kind::Leaf, "Leaves", shoots),
+        &[
+            ("interval", 0.042, 0.),
+            ("first", 0.2, 0.),
+            ("angle", 58., 0.3),
+            ("size", 0.145, 0.25),
+            ("width", 0.75, 0.15),
             ("sky", 0.55, 0.),
             ("droop", 18., 0.8),
+            ("tint", 0.8, 0.),
+            ("tones", 0.35, 0.),
+            ("soft", 0.55, 0.),
+        ],
+        &[
+            ("outline", "oak"),
+            ("texture", "oak"),
+            ("color", "#4c6e2b"),
+            ("mode", "interval"),
         ],
         &[],
     );
-    choose(&mut m, trunk, &[("color", "#6f5b48")]);
-    choose(&mut m, boughs, &[("color", "#6a5644")]);
-    choose(&mut m, branches, &[("color", "#64503d")]);
-    choose(&mut m, twigs, &[("color", "#5d4a36"), ("cards", "far")]);
-    choose(&mut m, leaves, &[("outline", "oak"), ("color", "#5e8238")]);
-    photo(&mut m, trunk, "furrowed", 0.5, Some(2.));
-    photo(&mut m, boughs, "furrowed", 0.5, Some(1.));
-    photo(&mut m, branches, "smooth", 0.6, Some(1.));
-    photo(&mut m, leaves, "oak", 0.7, None);
+    grown(
+        &mut m,
+        (Kind::Knot, "Burls", trunk),
+        &[
+            ("count", 3., 0.),
+            ("first", 0.16, 0.),
+            ("last", 0.34, 0.),
+            ("size", 0.26, 0.3),
+            ("rise", 0.4, 0.),
+        ],
+        &[("form", "burl"), ("mode", "count")],
+        &[],
+    );
+    grown(
+        &mut m,
+        (Kind::Shell, "Moss on trunk", trunk),
+        &[
+            ("tint", 0.5, 0.),
+            ("thickness", 0.02, 0.),
+            ("detail", 0.6, 0.),
+            ("lumps", 0.8, 0.),
+            ("cover", 0.3, 0.),
+            ("end", 0.28, 0.),
+            ("patch", 0.3, 0.),
+        ],
+        &[("side", "north"), ("texture", "moss"), ("color", "#64722a")],
+        &[],
+    );
+    grown(
+        &mut m,
+        (Kind::Shell, "Moss on roots", roots),
+        &[
+            ("tint", 0.5, 0.),
+            ("thickness", 0.02, 0.),
+            ("detail", 0.6, 0.),
+            ("lumps", 0.8, 0.),
+            ("cover", 0.42, 0.),
+            ("patch", 0.25, 0.),
+        ],
+        &[("side", "above"), ("texture", "moss"), ("color", "#64722a")],
+        &[],
+    );
+    grown(
+        &mut m,
+        (Kind::Shell, "Moss on boughs", boughs),
+        &[
+            ("tint", 0.5, 0.),
+            ("thickness", 0.02, 0.),
+            ("detail", 0.6, 0.),
+            ("lumps", 0.8, 0.),
+            ("cover", 0.3, 0.),
+            ("end", 0.45, 0.),
+            ("patch", 0.3, 0.),
+        ],
+        &[("side", "above"), ("texture", "moss"), ("color", "#64722a")],
+        &[],
+    );
     m
+}
+
+/// A part with settings of every kind.
+fn grown(
+    model: &mut Model,
+    (kind, name, parent): (Kind, &str, GeneratorId),
+    numbers: Numbers<'_>,
+    choices: &[(&str, &str)],
+    across: &[(&str, &[[f32; 2]])],
+) -> GeneratorId {
+    let id = model
+        .add(kind, name, parent)
+        .expect("examples are put together correctly");
+    let g = model.generator_mut(id).expect("just added");
+    // The seed of the model alone decides, as it was chosen by its looks.
+    g.seed = 0;
+    for (key, name) in choices {
+        g.set_choice(key, name);
+    }
+    for &(key, value, variance) in numbers {
+        g.set_number(key, value);
+        g.change(key, |s| s.variance = (variance > 0.).then_some(variance));
+    }
+    for (key, points) in across {
+        g.change(key, |s| s.across = Curve::new(*points));
+    }
+    id
 }
 
 fn birch() -> Model {
