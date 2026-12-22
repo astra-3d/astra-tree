@@ -10,6 +10,10 @@
 //!
 //! Files: these functions give bytes, and the caller decides where they go.
 //!
+//! # Textures
+//!
+//! Files hold the bundled textures that a plant uses, already in its colours.
+//!
 //! # Wind
 //!
 //! glTF has no place for wind, so it travels as texture coordinates. `TEXCOORD_1` holds how
@@ -18,24 +22,40 @@
 //! the last is a share of a turn from 0 to 1.
 
 mod gltf;
+mod material;
 mod wavefront;
 
 pub use gltf::glb;
 pub use wavefront::obj;
 
-use tree_mesh::Atlas;
-
 /// Pictures as PNG, with rows from the top.
-fn png(atlas: &Atlas, pixels: &[[u8; 4]]) -> Vec<u8> {
+fn png(size: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, atlas.size, atlas.size);
-    encoder.set_color(png::ColorType::Rgba);
+    let mut encoder = png::Encoder::new(&mut out, size, size);
+    let clear = pixels.iter().any(|p| p[3] < 255);
+    let solid: Vec<u8> = if clear {
+        encoder.set_color(png::ColorType::Rgba);
+        Vec::new()
+    } else {
+        encoder.set_color(png::ColorType::Rgb);
+        pixels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect()
+    };
     encoder.set_depth(png::BitDepth::Eight);
     let line = "writing to memory does not fail";
     let mut writer = encoder.write_header().expect(line);
-    writer.write_image_data(pixels.as_flattened()).expect(line);
+    let data = if clear { pixels.as_flattened() } else { &solid };
+    writer.write_image_data(data).expect(line);
     writer.finish().expect(line);
     out
+}
+
+/// The other way around than [`linear`].
+fn stored(v: f32) -> f32 {
+    if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1. / 2.4) - 0.055
+    }
 }
 
 /// Light from a colour in sRGB, both from 0 to 1.

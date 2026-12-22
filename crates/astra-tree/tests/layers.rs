@@ -3,14 +3,24 @@
 use std::path::Path;
 
 /// Each crate, with everything of ours that it may use.
-const LAYERS: [(&str, &[&str]); 5] = [
+const LAYERS: [(&str, &[&str]); 6] = [
+    ("tree-texture", &[]),
     ("tree-model", &[]),
     ("tree-grow", &["tree-model"]),
-    ("tree-mesh", &["tree-model", "tree-grow"]),
-    ("tree-export", &["tree-model", "tree-grow", "tree-mesh"]),
+    ("tree-mesh", &["tree-texture", "tree-model", "tree-grow"]),
+    (
+        "tree-export",
+        &["tree-texture", "tree-model", "tree-grow", "tree-mesh"],
+    ),
     (
         "astra-tree",
-        &["tree-model", "tree-grow", "tree-mesh", "tree-export"],
+        &[
+            "tree-texture",
+            "tree-model",
+            "tree-grow",
+            "tree-mesh",
+            "tree-export",
+        ],
     ),
 ];
 

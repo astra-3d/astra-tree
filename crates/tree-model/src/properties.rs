@@ -129,6 +129,14 @@ pub const OUTLINES: &[&str] = &["oval", "lance", "drop", "heart", "oak", "maple"
 pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed", "facing"];
 /// Values of `surface` for meshes from files.
 pub const SURFACES: &[&str] = &["solid", "thin"];
+/// Values of `texture` for bark. The first is none.
+pub const BARKS: &[&str] = &[
+    "plain", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
+];
+/// Values of `texture` for leaves. The first is none, but the outline.
+pub const PHOTOS: &[&str] = &[
+    "drawn", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+];
 /// Values of `faces`: whether cards stand still.
 pub const FACES: &[&str] = &["branch", "viewer"];
 /// Values of `form`: the shape of a blob.
@@ -1230,7 +1238,23 @@ const OWN_LOOK: [Property; 4] = [
 ];
 
 /// The surface of branches and vines.
-const BARK_LOOK: [Property; 2] = [
+const BARK_LOOK: [Property; 4] = [
+    Property::of(
+        (LOOK, "texture", "Texture"),
+        Holds::Choice(BARKS),
+        "Bark from photos, or a plain colour.",
+    ),
+    Property::number(
+        (LOOK, "tint", "Tint"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "At 0 the texture keeps the colour of its photo, at 1 it gets the one below.",
+    )
+    .only(
+        "texture",
+        &["furrowed", "plated", "scaly", "ridged", "smooth", "patchy"],
+    ),
     Property::of(
         (LOOK, "color", "Colour"),
         Holds::Color("#6e5741"),
@@ -1276,7 +1300,25 @@ const FROND_LOOK: [Property; 4] = [
 ];
 
 /// The surface of leaves.
-const LEAF_LOOK: [Property; 4] = [
+const LEAF_LOOK: [Property; 6] = [
+    Property::of(
+        (LOOK, "texture", "Texture"),
+        Holds::Choice(PHOTOS),
+        "Leaves from photos, or drawn with the outline above.",
+    ),
+    Property::number(
+        (LOOK, "tint", "Tint"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "At 0 the texture keeps the colour of its photo, at 1 it gets the one below.",
+    )
+    .only(
+        "texture",
+        &[
+            "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+        ],
+    ),
     Property::of(
         (LOOK, "color", "Colour"),
         Holds::Color("#55803a"),
@@ -1349,6 +1391,8 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "planes",
     "faces",
     "surface",
+    "texture",
+    "tint",
     "color",
     "tones",
     "soft",

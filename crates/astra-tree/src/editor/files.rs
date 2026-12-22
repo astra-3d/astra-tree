@@ -155,7 +155,16 @@ mod tests {
             .collect();
         names.sort();
         // The twigs of a shrub are cards at this quality, so there is a picture too.
-        let expected = ["all.glb", "one.glb", "one.mtl", "one.obj", "one_cards.png"];
+        // Its stems have bark from a photo.
+        let expected = [
+            "all.glb",
+            "one.glb",
+            "one.mtl",
+            "one.obj",
+            "one_cards.png",
+            "one_smooth.png",
+            "one_smooth_normal.jpg",
+        ];
         assert_eq!(names, expected);
         let empty = Model::new("Empty");
         assert!(export_to(&empty, Quality::Low, Export::Gltf, &folder.join("no.glb")).is_err());

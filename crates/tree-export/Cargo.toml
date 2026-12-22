@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 png = "0.18.1"
 tree-mesh.workspace = true
+tree-texture.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

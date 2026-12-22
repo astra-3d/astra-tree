@@ -19,6 +19,7 @@ missing_docs = "warn"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
+tree-texture = { path = "crates/tree-texture" }
 tree-model = { path = "crates/tree-model" }
 tree-grow = { path = "crates/tree-grow" }
 tree-mesh = { path = "crates/tree-mesh" }
@@ -34,6 +35,8 @@ serde_json = "1.0.157"
 [profile.dev.package.tree-grow]
 opt-level = 2
 [profile.dev.package.tree-mesh]
+opt-level = 2
+[profile.dev.package.tree-texture]
 opt-level = 2
 [profile.dev.package.glam]
 opt-level = 2

@@ -1,0 +1,203 @@
+//! Pictures of bark and leaves that come with the program.
+//!
+//! # Owns
+//!
+//! - The files, from ambientCG (CC0); `files/README.md` says which.
+//! - What a mesh, a viewer and an export have to know about them.
+//!
+//! # Does not own
+//!
+//! Which part of a plant has which texture: `tree-model` has the names, `tree-mesh` the places.
+//!
+//! # Colours
+//!
+//! Pictures are divided by their mean colour, so a plant can have the colour of the photo or
+//! any other. What is seen is the colour of a corner × the picture ÷ [`Texture::level`], in
+//! light, not in sRGB.
+
+use std::sync::OnceLock;
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+
+/// Pixels along each side of every picture.
+pub const SIZE: usize = 1024;
+/// Leaves along each side of a picture of leaves. The stalk of each is at the bottom.
+pub const LEAVES: usize = 2;
+
+/// A picture with its normals.
+pub struct Texture {
+    /// What settings call it.
+    pub name: &'static str,
+    /// Leaves with nothing around them, or bark that repeats.
+    pub leaf: bool,
+    /// The colour that the photo has on average, in sRGB.
+    pub mean: [u8; 3],
+    /// How bright the mean is in the picture, from 0 to 1.
+    pub level: f32,
+    /// Width of a leaf compared to its length. 1 for bark.
+    pub wide: f32,
+    /// A JPEG for bark, a PNG with transparency for leaves.
+    pub color: &'static [u8],
+    /// Normals as a JPEG: to the right, up and out.
+    pub normal: &'static [u8],
+    pixels: OnceLock<Vec<Vec<[u8; 4]>>>,
+}
+
+macro_rules! texture {
+    ($name:literal, $file:literal, $end:literal, $mean:expr, $level:literal, $wide:literal) => {
+        Texture {
+            name: $name,
+            leaf: $wide < 1.,
+            mean: $mean,
+            level: $level,
+            wide: $wide,
+            color: include_bytes!(concat!("../files/", $file, ".", $end)),
+            normal: include_bytes!(concat!("../files/", $file, "_normal.jpg")),
+            pixels: OnceLock::new(),
+        }
+    };
+}
+
+/// All of them.
+pub static ALL: [Texture; 14] = [
+    texture!(
+        "furrowed",
+        "furrowed",
+        "jpg",
+        [0x84, 0x82, 0x7D],
+        0.3068,
+        1.
+    ),
+    texture!("plated", "plated", "jpg", [0x93, 0x88, 0x81], 0.3644, 1.),
+    texture!("scaly", "scaly", "jpg", [0x75, 0x63, 0x4F], 0.3205, 1.),
+    texture!("ridged", "ridged", "jpg", [0x82, 0x73, 0x4E], 0.2856, 1.),
+    texture!("smooth", "smooth", "jpg", [0x9A, 0x97, 0x81], 0.3317, 1.),
+    texture!("patchy", "patchy", "jpg", [0xCC, 0xCA, 0xAD], 0.5763, 1.),
+    texture!("oak", "oak", "png", [0x98, 0xB8, 0x50], 0.3191, 0.655),
+    texture!(
+        "dry oak",
+        "dry_oak",
+        "png",
+        [0xB1, 0x83, 0x57],
+        0.4879,
+        0.483
+    ),
+    texture!("maple", "maple", "png", [0xA7, 0x9C, 0x19], 0.1009, 0.812),
+    texture!("ivy", "ivy", "png", [0x68, 0x95, 0x15], 0.3053, 0.961),
+    texture!("round", "round", "png", [0x76, 0x97, 0x48], 0.3041, 0.730),
+    texture!(
+        "toothed",
+        "toothed",
+        "png",
+        [0x70, 0x7B, 0x4A],
+        0.4380,
+        0.437
+    ),
+    texture!("long", "long", "png", [0x7C, 0xA6, 0x4C], 0.1855, 0.423),
+    texture!("spray", "spray", "png", [0x49, 0x6E, 0x38], 0.2322, 0.398),
+];
+
+/// The texture with this name. `None` also for the names that mean no texture.
+pub fn find(name: &str) -> Option<&'static Texture> {
+    ALL.iter().find(|t| t.name == name)
+}
+
+impl Texture {
+    /// The type of [`Texture::color`], for files.
+    pub fn mime(&self) -> &'static str {
+        if self.leaf { "image/png" } else { "image/jpeg" }
+    }
+    /// Its colours in sRGB, in rows from the top.
+    pub fn color_pixels(&self) -> Vec<[u8; 4]> {
+        match self.pixels().first() {
+            Some(pixels) => pixels.clone(),
+            None => unpack(self.color),
+        }
+    }
+    /// Its normals, in rows from the top.
+    pub fn normal_pixels(&self) -> Vec<[u8; 4]> {
+        unpack(self.normal)
+    }
+    /// The pixels of a picture of leaves, in rows from the top: first at full size, then at
+    /// half of the size before. Bark gives nothing.
+    pub fn pixels(&self) -> &[Vec<[u8; 4]>] {
+        self.pixels.get_or_init(|| {
+            if !self.leaf {
+                return Vec::new();
+            }
+            let mut levels = vec![unpack(self.color)];
+            let mut side = SIZE;
+            while side > 8 {
+                let last = &levels[levels.len() - 1];
+                let half = side / 2;
+                let next = (0..half * half).map(|i| {
+                    let (x, y) = (i % half * 2, i / half * 2);
+                    let four = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .map(|(i, j)| last[(y + j) * side + x + i].map(u32::from));
+                    let full: u32 = four.iter().map(|p| p[3]).sum();
+                    let mean = |c: usize| {
+                        let weighed: u32 = four.iter().map(|p| p[c] * p[3]).sum();
+                        let plain: u32 = four.iter().map(|p| p[c]).sum();
+                        weighed.checked_div(full).unwrap_or(plain / 4)
+                    };
+                    [mean(0), mean(1), mean(2), full / 4].map(|v| v as u8)
+                });
+                let next = next.collect();
+                levels.push(next);
+                side = half;
+            }
+            levels
+        })
+    }
+}
+
+/// Reads one of our own files, which a test checks.
+fn unpack(file: &[u8]) -> Vec<[u8; 4]> {
+    let good = "bundled pictures are sound";
+    if file.starts_with(&[0xFF, 0xD8]) {
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(file), options);
+        return decoder.decode().expect(good).as_chunks::<4>().0.to_vec();
+    }
+    let mut reader = png::Decoder::new(std::io::Cursor::new(file))
+        .read_info()
+        .expect(good);
+    let mut pixels = vec![0; reader.output_buffer_size().expect(good)];
+    reader.next_frame(&mut pixels).expect(good);
+    pixels.as_chunks::<4>().0.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_are_what_they_should_be() {
+        for t in &ALL {
+            assert!(t.normal.starts_with(&[0xFF, 0xD8]), "{}", t.name);
+            assert_eq!(t.normal_pixels().len(), SIZE * SIZE, "{}", t.name);
+            assert_eq!(t.color_pixels().len(), SIZE * SIZE, "{}", t.name);
+            assert!((0.05..=1.).contains(&t.level) && t.wide > 0.);
+            assert_eq!(ALL.iter().filter(|o| o.name == t.name).count(), 1);
+            if !t.leaf {
+                assert!(t.color.starts_with(&[0xFF, 0xD8]), "{}", t.name);
+                assert!(t.pixels().is_empty());
+                continue;
+            }
+            let pixels = &t.pixels()[0];
+            assert_eq!(pixels.len(), SIZE * SIZE, "{}", t.name);
+            // A leaf in every cell, and nothing at its edges.
+            let half = SIZE / LEAVES;
+            for cell in 0..LEAVES * LEAVES {
+                let at = |x: usize, y: usize| {
+                    pixels[(cell / LEAVES * half + y) * SIZE + cell % LEAVES * half + x][3]
+                };
+                let full = (0..half * half).filter(|i| at(i % half, i / half) > 128);
+                assert!(full.count() * 12 > half * half, "{} {cell}", t.name);
+                let edge = (0..half)
+                    .all(|i| [at(i, 0), at(i, half - 1), at(0, i), at(half - 1, i)] == [0; 4]);
+                assert!(edge, "{} {cell}", t.name);
+            }
+        }
+    }
+}

@@ -96,7 +96,12 @@ fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
         normal: Vec3::ZERO,
     };
     let mut samples = vec![empty; wide * tall];
-    for t in shot.mesh.indices.as_chunks::<3>().0 {
+    let sections = shot.mesh.sections.iter().flat_map(|s| {
+        let photo = tree_texture::find(s.texture).filter(|t| t.leaf);
+        let triangles = shot.mesh.indices[s.range()].as_chunks::<3>().0;
+        triangles.iter().map(move |t| (t, photo))
+    });
+    for (t, photo) in sections {
         let corners = [t[0], t[1], t[2]].map(|i| &shot.mesh.vertices[i as usize]);
         let [a, b, c] = corners.map(|v| {
             let p = shot.place(v.position);
@@ -117,6 +122,18 @@ fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
             let light = f32::from(v.color[3]) / 255.;
             [0, 1, 2].map(|i| f32::from(v.color[i]) * light)
         });
+        // Of the photo of a leaf, the size that has about as many pixels.
+        let photo = photo.map(|t| {
+            let [a, b, c] = corners.map(|v| Vec2::from(v.uv) * tree_texture::SIZE as f32);
+            let mut ratio = ((b - a).perp_dot(c - a) / area).abs();
+            let (mut level, mut side) = (0, tree_texture::SIZE);
+            while ratio > 3. && level + 1 < t.pixels().len() {
+                (ratio, level, side) = (ratio / 4., level + 1, side / 2);
+            }
+            // Colours are multiplied as they are stored, which is near enough to light.
+            let bright = libm::powf(t.level, -1. / 2.2) / 255.;
+            (&t.pixels()[level], side, bright)
+        });
         let from = a.min(b).min(c);
         let to = a.max(b).max(c);
         for y in from.y as usize..(to.y.ceil() as usize).min(tall) {
@@ -135,9 +152,23 @@ fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
                     continue;
                 }
                 let sum = |v: [f32; 3]| v[0] * share[0] + v[1] * share[1] + v[2] * share[2];
+                let mut color = [0, 1, 2].map(|i| sum(colors.map(|c| c[i])));
+                if let Some((pixels, side, bright)) = photo {
+                    let [u, v] = [0, 1].map(|i| sum(corners.map(|c| c.uv[i])));
+                    let last = side - 1;
+                    let x = ((u * side as f32) as usize).min(last);
+                    let y = (((1. - v) * side as f32) as usize).min(last);
+                    let pixel = pixels[y * side + x];
+                    if pixel[3] < 100 {
+                        continue;
+                    }
+                    for (c, p) in color.iter_mut().zip(pixel) {
+                        *c = (*c * f32::from(p) * bright).min(255.);
+                    }
+                }
                 *sample = Sample {
                     depth,
-                    color: [0, 1, 2].map(|i| sum(colors.map(|c| c[i]))),
+                    color,
                     normal: normals[0] * share[0] + normals[1] * share[1] + normals[2] * share[2],
                 };
             }

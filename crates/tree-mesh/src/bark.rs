@@ -64,7 +64,7 @@ impl Bark {
     /// that `simplify` chose. Something else closes the end of an `open` one.
     pub fn add(
         &self,
-        out: &mut Mesh,
+        (out, inside): (&mut Mesh, &mut Mesh),
         paint: &Paint,
         (part, branch): (&Part, &Branch),
         (spine, keep): (&[Point], &[usize]),
@@ -137,25 +137,28 @@ impl Bark {
         if open {
             return;
         }
-        let end = if branch.broken { paint.wood() } else { color };
-        self.close(out, spine[spine.len() - 1], end);
+        let ring = out.vertices[out.vertices.len() - (sides + 1)..].to_vec();
+        let tip = spine[spine.len() - 1];
+        if branch.broken {
+            self.close(inside, &ring, tip, paint.wood());
+        } else {
+            self.close(out, &ring, tip, color);
+        }
     }
 
-    /// Closes the end of a branch, whose last ring was just added.
-    fn close(&self, out: &mut Mesh, tip: Point, color: [u8; 4]) {
+    /// Closes the end of a branch with this last ring.
+    fn close(&self, out: &mut Mesh, ring: &[Vertex], tip: Point, color: [u8; 4]) {
         let sides = self.sides as u32;
-        let ring = out.vertices.len() - (self.sides + 1);
         let normal = (tip.rotation * Vec3::Z).to_array();
         let first = out.vertices.len() as u32;
         // Corners of its own, as its normals are others.
-        for i in 0..self.sides {
-            let on = out.vertices[ring + i];
+        for (i, on) in ring.iter().take(self.sides).enumerate() {
             let (sin, cos) = libm::sincosf(i as f32 / sides as f32 * TAU);
             out.vertices.push(Vertex {
                 normal,
                 uv: [0.5 + 0.5 * cos, 0.5 + 0.5 * sin],
                 color,
-                ..on
+                ..*on
             });
         }
         for i in 1..sides - 1 {

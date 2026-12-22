@@ -31,7 +31,13 @@ impl CapMaker {
     }
 
     /// Closes the end of a branch. `bark` is the colour of the branch, `wood` that inside.
-    pub fn add(&self, out: &mut Mesh, part: &Part, skin: &Skin, bark: [u8; 4], wood: [u8; 4]) {
+    pub fn add(
+        &self,
+        (out, inside): (&mut Mesh, &mut Mesh),
+        part: &Part,
+        skin: &Skin,
+        (bark, wood): ([u8; 4], [u8; 4]),
+    ) {
         let tip = skin.tip();
         let up = tip.rotation * Vec3::Z;
         let key = child(part.key, salt("splinters"));
@@ -56,6 +62,11 @@ impl CapMaker {
                 wind: [0., tip.swing, 0., part.phase],
             }
         };
+        // Bark goes on over the rim as it came up the branch.
+        let edge_of = |side: usize| {
+            skin.at(1., side as f32 / skin.sides as f32 * TAU * 0.9999)
+                .uv
+        };
         let ring = |f: f32, h: f32, rough: f32, color| -> Vec<Vertex> {
             (0..=skin.sides)
                 .map(|side| corner(side, f, h, rough, color))
@@ -68,6 +79,13 @@ impl CapMaker {
             ring(1. - 0.2 * self.rim, self.rim_height, 1., bark),
             ring(inner, self.rim_height * 0.9, 1., bark),
         ];
+        let mut edge = edge;
+        for (row, up) in edge.iter_mut().zip([0., 0.5, 1.]) {
+            for (side, v) in row.iter_mut().enumerate() {
+                let [x, y] = edge_of(side);
+                v.uv = [x, y + up * (self.rim + self.rim_height) * skin.turns()];
+            }
+        }
         sheet(out, &edge, true, |_, _| true);
         // Then down to the wood, which is hollow or raised.
         let mut floor = vec![ring(inner, self.rim_height * 0.9, 1., wood)];
@@ -77,6 +95,6 @@ impl CapMaker {
             let h = self.depth * (1. - (1. - t) * (1. - t));
             floor.push(ring(f, h, 1., wood));
         }
-        sheet(out, &floor, true, |_, _| true);
+        sheet(inside, &floor, true, |_, _| true);
     }
 }

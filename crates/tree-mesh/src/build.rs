@@ -32,6 +32,7 @@ pub fn mesh(model: &Model, plant: &Plant, quality: Quality) -> Mesh {
         finish(&mut out, model);
         out
     };
+    shade::face(&mut out);
     shade::sway(&mut out, root.number("sway"));
     out
 }
@@ -75,6 +76,7 @@ fn billboard(model: &Model, plant: &Plant) -> Mesh {
     out.sections = vec![Section {
         generator: 0,
         surface: Surface::Card,
+        texture: "",
         indices: 0..out.indices.len() as u32,
     }];
     out.atlas = Some(atlas);
@@ -112,6 +114,8 @@ struct Builder<'a> {
     generator: &'a Generator,
     paint: Paint,
     maker: Maker,
+    /// Bare wood, which has no bark. It becomes a section of its own.
+    wood: Mesh,
     /// The share of parts that stay, and how much larger that makes them.
     keep: (f32, f32),
 }
@@ -142,6 +146,7 @@ impl<'a> Builder<'a> {
             generator: g,
             paint: Paint::new(g),
             maker,
+            wood: Mesh::default(),
             keep: (share, 1. / share.sqrt()),
         }
     }
@@ -165,6 +170,15 @@ impl<'a> Builder<'a> {
             color: Paint::new(g).tint(on.key),
         });
     }
+    /// Moves the bare wood of all parts so far behind what is there. Returns its triangles.
+    fn add_wood(&mut self, out: &mut Mesh) -> std::ops::Range<u32> {
+        let first = out.vertices.len() as u32;
+        let start = out.indices.len() as u32;
+        out.vertices.append(&mut self.wood.vertices);
+        let wood = self.wood.indices.drain(..);
+        out.indices.extend(wood.map(|i| first + i));
+        start..out.indices.len() as u32
+    }
     /// Adds a part. The end of an `open` branch is closed by another part.
     fn add(&mut self, out: &mut Mesh, plant: &Plant, part: &Part, open: bool) {
         let keeps = self.keeps(part);
@@ -179,7 +193,13 @@ impl<'a> Builder<'a> {
                 // Vines lie on their parents and keep their own shading.
                 let on = parent.filter(|_| self.generator.kind == Kind::Branch);
                 let on = on.and_then(|p| plant.sample(p, part.place));
-                bark.add(out, &self.paint, (part, &branch), (spine, keep), (on, open));
+                bark.add(
+                    (out, &mut self.wood),
+                    &self.paint,
+                    (part, &branch),
+                    (spine, keep),
+                    (on, open),
+                );
             }
             (Maker::Leaf(maker), Shape::Leaf(leaf)) => {
                 if keeps {
@@ -196,13 +216,18 @@ impl<'a> Builder<'a> {
             (Maker::Cap(maker), Shape::Cap) => {
                 if let Some(under) = &self.under {
                     let wood = self.paint.tint(part.key);
-                    maker.add(out, part, &under.skin, under.color, wood);
+                    maker.add(
+                        (out, &mut self.wood),
+                        part,
+                        &under.skin,
+                        (under.color, wood),
+                    );
                 }
             }
             (Maker::Knot(maker), Shape::Knot(mark)) => {
                 if let Some(under) = &self.under {
                     let colors = (under.color, self.paint.tint(part.key));
-                    maker.add(out, (part, &mark), &under.skin, colors);
+                    maker.add((out, &mut self.wood), (part, &mark), &under.skin, colors);
                 }
             }
             (Maker::Shell(maker), Shape::Shell(range)) => {
@@ -226,9 +251,21 @@ fn surface(g: &Generator) -> Surface {
     match g.kind {
         Kind::Branch | Kind::Vine | Kind::Cap | Kind::Knot => Surface::Bark,
         Kind::Shell | Kind::Fin => Surface::Solid,
+        // Photos of leaves are cut out where they are transparent.
+        Kind::Leaf if tree_texture::find(g.choice("texture")).is_some() => Surface::Card,
         Kind::Mesh if g.choice("surface") == "solid" => Surface::Solid,
         _ => Surface::Leaf,
     }
+}
+
+/// The texture of a generator. What swells out of bark has that of the bark.
+fn texture(generators: &[Generator], g: &Generator) -> &'static str {
+    let on = match g.kind {
+        Kind::Cap | Kind::Knot => generators.iter().find(|p| Some(p.id) == g.parent),
+        _ => Some(g),
+    };
+    on.and_then(|g| tree_texture::find(g.choice("texture")))
+        .map_or("", |t| t.name)
 }
 
 /// The branches whose ends have a cap.
@@ -349,6 +386,20 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 } else {
                     surface(generator)
                 },
+                texture: if pictures.is_some() {
+                    ""
+                } else {
+                    texture(generators, generator)
+                },
+                indices,
+            });
+        }
+        let indices = builder.add_wood(&mut out);
+        if !indices.is_empty() {
+            out.sections.push(Section {
+                generator: index,
+                surface: Surface::Solid,
+                texture: "",
                 indices,
             });
         }
@@ -409,14 +460,29 @@ fn photograph(
         let start = shot.mesh.indices.len() as u32;
         builder.add(&mut shot.mesh, plant, part, open.contains(&(i as u32)));
         let surface = surface(builder.generator);
+        let texture = texture(model.generators(), builder.generator);
         let end = shot.mesh.indices.len() as u32;
         match shot.mesh.sections.last_mut() {
-            Some(last) if last.generator == index => last.indices.end = end,
+            Some(last)
+                if (last.generator, last.surface, last.texture) == (index, surface, texture) =>
+            {
+                last.indices.end = end;
+            }
             _ => shot.mesh.sections.push(Section {
                 generator: index,
                 surface,
+                texture,
                 indices: start..end,
             }),
+        }
+        let indices = builder.add_wood(&mut shot.mesh);
+        if !indices.is_empty() {
+            shot.mesh.sections.push(Section {
+                generator: index,
+                surface: Surface::Solid,
+                texture: "",
+                indices,
+            });
         }
     }
     for shot in shots.values_mut() {
@@ -479,8 +545,24 @@ mod tests {
                 assert!(m.triangles() > last, "{} {quality:?}", example.name);
                 last = m.triangles();
                 assert!(!m.cut);
-                let cards = m.sections.iter().any(|s| s.surface == Surface::Card);
+                let cards =
+                    (m.sections.iter()).any(|s| s.surface == Surface::Card && s.texture.is_empty());
                 assert_eq!(cards, m.atlas.is_some());
+                let textures = m.sections.iter().map(|s| s.texture);
+                let known = |t: &str| t.is_empty() || tree_texture::find(t).is_some();
+                assert!(textures.into_iter().all(known));
+                for s in m.sections.iter().filter(|s| s.surface.is_thin()) {
+                    for t in m.indices[s.range()].as_chunks::<3>().0 {
+                        let normal: Vec3 = (t.iter())
+                            .map(|&i| Vec3::from(m.vertices[i as usize].normal))
+                            .sum();
+                        let [a, b, c] = corners(&m, t);
+                        let (one, two) = (b - a, c - a);
+                        let share = one.cross(two).dot(normal);
+                        let least = -1e-3 * one.length() * two.length();
+                        assert!(share >= least, "{} {quality:?}", example.name);
+                    }
+                }
                 assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
                 assert_eq!(m.sections.first().unwrap().indices.start, 0);
                 assert_eq!(
@@ -662,8 +744,8 @@ mod tests {
         let cards = mesh(&m, &plant, Quality::High);
         assert_eq!(
             cards.sections.len(),
-            7,
-            "cards, trunk, vine and four on bark"
+            8,
+            "cards, trunk, vine, four on bark and bare wood"
         );
         assert_eq!(cards.sections[1].surface, Surface::Card);
         assert_eq!(cards.sections[1].range().len(), 6 * 6);

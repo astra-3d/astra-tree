@@ -14,5 +14,6 @@ workspace = true
 [dependencies]
 tree-model.workspace = true
 tree-grow.workspace = true
+tree-texture.workspace = true
 glam.workspace = true
 libm.workspace = true

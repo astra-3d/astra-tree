@@ -44,7 +44,7 @@ impl KnotMaker {
     /// Adds a knot. `bark` is the colour of the branch, `wood` that of the middle.
     pub fn add(
         &self,
-        out: &mut Mesh,
+        (out, inside): (&mut Mesh, &mut Mesh),
         (part, mark): (&Part, &Mark),
         skin: &Skin,
         (bark, wood): ([u8; 4], [u8; 4]),
@@ -121,6 +121,6 @@ impl KnotMaker {
                 [color[0], color[1], color[2], a],
             ));
         }
-        sheet(out, &rows, true, |_, _| true);
+        sheet(inside, &rows, true, |_, _| true);
     }
 }

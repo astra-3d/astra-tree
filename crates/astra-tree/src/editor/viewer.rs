@@ -14,9 +14,11 @@ use glam::camera::rh::{
     proj::directx::{orthographic, perspective},
     view::{look_at_mat4, look_to_mat4},
 };
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tree_mesh::{Atlas, Surface, Vertex};
+use tree_texture::Texture;
 
 /// Where the plant is looked at from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -296,6 +298,9 @@ struct Resources {
     shades: [wgpu::RenderPipeline; 4],
     backdrop: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
+    /// The bundled textures that were needed so far.
+    textures: BTreeMap<&'static str, wgpu::BindGroup>,
+    repeating: wgpu::Sampler,
     empty: wgpu::BindGroup,
     uploaded: Option<Uploaded>,
 }
@@ -389,22 +394,41 @@ fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) ->
         )
         .create_view(&Default::default())
 }
+/// What triangles show.
+enum Shown<'a> {
+    Cards(&'a Atlas),
+    Texture(&'static Texture),
+    Nothing,
+}
 fn pictures(
     gpu: (&wgpu::Device, &wgpu::Queue),
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
-    atlas: Option<&Atlas>,
+    shown: Shown<'_>,
 ) -> wgpu::BindGroup {
-    let (color, normal) = match atlas {
-        Some(a) => (
+    // How much brighter it is than its picture, and whether there is one.
+    let (color, normal, look) = match shown {
+        Shown::Cards(a) => (
             picture(gpu, a.size, &a.color),
             picture(gpu, a.size, &a.normal),
+            [1., 1.],
         ),
-        None => (
+        Shown::Texture(t) => (
+            picture(gpu, tree_texture::SIZE as u32, &t.color_pixels()),
+            picture(gpu, tree_texture::SIZE as u32, &t.normal_pixels()),
+            [1. / t.level, 1.],
+        ),
+        Shown::Nothing => (
             picture(gpu, 1, &[[255; 4]]),
             picture(gpu, 1, &[[128, 128, 255, 255]]),
+            [1., 0.],
         ),
     };
+    let look = (gpu.0).create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("Look of a texture"),
+        contents: bytemuck::cast_slice(&[look[0], look[1], 0., 0_f32]),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
     gpu.0.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Pictures of cards"),
         layout,
@@ -420,6 +444,10 @@ fn pictures(
             wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::Sampler(sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: look.as_entire_binding(),
             },
         ],
     })
@@ -452,15 +480,17 @@ impl Resources {
             multisampled: false,
         };
         let float = texture(wgpu::TextureSampleType::Float { filterable: true });
-        let scene_layout = layout(&[wgpu::BindingType::Buffer {
+        let uniform = wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: false,
             min_binding_size: None,
-        }]);
+        };
+        let scene_layout = layout(&[uniform]);
         let picture_layout = layout(&[
             float,
             float,
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            uniform,
         ]);
         let shadow_layout = layout(&[
             texture(wgpu::TextureSampleType::Depth),
@@ -557,6 +587,13 @@ impl Resources {
             ..Default::default()
         };
         let sampler = device.create_sampler(&linear);
+        // Bark is mostly seen from the side.
+        let repeating = device.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            anisotropy_clamp: 8,
+            ..linear.clone()
+        });
         let comparison = device.create_sampler(&wgpu::SamplerDescriptor {
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..linear
@@ -592,7 +629,9 @@ impl Resources {
                 pipeline("shade", Some("shade_card"), None, false, true),
             ],
             backdrop: pipeline("backdrop", Some("behind"), None, true, false),
-            empty: pictures((device, queue), &picture_layout, &sampler, None),
+            empty: pictures((device, queue), &picture_layout, &sampler, Shown::Nothing),
+            textures: BTreeMap::new(),
+            repeating,
             uniforms,
             scene,
             picture_layout,
@@ -613,6 +652,18 @@ impl Resources {
             return;
         }
         let device = &self.device;
+        let sections = grown.iter().flat_map(|g| &g.mesh.sections);
+        for texture in sections.filter_map(|s| tree_texture::find(s.texture)) {
+            self.textures.entry(texture.name).or_insert_with(|| {
+                let sampler = if texture.leaf {
+                    &self.sampler
+                } else {
+                    &self.repeating
+                };
+                let shown = Shown::Texture(texture);
+                pictures((device, queue), &self.picture_layout, sampler, shown)
+            });
+        }
         self.uploaded = grown.map(|grown| {
             let mesh = &grown.mesh;
             let buffer = |label, contents: &[u8], usage| {
@@ -648,7 +699,7 @@ impl Resources {
                         (device, queue),
                         &self.picture_layout,
                         &self.sampler,
-                        Some(atlas),
+                        Shown::Cards(atlas),
                     ),
                     None => self.empty.clone(),
                 },
@@ -669,7 +720,6 @@ impl Resources {
         let Some((vertices, indices)) = &uploaded.buffers else {
             return;
         };
-        pass.set_bind_group(1, &uploaded.pictures, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
         pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
         for (surface, pipeline) in Surface::ALL.into_iter().zip(pipelines) {
@@ -680,6 +730,12 @@ impl Resources {
             let sections = &uploaded.of.mesh.sections;
             for section in sections.iter().filter(|s| s.surface == surface) {
                 let generator = section.generator;
+                let shown = match self.textures.get(section.texture) {
+                    Some(texture) => texture,
+                    None if surface == Surface::Card => &uploaded.pictures,
+                    None => &self.empty,
+                };
+                pass.set_bind_group(1, shown, &[]);
                 pass.draw_indexed(section.indices.clone(), 0, generator..generator + 1);
             }
         }

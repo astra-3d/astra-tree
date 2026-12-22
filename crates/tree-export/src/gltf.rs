@@ -1,4 +1,5 @@
-use crate::{linear, png};
+use crate::material::{Material, lit, materials};
+use crate::png;
 use serde_json::{Map, Value, json};
 use tree_mesh::{Mesh, Surface, Vertex};
 
@@ -8,6 +9,7 @@ const UNSIGNED_SHORT: u32 = 5123;
 const VERTICES: u32 = 34962;
 const INDICES: u32 = 34963;
 const CLAMP: u32 = 33071;
+const REPEAT: u32 = 10497;
 const LINEAR: u32 = 9729;
 const LINEAR_MIPMAP_LINEAR: u32 = 9987;
 
@@ -33,6 +35,8 @@ pub fn glb(meshes: &[&Mesh], name: &str) -> Option<Vec<u8>> {
     if meshes.is_empty() || u32::try_from(size).is_err() {
         return None;
     }
+    let used: Vec<&Mesh> = meshes.iter().map(|m| **m).collect();
+    let used = materials(&used);
     let mut file = File::default();
     let mut nodes = Vec::new();
     let mut written = Vec::new();
@@ -43,7 +47,7 @@ pub fn glb(meshes: &[&Mesh], name: &str) -> Option<Vec<u8>> {
             format!("{name}_LOD{level}")
         };
         nodes.push(json!({ "mesh": level, "name": name }));
-        written.push(json!({ "name": name, "primitives": file.primitives(mesh) }));
+        written.push(json!({ "name": name, "primitives": file.primitives(mesh, &used) }));
     }
     let mut document = json!({
         "asset": { "version": "2.0", "generator": "Astra Tree" },
@@ -60,9 +64,14 @@ pub fn glb(meshes: &[&Mesh], name: &str) -> Option<Vec<u8>> {
     if !file.images.is_empty() {
         document["images"] = file.images.into();
         document["textures"] = file.textures.into();
-        document["samplers"] = json!([{
-            "magFilter": LINEAR, "minFilter": LINEAR_MIPMAP_LINEAR, "wrapS": CLAMP, "wrapT": CLAMP,
-        }]);
+        // The first for leaves and cards, the second for bark.
+        let sampler = |wrap: u32| {
+            json!({
+                "magFilter": LINEAR, "minFilter": LINEAR_MIPMAP_LINEAR,
+                "wrapS": wrap, "wrapT": wrap,
+            })
+        };
+        document["samplers"] = json!([sampler(CLAMP), sampler(REPEAT)]);
     }
     Some(pack(document.to_string().into_bytes(), &file.data))
 }
@@ -99,13 +108,21 @@ impl File {
         (self.accessors.len() - 1).into()
     }
 
-    fn colors(&mut self, mesh: &Mesh) -> Value {
+    fn colors(&mut self, mesh: &Mesh, used: &[Material]) -> Value {
+        // What their pictures have already.
+        let mut most = vec![[1.; 3]; mesh.vertices.len()];
+        for section in &mesh.sections {
+            if let Some(m) = used.iter().find(|m| m.holds(section)) {
+                for i in &mesh.indices[section.range()] {
+                    most[*i as usize] = m.most;
+                }
+            }
+        }
         let from = self.data.len();
-        for v in &mesh.vertices {
-            let light = f32::from(v.color[3]) / 255.;
-            for c in &v.color[..3] {
+        for (v, most) in mesh.vertices.iter().zip(most) {
+            for (c, most) in lit(v.color).into_iter().zip(most) {
                 // Colours are light here, for which eight bits are too coarse.
-                let c = linear(f32::from(*c) / 255. * light) * 65535.;
+                let c = (c / most).min(1.) * 65535.;
                 self.data.extend((c as u16).to_le_bytes());
             }
             self.data.extend(u16::MAX.to_le_bytes());
@@ -118,7 +135,7 @@ impl File {
         (self.accessors.len() - 1).into()
     }
 
-    fn primitives(&mut self, mesh: &Mesh) -> Vec<Value> {
+    fn primitives(&mut self, mesh: &Mesh, used: &[Material]) -> Vec<Value> {
         let mut attributes = Map::new();
         let position = self.attribute(mesh, |v| v.position);
         let last = self.accessors.len() - 1;
@@ -138,12 +155,12 @@ impl File {
             let turn = self.attribute(mesh, |v| v.turn);
             attributes.insert("TEXCOORD_3".into(), turn);
         }
-        attributes.insert("COLOR_0".into(), self.colors(mesh));
+        attributes.insert("COLOR_0".into(), self.colors(mesh, used));
 
         let mut primitives = Vec::new();
-        for surface in Surface::ALL {
+        for of in used {
             let from = self.data.len();
-            for section in mesh.sections.iter().filter(|s| s.surface == surface) {
+            for section in mesh.sections.iter().filter(|s| of.holds(s)) {
                 for i in &mesh.indices[section.range()] {
                     self.data.extend(i.to_le_bytes());
                 }
@@ -159,45 +176,65 @@ impl File {
             primitives.push(json!({
                 "attributes": attributes,
                 "indices": self.accessors.len() - 1,
-                "material": self.material(surface, mesh),
+                "material": self.material(of, mesh),
             }));
         }
         primitives
     }
 
-    fn texture(&mut self, name: &str, bytes: &[u8]) -> usize {
+    fn texture(&mut self, name: &str, (mime, bytes): (&str, &[u8]), sampler: usize) -> usize {
         let from = self.data.len();
         self.data.extend(bytes);
         let view = self.view(from, None);
         self.images
-            .push(json!({ "name": name, "bufferView": view, "mimeType": "image/png" }));
+            .push(json!({ "name": name, "bufferView": view, "mimeType": mime }));
         self.textures
-            .push(json!({ "source": self.images.len() - 1, "sampler": 0 }));
+            .push(json!({ "source": self.images.len() - 1, "sampler": sampler }));
         self.textures.len() - 1
     }
 
-    fn material(&mut self, surface: Surface, mesh: &Mesh) -> usize {
-        let atlas = mesh.atlas.as_ref().filter(|_| surface == Surface::Card);
+    fn material(&mut self, of: &Material, mesh: &Mesh) -> usize {
+        let (surface, name) = (of.surface, of.name());
+        let own = surface == Surface::Card && of.texture.is_none();
+        let atlas = mesh.atlas.as_ref().filter(|_| own);
         // Cards of every mesh have pictures of their own. The others are alike.
-        let same = |m: &Value| m["name"] == surface.name();
+        let same = |m: &Value| m["name"] == name;
         if let (None, Some(i)) = (atlas, self.materials.iter().position(same)) {
             return i;
         }
         let mut material = json!({
-            "name": surface.name(),
+            "name": name,
             "doubleSided": surface.is_thin(),
             "pbrMetallicRoughness": {
                 "metallicFactor": 0.,
                 "roughnessFactor": if surface == Surface::Bark { 0.95 } else { 0.65 },
             },
         });
-        if let Some(atlas) = atlas {
-            let color = self.texture("Cards colour", &png(atlas, &atlas.color));
-            let normal = self.texture("Cards normal", &png(atlas, &atlas.normal));
+        const PNG: &str = "image/png";
+        let pictures = if let Some(atlas) = atlas {
+            let color = png(atlas.size, &atlas.color);
+            let normal = png(atlas.size, &atlas.normal);
+            let color = self.texture("Cards colour", (PNG, &color), 0);
+            Some((color, self.texture("Cards normal", (PNG, &normal), 0)))
+        } else if let (Some(t), Some(pixels)) = (of.texture, of.picture()) {
+            let sampler = usize::from(!t.leaf);
+            let color = png(tree_texture::SIZE as u32, &pixels);
+            let color = self.texture(&format!("{name} colour"), (PNG, &color), sampler);
+            let normal = ("image/jpeg", t.normal);
+            Some((
+                color,
+                self.texture(&format!("{name} normal"), normal, sampler),
+            ))
+        } else {
+            None
+        };
+        if let Some((color, normal)) = pictures {
             material["pbrMetallicRoughness"]["baseColorTexture"] = json!({ "index": color });
             material["normalTexture"] = json!({ "index": normal });
-            material["alphaMode"] = "MASK".into();
-            material["alphaCutoff"] = 0.4.into();
+            if surface == Surface::Card {
+                material["alphaMode"] = "MASK".into();
+                material["alphaCutoff"] = 0.4.into();
+            }
         }
         self.materials.push(material);
         self.materials.len() - 1
@@ -285,10 +322,15 @@ mod tests {
                 view["byteLength"].as_u64().unwrap()
             );
         }
-        // Every level with cards brings a picture for their colour and one for their relief.
+        // Every level with cards brings a picture for their colour and one for their relief,
+        // and all levels share those of the textures.
         let with_cards = levels.iter().filter(|m| m.atlas.is_some()).count();
         assert!((1..4).contains(&with_cards));
-        assert_eq!(json["images"].as_array().unwrap().len(), 2 * with_cards);
+        let used = materials(&levels.each_ref());
+        let textures = used.iter().filter(|m| m.texture.is_some()).count();
+        assert_eq!(textures, 2);
+        let images = json["images"].as_array().unwrap().len();
+        assert_eq!(images, 2 * (with_cards + textures));
         let view = &json["bufferViews"][json["images"][0]["bufferView"].as_u64().unwrap() as usize];
         let at = view["byteOffset"].as_u64().unwrap() as usize;
         assert_eq!(&data[at + 1..at + 4], b"PNG");
@@ -301,8 +343,30 @@ mod tests {
         let file = glb(&[&mesh], "Shrub").unwrap();
         let (json, _) = read(&file);
         assert_eq!(json["nodes"][0]["name"], "Shrub");
+        let materials = json["materials"].as_array().unwrap();
+        let names: Vec<_> = materials.iter().map(|m| m["name"].as_str()).collect();
+        assert_eq!(
+            names,
+            ["Bark_smooth", "Bark", "Cards_round"].map(Some),
+            "stems, twigs and leaves"
+        );
+        // Bark repeats, leaves do not, and only they have holes.
+        for (material, wrap) in [(0, REPEAT), (2, CLAMP)] {
+            let m = &materials[material];
+            let index = |v: &Value| v.as_u64().unwrap() as usize;
+            let at = index(&m["pbrMetallicRoughness"]["baseColorTexture"]["index"]);
+            let sampler = index(&json["textures"][at]["sampler"]);
+            assert_eq!(json["samplers"][sampler]["wrapS"], wrap);
+            assert_eq!(m.get("alphaMode").is_some(), wrap == CLAMP);
+        }
+    }
+
+    #[test]
+    fn plain_plants_have_no_pictures() {
+        let model = (EXAMPLES[7].model)();
+        let mesh = mesh(&model, &grow(&model, Limits::default()), Quality::High);
+        let (json, _) = read(&glb(&[&mesh], "").unwrap());
         assert!(json.get("images").is_none());
-        assert_eq!(json["materials"].as_array().unwrap().len(), 2);
     }
 
     #[test]

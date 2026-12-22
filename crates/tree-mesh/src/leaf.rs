@@ -2,8 +2,10 @@
 use crate::paint::Paint;
 use crate::{Mesh, Quality, Vertex};
 use std::f32::consts::PI;
+use tree_grow::chance::{salt, share};
 use tree_grow::{Frond, Leaf, Part, Plant, Quat, Vec3};
 use tree_model::{Curve, Generator};
+use tree_texture::{LEAVES, Texture};
 
 /// One row of an outline: a place on the rib, and the edge beside it, as a share of half the
 /// width and of the length.
@@ -81,12 +83,30 @@ pub struct LeafMaker {
     /// No rib in the middle, which leaves half of the triangles.
     flat: bool,
     flutter: f32,
+    /// Its photos, which are cards that bend.
+    photo: Option<&'static Texture>,
 }
 impl LeafMaker {
     pub fn new(g: &Generator, quality: Quality) -> Self {
         let name = g.choice("outline");
         let full = outline(name);
         let whole = g.choice("style") != "folded";
+        let photo = tree_texture::find(g.choice("texture"));
+        if photo.is_some() {
+            let steps = match quality {
+                Quality::Cinematic if whole => 6,
+                Quality::High if whole => 3,
+                Quality::Billboard | Quality::Low => 1,
+                _ => 2,
+            };
+            let rows = (0..=steps).map(|i| i as f32 / steps as f32);
+            return Self {
+                rows: rows.map(|t| (t, 1., t)).collect(),
+                flat: quality <= Quality::Low,
+                flutter: g.number("flutter"),
+                photo,
+            };
+        }
         let rows = match quality {
             _ if name == "needle" && quality < Quality::Cinematic => FOLDED.to_vec(),
             Quality::Cinematic if whole => {
@@ -106,12 +126,26 @@ impl LeafMaker {
             rows,
             flat: name == "needle" || quality <= Quality::Low,
             flutter: g.number("flutter"),
+            photo,
         }
     }
 
     pub fn add(&self, out: &mut Mesh, paint: &Paint, part: &Part, leaf: &Leaf, larger: f32) {
         let [side, up, along] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| leaf.rotation * v);
-        let (half, length) = (leaf.size.x * larger * 0.5, leaf.size.y * larger);
+        // There is room beside a leaf in its picture.
+        let room = self.photo.map_or(1., |t| t.wide);
+        let (half, length) = (leaf.size.x * larger * 0.5 / room, leaf.size.y * larger);
+        let pick = (share(part.key, salt("photo")) * (LEAVES * LEAVES) as f32) as usize;
+        let picture = |u: f32, t: f32| match self.photo {
+            Some(_) => {
+                let row = LEAVES - 1 - pick / LEAVES;
+                [
+                    ((pick % LEAVES) as f32 + u) / LEAVES as f32,
+                    (row as f32 + t) / LEAVES as f32,
+                ]
+            }
+            None => [u, t],
+        };
         let (fold_sin, fold_cos) = libm::sincosf(leaf.fold);
         let color = paint.tint(part.key);
         // The rib is a part of a circle. A place on it, and the direction upwards there.
@@ -134,7 +168,7 @@ impl LeafMaker {
             out.vertices.push(Vertex {
                 position: place.to_array(),
                 normal: normal.normalize_or(up).to_array(),
-                uv: [u, t],
+                uv: picture(u, t),
                 color,
                 turn: [0.; 2],
                 wind: [

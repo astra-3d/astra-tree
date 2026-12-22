@@ -48,6 +48,10 @@ impl Skin {
             square: TAU * branch.radius,
         }
     }
+    /// How much bark repeats over a length of one radius of the tip.
+    pub fn turns(&self) -> f32 {
+        self.tip().radius / self.square * self.tiling
+    }
     /// The last ring, which a cap closes.
     pub fn tip(&self) -> Point {
         self.rings[self.rings.len() - 1].1

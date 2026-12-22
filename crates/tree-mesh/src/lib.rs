@@ -39,7 +39,7 @@ pub struct Vertex {
     pub position: [f32; 3],
     /// Of length 1, outwards.
     pub normal: [f32; 3],
-    /// Bark repeats every 1. A leaf fills 0 to 1. Cards show a part of [`Mesh::atlas`]. The
+    /// Bark repeats every 1. A leaf fills 0 to 1. Cards show a part of [`Mesh::atlas`] or of their texture. The
     /// second number grows upwards.
     pub uv: [f32; 2],
     /// Red, green and blue in sRGB, then how much light from the sky gets here.
@@ -83,13 +83,15 @@ impl Surface {
     }
 }
 
-/// The triangles that one generator made.
+/// Triangles that one generator made of one thing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Section {
     /// The place of the generator in the model.
     pub generator: u32,
     /// What it is made of.
     pub surface: Surface,
+    /// The bundled texture it has, or nothing. Cards without one show [`Mesh::atlas`].
+    pub texture: &'static str,
     /// Its range in [`Mesh::indices`].
     pub indices: std::ops::Range<u32>,
 }
@@ -107,7 +109,7 @@ pub struct Mesh {
     pub vertices: Vec<Vertex>,
     /// Three for each triangle.
     pub indices: Vec<u32>,
-    /// One for each generator that made something, in the order of the model. For
+    /// In the order of the generators in the model, of which some have two: bark and wood. For
     /// [`Quality::Billboard`] a single one.
     pub sections: Vec<Section>,
     /// The lowest and the highest corner of the box around it. Zero if it is empty.

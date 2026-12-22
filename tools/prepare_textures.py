@@ -1,0 +1,162 @@
+"""Makes the bundled textures from downloads of ambientCG (CC0).
+
+usage: python -I prepare_textures.py BARKS LEAVES OUT
+
+BARKS holds the unpacked 1K-JPG files of each bark and LEAVES the 2K-JPG files of each leaf set,
+in folders with the names of the assets. Needs Pillow, numpy and scipy. It prints the lines for
+`crates/tree-texture/src/lib.rs`.
+
+Colours are divided by their mean, so that a program can give them another one: what is seen is
+the colour of a corner x the picture / its level. The level is as high as fits into the picture.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+BARKS = {
+    "furrowed": "Bark001",
+    "plated": "Bark004",
+    "scaly": "Bark014",
+    "ridged": "Bark012",
+    "smooth": "Bark007",
+    "patchy": "Bark009",
+}
+# The asset, quarter turns to the left that bring the stalk down, and which leaves to take,
+# counted by rows.
+LEAVES = {
+    "oak": ("LeafSet016", 0, [0, 3, 4, 1]),
+    "dry oak": ("LeafSet012", 3, [2, 3, 4, 5]),
+    "maple": ("LeafSet027", 0, [0, 1, 4, 5]),
+    "ivy": ("LeafSet029", 1, [0, 1, 4, 5]),
+    "round": ("LeafSet024", 0, [0, 1, 2, 4]),
+    "toothed": ("LeafSet001", 0, [0, 2, 3, 5]),
+    "long": ("LeafSet022", 0, [1, 2, 4, 5]),
+    "spray": ("LeafSet019", 3, [0, 1, 2]),
+}
+SIZE = 1024
+CELL = SIZE // 2
+MARGIN = 10
+
+
+def to_light(v):
+    v = np.asarray(v, dtype=np.float64) / 255
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def to_bytes(v):
+    v = np.clip(v, 0, 1)
+    v = np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
+    return np.round(v * 255).astype(np.uint8)
+
+
+def load(folder, asset, what, mode="RGB"):
+    return Image.open(next((Path(folder) / asset).glob(f"*_{what}.jpg"))).convert(mode)
+
+
+def even(color, weight):
+    """Divides colours by their mean. Returns the picture, the mean and the level."""
+    light = to_light(color)
+    mean = (light * weight[..., None]).sum((0, 1)) / weight.sum()
+    share = light / mean
+    # A few bright specks may be cut.
+    level = 1 / np.quantile(share[weight > 0.5], 0.998)
+    return to_bytes(share * level), to_bytes(mean), min(level, 1)
+
+
+def line(table, name, asset, mean, level, wide, ends):
+    file = name.replace(" ", "_")
+    color = ", ".join(f"0x{c:02X}" for c in mean)
+    print(f'{table}: ("{name}", "{asset}", [{color}], {level:.4f}, {wide:.3f}), {file}.{ends}')
+
+
+def bark(source, out, name, asset):
+    color, normal = load(source, asset, "Color"), load(source, asset, "NormalGL")
+    shade = to_light(np.asarray(load(source, asset, "AmbientOcclusion", "L"))) if any(
+        (Path(source) / asset).glob("*_AmbientOcclusion.jpg")
+    ) else np.ones(np.asarray(color).shape[:2])
+    color = to_bytes(to_light(np.asarray(color)) * (0.4 + 0.6 * shade[..., None]))
+    normal = np.asarray(normal)
+    # Narrow ones repeat until they are square.
+    times = color.shape[0] // color.shape[1]
+    color, normal = np.tile(color, (1, times, 1)), np.tile(normal, (1, times, 1))
+    color, mean, level = even(color, np.ones(color.shape[:2]))
+    for pixels, end in [(color, ""), (normal, "_normal")]:
+        image = Image.fromarray(pixels).resize((SIZE, SIZE), Image.LANCZOS)
+        image.save(out / f"{name}{end}.jpg", quality=84, optimize=True)
+    line("BARK", name, asset, mean, level, 1, "jpg")
+
+
+def leaves(source, out, name, asset, turns, picks):
+    color = np.rot90(np.asarray(load(source, asset, "Color")), turns)
+    cover = np.rot90(np.asarray(load(source, asset, "Opacity", "L")), turns)
+    normal = np.rot90(np.asarray(load(source, asset, "NormalGL")), turns).astype(np.float64)
+    # Normals turn with their picture.
+    x, y = normal[..., 0] - 127.5, normal[..., 1] - 127.5
+    for _ in range(turns):
+        x, y = -y, x
+    normal = np.stack([x + 127.5, y + 127.5, normal[..., 2]], -1)
+    # Rows are counted in the picture as it was, so turn the marks as well.
+    marks, count = ndimage.label(np.rot90(ndimage.binary_dilation(cover > 40, iterations=3), -turns))
+    boxes = ndimage.find_objects(marks)
+    large = [i for i, b in enumerate(boxes) if (marks[b] == i + 1).sum() > 4000]
+    middle = lambda i: [(s.start + s.stop) / 2 for s in boxes[i]]
+    tall = np.mean([boxes[i][0].stop - boxes[i][0].start for i in large])
+    order = sorted(large, key=lambda i: middle(i)[0])
+    rows, last = [], None
+    for i in order:
+        if last is None or middle(i)[0] - last > tall * 0.5:
+            rows.append([])
+        rows[-1].append(i)
+        last = middle(i)[0]
+    order = [i for row in rows for i in sorted(row, key=lambda i: middle(i)[1])]
+    marks = np.rot90(marks, turns)
+    sheet = np.zeros((SIZE, SIZE, 4), np.uint8)
+    bumps = np.full((SIZE, SIZE, 3), (128, 128, 255), np.uint8)
+    wide = []
+    even_color, mean, level = even(color, np.isin(marks, [order[p] + 1 for p in picks]) * (cover / 255))
+    picks = [(p, False) for p in picks] + [(p, True) for p in picks[1:]]
+    for cell, (pick, mirrored) in enumerate(picks[:4]):
+        mine = marks == order[pick] + 1
+        box = ndimage.find_objects(mine.astype(int))[0]
+        alpha = (cover * mine)[box]
+        # Colours run on beyond the edge, or it would get dark when it is scaled.
+        far = ndimage.distance_transform_edt(alpha < 200, return_distances=False, return_indices=True)
+        parts = [even_color[box][tuple(far)], normal[box][tuple(far)].clip(0, 255).astype(np.uint8), alpha]
+        high, broad = alpha.shape
+        room = CELL - 2 * MARGIN
+        scale = min(room / high, room / broad)
+        size = (max(1, round(broad * scale)), max(1, round(high * scale)))
+        parts = [np.asarray(Image.fromarray(p).resize(size, Image.LANCZOS)).copy() for p in parts]
+        if mirrored:
+            parts = [p[:, ::-1].copy() for p in parts]
+            parts[1][..., 0] = 255 - parts[1][..., 0]
+        wide.append(size[0] / room)
+        foot = parts[2][-max(2, size[1] // 40):].sum(0)
+        stalk = (foot * np.arange(size[0])).sum() / max(foot.sum(), 1)
+        left = int(np.clip(CELL / 2 - stalk, MARGIN, CELL - MARGIN - size[0]))
+        top, across = cell // 2 * CELL, cell % 2 * CELL
+        y, x = top + CELL - MARGIN - size[1], across + left
+        # Outside of the leaf, its mean, so that small versions keep their colour.
+        fill = to_bytes(np.full(3, level))
+        sheet[top : top + CELL, across : across + CELL, :3] = fill
+        at = (slice(y, y + size[1]), slice(x, x + size[0]))
+        near = ndimage.binary_dilation(parts[2] > 0, iterations=6)[..., None]
+        sheet[at][..., :3] = np.where(near, parts[0], fill)
+        sheet[at][..., 3] = np.where(parts[2] < 24, 0, parts[2])
+        bumps[at] = np.where(near, parts[1], (128, 128, 255))
+    file = name.replace(" ", "_")
+    Image.fromarray(sheet).save(out / f"{file}.png", optimize=True)
+    Image.fromarray(bumps).save(out / f"{file}_normal.jpg", quality=80, optimize=True)
+    line("LEAF", name, asset, mean, level, np.mean(wide), "png")
+
+
+if __name__ == "__main__":
+    barks, sets, out = map(Path, sys.argv[1:])
+    out.mkdir(parents=True, exist_ok=True)
+    for name, asset in BARKS.items():
+        bark(barks, out, name, asset)
+    for name, (asset, turns, picks) in LEAVES.items():
+        leaves(sets, out, name, asset, turns, picks)

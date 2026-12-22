@@ -80,6 +80,25 @@ pub fn ambient(mesh: &mut Mesh, strength: f32) {
     }
 }
 
+/// Turns the triangles of thin things so that they face the way of their normals. They are
+/// seen from both sides, but programs turn the normals around on the back.
+pub fn face(mesh: &mut Mesh) {
+    for section in mesh.sections.iter().filter(|s| s.surface.is_thin()) {
+        for t in mesh.indices[section.range()].as_chunks_mut::<3>().0 {
+            let corners = t.map(|i| &mesh.vertices[i as usize]);
+            // Cards that turn to the viewer face it already.
+            if corners[0].turn != [0.; 2] {
+                continue;
+            }
+            let [a, b, c] = corners.map(|v| Vec3::from(v.position));
+            let normal: Vec3 = corners.iter().map(|v| Vec3::from(v.normal)).sum();
+            if (b - a).cross(c - a).dot(normal) < 0. {
+                t.swap(1, 2);
+            }
+        }
+    }
+}
+
 /// Turns the normals of a section away from the middle of the foliage.
 pub fn soften(mesh: &mut Mesh, middle: Vec3, section: usize, share: f32) {
     if share <= 0. {
@@ -106,7 +125,15 @@ pub fn facet(mesh: &mut Mesh) {
     for (i, t) in mesh.indices.as_chunks::<3>().0.iter().enumerate() {
         let corners = [t[0], t[1], t[2]].map(|i| mesh.vertices[i as usize]);
         let [a, b, c] = corners.map(|v| Vec3::from(v.position));
-        let normal = (b - a).cross(c - a).normalize_or(Vec3::Y).to_array();
+        let normal = (b - a).cross(c - a).normalize_or(Vec3::Y);
+        // On the side where it was.
+        let was: Vec3 = corners.iter().map(|v| Vec3::from(v.normal)).sum();
+        let normal = if normal.dot(was) < 0. {
+            -normal
+        } else {
+            normal
+        };
+        let normal = normal.to_array();
         if cards(i * 3) {
             vertices.extend(corners);
         } else {

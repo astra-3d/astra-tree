@@ -15,6 +15,8 @@ struct Scene {
 @group(1) @binding(0) var pictures: texture_2d<f32>;
 @group(1) @binding(1) var bumps: texture_2d<f32>;
 @group(1) @binding(2) var smooth_sampler: sampler;
+/// How much brighter it is than its picture, and whether there is one.
+@group(1) @binding(3) var<uniform> look: vec4<f32>;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
@@ -135,8 +137,21 @@ fn marked(c: vec3<f32>, chosen: f32) -> vec3<f32> {
     return mix(c, c * 0.55 + vec3(0.95, 0.42, 0.06) * 0.55, chosen * 0.6);
 }
 
-fn closed(v: Out, base: vec3<f32>) -> vec4<f32> {
-    let n = normalize(v.normal);
+/// The normal with the relief of a picture.
+fn embossed(v: Out, bump: vec3<f32>, much: f32) -> vec3<f32> {
+    // The way the picture lies on the surface.
+    let dx = dpdx(v.position);
+    let dy = dpdy(v.position);
+    let du = dpdx(v.uv);
+    let dv = dpdy(v.uv);
+    let across = normalize(dx * dv.y - dy * du.y + vec3(1e-7));
+    let along = normalize(dy * du.x - dx * dv.x + vec3(1e-7));
+    let turn = sign(du.x * dv.y - du.y * dv.x);
+    return normalize(v.normal) * max(bump.z, 0.2)
+        + (across * bump.x + along * bump.y) * turn * much;
+}
+fn closed(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
+    let n = normalize(normal);
     let look = normalize(scene.eye.xyz - v.position);
     let sun = max(dot(n, scene.sun.xyz), 0.) * sunlit(v.position, n);
     let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 18.) * 0.05 * sun;
@@ -144,13 +159,18 @@ fn closed(v: Out, base: vec3<f32>) -> vec4<f32> {
 }
 @fragment
 fn solid(v: Out) -> @location(0) vec4<f32> {
-    return closed(v, linear(v.color.rgb));
+    return closed(v, linear(v.color.rgb), v.normal);
 }
 @fragment
 fn bark(v: Out) -> @location(0) vec4<f32> {
-    // Furrows along the branch, until models bring textures of their own.
+    let uv = vec2(v.uv.x, 1. - v.uv.y);
+    let picture = linear(textureSample(pictures, smooth_sampler, uv).rgb) * look.x;
+    let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
+    let normal = mix(normalize(v.normal), embossed(v, bump, 1.), look.y);
+    // Plain bark has furrows along the branch.
     let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
-    return closed(v, linear(v.color.rgb) * (0.72 + 0.5 * rough));
+    let grain = mix(vec3(0.72 + 0.5 * rough), picture, look.y);
+    return closed(v, linear(v.color.rgb) * grain, normal);
 }
 
 fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
@@ -176,21 +196,13 @@ fn card(v: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let uv = vec2(v.uv.x, 1. - v.uv.y);
     let picture = textureSample(pictures, smooth_sampler, uv);
     let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
-    // The way the picture lies on the card.
-    let dx = dpdx(v.position);
-    let dy = dpdy(v.position);
-    let du = dpdx(v.uv);
-    let dv = dpdy(v.uv);
-    let across = normalize(dx * dv.y - dy * du.y + vec3(1e-7));
-    let along = normalize(dy * du.x - dx * dv.x + vec3(1e-7));
+    let n = embossed(v, bump, 0.8);
     let sharp = fwidth(picture.a);
     let edge = clamp((picture.a - 0.4) / max(sharp, 0.001) + 0.5, 0., 1.);
     if edge < 0.05 {
         discard;
     }
-    let turn = sign(du.x * dv.y - du.y * dv.x);
-    let n = normalize(v.normal) * max(bump.z, 0.2) + (across * bump.x + along * bump.y) * turn * 0.8;
-    let c = foliage(v, linear(picture.rgb * v.color.rgb), n);
+    let c = foliage(v, linear(picture.rgb * v.color.rgb) * look.x, n);
     return vec4(c.rgb, edge);
 }
 

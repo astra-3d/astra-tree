@@ -21,3 +21,4 @@ tree-export.workspace = true
 tree-grow.workspace = true
 tree-mesh.workspace = true
 tree-model.workspace = true
+tree-texture.workspace = true

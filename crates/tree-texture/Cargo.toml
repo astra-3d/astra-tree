@@ -1,0 +1,16 @@
+[package]
+name = "tree-texture"
+description = "The bundled pictures of bark and leaves of Astra Tree."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+png = "0.18.1"
+zune-jpeg = { version = "0.5.17", default-features = false, features = ["std", "neon", "x86"] }

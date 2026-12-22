@@ -135,6 +135,7 @@ fn palm() -> Model {
         &[("color", "#7d8a45")],
     );
     from_preset(&mut m, ("Palm frond", "Fronds", ribs), &[], &[]);
+    photo(&mut m, trunk, "ridged", 0.6, Some(1.));
     m
 }
 
@@ -157,7 +158,7 @@ fn stump() -> Model {
         ],
         &[("color", "#6f5a47")],
     );
-    from_preset(
+    let roots = from_preset(
         &mut m,
         ("Roots", "Roots", trunk),
         &[],
@@ -210,12 +211,16 @@ fn stump() -> Model {
         &[("radius", 1.7, 0.)],
         &[],
     );
-    from_preset(
+    let leaves = from_preset(
         &mut m,
         ("Fallen leaves", "Fallen leaves", area),
         &[("size", 0.1, 0.3), ("tones", 0.6, 0.)],
         &[("outline", "oak"), ("color", "#a5672f")],
     );
+    photo(&mut m, trunk, "furrowed", 0.5, Some(2.));
+    photo(&mut m, roots, "furrowed", 0.5, Some(1.));
+    photo(&mut m, boughs, "furrowed", 0.5, Some(1.));
+    photo(&mut m, leaves, "dry oak", 0.2, None);
     m
 }
 
@@ -363,8 +368,8 @@ fn ivy() -> Model {
         ],
         &[],
     );
-    from_preset(&mut m, ("Roots", "Roots", trunk), &[], &[]);
-    from_preset(
+    let roots = from_preset(&mut m, ("Roots", "Roots", trunk), &[], &[]);
+    let boughs = from_preset(
         &mut m,
         ("Boughs", "Dead boughs", trunk),
         &[
@@ -398,7 +403,7 @@ fn ivy() -> Model {
         ],
         &[],
     );
-    from_preset(
+    let leaves = from_preset(
         &mut m,
         ("Leaves", "Ivy leaves", shoots),
         &[
@@ -410,6 +415,11 @@ fn ivy() -> Model {
         ],
         &[("outline", "maple"), ("color", "#3f6b35")],
     );
+    photo(&mut m, trunk, "plated", 0.4, Some(2.));
+    photo(&mut m, roots, "plated", 0.4, Some(1.));
+    photo(&mut m, boughs, "plated", 0.4, Some(1.));
+    photo(&mut m, vines, "smooth", 0.5, Some(1.));
+    photo(&mut m, leaves, "ivy", 0.5, None);
     m
 }
 
@@ -511,12 +521,15 @@ fn game_maple() -> Model {
         ],
         &[("cards", "always")],
     );
-    from_preset(
+    let leaves = from_preset(
         &mut m,
         ("Maple leaves", "Leaves", twigs),
         &[("interval", 0.1, 0.)],
         &[("color", "#a8662c")],
     );
+    photo(&mut m, trunk, "ridged", 0.4, Some(2.));
+    photo(&mut m, boughs, "ridged", 0.4, Some(1.));
+    photo(&mut m, leaves, "maple", 0.3, None);
     m
 }
 
@@ -553,6 +566,19 @@ fn choose(model: &mut Model, id: GeneratorId, choices: &[(&str, &str)]) {
         .expect("examples name their own parts");
     for (key, name) in choices {
         g.set_choice(key, name);
+    }
+}
+
+/// Gives a generator a texture, with this much of its own colour in it. Bark repeats this
+/// often around the base.
+fn photo(model: &mut Model, id: GeneratorId, texture: &str, tint: f32, tiling: Option<f32>) {
+    let g = model
+        .generator_mut(id)
+        .expect("examples name their own parts");
+    g.set_choice("texture", texture);
+    g.set_number("tint", tint);
+    if let Some(tiling) = tiling {
+        g.set_number("tiling", tiling);
     }
 }
 
@@ -650,6 +676,10 @@ fn oak() -> Model {
     choose(&mut m, branches, &[("color", "#64503d")]);
     choose(&mut m, twigs, &[("color", "#5d4a36"), ("cards", "far")]);
     choose(&mut m, leaves, &[("outline", "oak"), ("color", "#5e8238")]);
+    photo(&mut m, trunk, "furrowed", 0.5, Some(2.));
+    photo(&mut m, boughs, "furrowed", 0.5, Some(1.));
+    photo(&mut m, branches, "smooth", 0.6, Some(1.));
+    photo(&mut m, leaves, "oak", 0.7, None);
     m
 }
 
@@ -725,6 +755,9 @@ fn birch() -> Model {
     choose(&mut m, boughs, &[("color", "#a39a8d")]);
     choose(&mut m, twigs, &[("color", "#5b4336"), ("cards", "far")]);
     choose(&mut m, leaves, &[("outline", "drop"), ("color", "#83a548")]);
+    photo(&mut m, trunk, "patchy", 0.6, Some(1.));
+    photo(&mut m, boughs, "smooth", 0.6, Some(1.));
+    photo(&mut m, leaves, "toothed", 0.9, None);
     m
 }
 
@@ -813,6 +846,8 @@ fn spruce() -> Model {
         leaves,
         &[("outline", "needle"), ("color", "#3d5f3a")],
     );
+    photo(&mut m, trunk, "scaly", 0.4, Some(1.));
+    photo(&mut m, boughs, "scaly", 0.5, Some(1.));
     m
 }
 
@@ -867,6 +902,8 @@ fn shrub() -> Model {
     );
     choose(&mut m, twigs, &[("cards", "far")]);
     choose(&mut m, leaves, &[("color", "#6a9440")]);
+    photo(&mut m, stems, "smooth", 0.4, Some(1.));
+    photo(&mut m, leaves, "round", 0.6, None);
     m
 }
 
