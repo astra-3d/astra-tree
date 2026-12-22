@@ -9,8 +9,12 @@ pub struct Paint {
 }
 impl Paint {
     pub fn new(g: &Generator) -> Self {
+        Self::of(g, "color")
+    }
+    /// With another of its colours.
+    pub fn of(g: &Generator, key: &str) -> Self {
         Self {
-            color: g.color("color"),
+            color: g.color(key),
             tones: g.number("tones"),
         }
     }

@@ -3,9 +3,11 @@ use crate::bark::Bark;
 use crate::blob::BlobMaker;
 use crate::cap::CapMaker;
 use crate::card::{Picture, billboards, frame};
+use crate::fin::FinMaker;
 use crate::knot::KnotMaker;
 use crate::leaf::{FrondMaker, LeafMaker};
 use crate::paint::Paint;
+use crate::shell::ShellMaker;
 use crate::skin::Skin;
 use crate::{Mesh, Quality, Section, Surface, shade};
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,6 +90,8 @@ enum Maker {
     Blob(BlobMaker),
     Cap(CapMaker),
     Knot(KnotMaker),
+    Shell(ShellMaker),
+    Fin(FinMaker, Paint),
 }
 /// The bark that something sits on.
 struct Under {
@@ -116,6 +120,8 @@ impl<'a> Builder<'a> {
             Kind::Blob => Maker::Blob(BlobMaker::new(g, quality)),
             Kind::Cap => Maker::Cap(CapMaker::new(g, quality)),
             Kind::Knot => Maker::Knot(KnotMaker::new(g, quality)),
+            Kind::Shell => Maker::Shell(ShellMaker::new(g, quality)),
+            Kind::Fin => Maker::Fin(FinMaker::new(g, quality), Paint::of(g, "under")),
             _ => Maker::Bark(Bark::new(g, quality), Vec::new()),
         };
         let share = if g.kind == Kind::Leaf {
@@ -189,6 +195,17 @@ impl<'a> Builder<'a> {
             (Maker::Knot(maker), Shape::Knot(mark)) => {
                 if let Some(under) = &self.under {
                     let colors = (under.color, self.paint.tint(part.key));
+                    maker.add(out, (part, &mark), &under.skin, colors);
+                }
+            }
+            (Maker::Shell(maker), Shape::Shell(range)) => {
+                if let Some(under) = &self.under {
+                    maker.add(out, part, range, &under.skin, self.paint.tint(part.key));
+                }
+            }
+            (Maker::Fin(maker, below), Shape::Fin(mark)) => {
+                if let Some(under) = &self.under {
+                    let colors = [self.paint.tint(part.key), below.tint(part.key)];
                     maker.add(out, (part, &mark), &under.skin, colors);
                 }
             }
@@ -515,6 +532,8 @@ mod tests {
             (Kind::Blob, twig),
             (Kind::Cap, trunk),
             (Kind::Knot, trunk),
+            (Kind::Shell, trunk),
+            (Kind::Fin, trunk),
         ] {
             let id = m.add(kind, "", on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", 5.);
@@ -560,7 +579,8 @@ mod tests {
                 let mut changed = m.clone();
                 (changed.generator_mut(id).unwrap())
                     .change(p.key, |s: &mut Setting| s.value = Some(other));
-                assert_eq!(grow(&changed, Limits::default()), plant, "{}", p.key);
+                let same = grow(&changed, Limits::default()) == plant;
+                assert!(same, "{} on {kind:?} changes how it grows", p.key);
                 let same = mesh(&changed, &plant, Quality::High) == before;
                 assert!(!same, "{} on {kind:?} does nothing", p.key);
             }
@@ -589,7 +609,11 @@ mod tests {
         g.set_choice("cards", "always");
         g.set_number("pictures", 6.);
         let cards = mesh(&m, &plant, Quality::High);
-        assert_eq!(cards.sections.len(), 5, "trunk, cards, vine, cap and knots");
+        assert_eq!(
+            cards.sections.len(),
+            7,
+            "cards, trunk, vine and four on bark"
+        );
         assert_eq!(cards.sections[1].surface, Surface::Card);
         assert_eq!(cards.sections[1].range().len(), 6 * 6);
         assert!(cards.triangles() * 2 < full.triangles());

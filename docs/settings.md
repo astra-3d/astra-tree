@@ -201,6 +201,56 @@ In the library: Burls, Branch scars, Tree hollow.
 | Look | Colour | `color` | #8a6a4a | a colour |  | The colour of the wood in the middle. Around it is the bark of the branch. Only when `form` is scar or hollow. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. Only when `form` is scar or hollow. |
 
+## Shell
+
+In the library: Moss, Snow, Lichen.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the branches that stay bare. |
+| Generation | Start | `start` | 0 | 0 to 1 |  | Where on the parent it starts. |
+| Generation | End | `end` | 1 | 0 to 1 | ± | Where on the parent it ends. |
+| Generation | Side | `side` | around | around, above, below, north |  | The side that is covered first: all around, above like snow, below, or north like moss. |
+| Generation | Cover | `cover` | 0.5 | 0 to 1 |  | How much of the bark is covered. |
+| Generation | Patch size | `patch` | 0.25 m | 0.01 to 10 |  | Size of the patches it grows in. |
+| Shape | Thickness | `thickness` | 0.02 m | 0.001 to 1 | B | How far it stands off the bark, never more than the branch is wide. |
+| Shape | Lumps | `lumps` | 0.4 | 0 to 1 |  | How uneven the surface is. |
+| Segments | Detail | `detail` | 1× | 0.1 to 8 |  | A higher value follows the edges of the patches more closely. |
+| Look | Colour | `color` | #5f7a35 | a colour |  | The colour of the surface. |
+| Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
+
+## Fin
+
+In the library: Shelf mushrooms, Peeling bark.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
+| Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent. Only when `mode` is interval. |
+| Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. Only when `mode` is count or interval. |
+| Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
+| Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
+| Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
+| Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the parts that are left out by chance. |
+| Shape | Form | `form` | shelf | shelf, strip |  | A shelf mushroom, or a strip of bark that peels off. |
+| Shape | Size | `size` | 0.15 m | 0 to 10 | ± P | Width of a fin, never more than the branch has. |
+| Shape | + Share of parent | `size_share` | 0 | 0 to 2 |  | Adds this share of the parent's radius at that place. |
+| Shape | Reach | `stretch` | 0.6× | 0.1 to 6 | ± | How far it reaches compared to the width. |
+| Orientation | Hang down | `hang` | 0.5 | 0 to 1 |  | Share of the strips that come off from above and hang down. Only when `form` is strip. |
+| Orientation | Roll | `roll` | 0° | -180 to 180 | ± | Turns the strip on the bark. Only when `form` is strip. |
+| Orientation | Level | `level` | 1 | 0 to 1 |  | Grows level at 1, or at a right angle to the bark at 0. Only when `form` is shelf. |
+| Shape | Lift | `peel` | 35° | 0 to 120 |  | How far the strip comes off the bark. Only when `form` is strip. |
+| Shape | Curl | `curl_in` | 20° | -360 to 360 |  | Bends the rim of a shelf down, and rolls up a strip. |
+| Shape | Thickness | `thickness` | 0.12× | 0.01 to 1 |  | Compared to the width. |
+| Shape | Lumps | `lumps` | 0.3 | 0 to 1 |  | How uneven the edge is. |
+| Shape | Lump size | `lump_size` | 0.5× | 0.05 to 2 |  | Size of the lumps compared to the fin. |
+| Segments | Rows | `rings` | 5 | 2 to 16 |  | Rows of triangles at high quality. |
+| Look | Colour | `color` | #b98a5a | a colour |  | The colour above, or outside. |
+| Look | Colour below | `under` | #e6d5b4 | a colour |  | The colour below, or inside. |
+| Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
+
 ## Examples
 
 - **Oak**: A wide crown on a short trunk with a flared foot.

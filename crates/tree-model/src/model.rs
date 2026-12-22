@@ -24,10 +24,14 @@ pub enum Kind {
     Cap,
     /// Burls, scars and hollows in bark.
     Knot,
+    /// Moss, snow and lichen on bark.
+    Shell,
+    /// Shelf mushrooms and peeling bark.
+    Fin,
 }
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Tree,
         Self::Branch,
         Self::Vine,
@@ -36,6 +40,8 @@ impl Kind {
         Self::Blob,
         Self::Cap,
         Self::Knot,
+        Self::Shell,
+        Self::Fin,
     ];
     /// Whether this can grow on a generator of kind `parent`.
     pub fn grows_on(self, parent: Self) -> bool {
@@ -43,7 +49,7 @@ impl Kind {
             Self::Tree => false,
             Self::Branch | Self::Blob => parent == Self::Tree || parent.carries(),
             Self::Vine | Self::Cap => parent == Self::Branch,
-            Self::Frond | Self::Leaf | Self::Knot => parent.carries(),
+            Self::Frond | Self::Leaf | Self::Knot | Self::Shell | Self::Fin => parent.carries(),
         }
     }
     /// Whether it makes stems, on which other parts can grow.
@@ -52,7 +58,7 @@ impl Kind {
     }
     /// Whether its parts sit on the bark of their parent and follow it.
     pub fn sits_on_bark(self) -> bool {
-        matches!(self, Self::Cap | Self::Knot)
+        matches!(self, Self::Cap | Self::Knot | Self::Shell | Self::Fin)
     }
     /// Its name in the editor.
     pub fn name(self) -> &'static str {
@@ -65,6 +71,8 @@ impl Kind {
             Self::Blob => "Blob",
             Self::Cap => "Cap",
             Self::Knot => "Knot",
+            Self::Shell => "Shell",
+            Self::Fin => "Fin",
         }
     }
 }

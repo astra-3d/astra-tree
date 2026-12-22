@@ -131,6 +131,10 @@ pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed"];
 pub const FORMS: &[&str] = &["ball", "dome", "cone", "drop"];
 /// Values of `form` for knots.
 pub const KNOTS: &[&str] = &["burl", "scar", "hollow"];
+/// Values of `side`: which part of the bark a shell prefers.
+pub const SIDES: &[&str] = &["around", "above", "below", "north"];
+/// Values of `form` for fins.
+pub const FINS: &[&str] = &["shelf", "strip"];
 /// Values of `ends`: which ends of branches get a cap.
 pub const ENDS: &[&str] = &["broken", "all"];
 /// Values of `shading`: round, or every triangle flat.
@@ -895,6 +899,209 @@ const KNOT_LOOK: [Property; 3] = [
     .only("form", &["scar", "hollow"]),
 ];
 
+/// What covers bark.
+const SHELL: [Property; 9] = [
+    Property::number(
+        (PLACE, "knockout", "Knockout"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Share of the branches that stay bare.",
+    )
+    .across(),
+    Property::number(
+        (PLACE, "start", "Start"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent it starts.",
+    ),
+    Property::number(
+        (PLACE, "end", "End"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent it ends.",
+    )
+    .varies(),
+    Property::of(
+        (PLACE, "side", "Side"),
+        Holds::Choice(SIDES),
+        "The side that is covered first: all around, above like snow, below, or north like moss.",
+    ),
+    Property::number(
+        (PLACE, "cover", "Cover"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "How much of the bark is covered.",
+    ),
+    Property::number(
+        (PLACE, "patch", "Patch size"),
+        0.25,
+        (0.01, 10.0),
+        (2, " m"),
+        "Size of the patches it grows in.",
+    ),
+    Property::number(
+        (FORM, "thickness", "Thickness"),
+        0.02,
+        (0.001, 1.0),
+        (3, " m"),
+        "How far it stands off the bark, never more than the branch is wide.",
+    )
+    .along(FULL),
+    Property::number(
+        (FORM, "lumps", "Lumps"),
+        0.4,
+        (0.0, 1.0),
+        (2, ""),
+        "How uneven the surface is.",
+    ),
+    Property::number(
+        (MESH, "detail", "Detail"),
+        1.0,
+        (0.1, 8.0),
+        (1, "×"),
+        "A higher value follows the edges of the patches more closely.",
+    ),
+];
+/// The surface of shells.
+const SHELL_LOOK: [Property; 2] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#5f7a35"),
+        "The colour of the surface.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.15,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+];
+/// What stands off bark.
+const FIN: [Property; 13] = [
+    Property::of(
+        (FORM, "form", "Form"),
+        Holds::Choice(FINS),
+        "A shelf mushroom, or a strip of bark that peels off.",
+    ),
+    Property::number(
+        (FORM, "size", "Size"),
+        0.15,
+        (0.0, 10.0),
+        (3, " m"),
+        "Width of a fin, never more than the branch has.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (FORM, "size_share", "+ Share of parent"),
+        0.0,
+        (0.0, 2.0),
+        (2, ""),
+        "Adds this share of the parent's radius at that place.",
+    ),
+    Property::number(
+        (FORM, "stretch", "Reach"),
+        0.6,
+        (0.1, 6.0),
+        (2, "×"),
+        "How far it reaches compared to the width.",
+    )
+    .varies(),
+    Property::number(
+        (AIM, "hang", "Hang down"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "Share of the strips that come off from above and hang down.",
+    )
+    .only("form", &["strip"]),
+    Property::number(
+        (AIM, "roll", "Roll"),
+        0.0,
+        (-180.0, 180.0),
+        (0, "°"),
+        "Turns the strip on the bark.",
+    )
+    .varies()
+    .only("form", &["strip"]),
+    Property::number(
+        (AIM, "level", "Level"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Grows level at 1, or at a right angle to the bark at 0.",
+    )
+    .only("form", &["shelf"]),
+    Property::number(
+        (FORM, "peel", "Lift"),
+        35.0,
+        (0.0, 120.0),
+        (0, "°"),
+        "How far the strip comes off the bark.",
+    )
+    .only("form", &["strip"]),
+    Property::number(
+        (FORM, "curl_in", "Curl"),
+        20.0,
+        (-360.0, 360.0),
+        (0, "°"),
+        "Bends the rim of a shelf down, and rolls up a strip.",
+    ),
+    Property::number(
+        (FORM, "thickness", "Thickness"),
+        0.12,
+        (0.01, 1.0),
+        (2, "×"),
+        "Compared to the width.",
+    ),
+    Property::number(
+        (FORM, "lumps", "Lumps"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How uneven the edge is.",
+    ),
+    Property::number(
+        (FORM, "lump_size", "Lump size"),
+        0.5,
+        (0.05, 2.0),
+        (2, "×"),
+        "Size of the lumps compared to the fin.",
+    ),
+    Property::number(
+        (MESH, "rings", "Rows"),
+        5.0,
+        (2.0, 16.0),
+        (0, ""),
+        "Rows of triangles at high quality.",
+    ),
+];
+/// The two sides of fins.
+const FIN_LOOK: [Property; 3] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#b98a5a"),
+        "The colour above, or outside.",
+    ),
+    Property::of(
+        (LOOK, "under", "Colour below"),
+        Holds::Color("#e6d5b4"),
+        "The colour below, or inside.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.15,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+];
+
 /// The surface of branches and vines.
 const BARK_LOOK: [Property; 2] = [
     Property::of(
@@ -1035,6 +1242,13 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "splinter_size",
     "rings",
     "rise",
+    "side",
+    "cover",
+    "patch",
+    "thickness",
+    "level",
+    "peel",
+    "under",
 ];
 
 /// Everything that can be set on a generator of this kind, in the order of the editor.
@@ -1048,6 +1262,8 @@ pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone
         Kind::Blob => [&PLACEMENT, &ANGLE, &BLOB, &BLOB_LOOK],
         Kind::Cap => [&CAP, &WOOD_LOOK, &[], &[]],
         Kind::Knot => [&PLACEMENT, &KNOT, &KNOT_LOOK, &[]],
+        Kind::Shell => [&SHELL, &SHELL_LOOK, &[], &[]],
+        Kind::Fin => [&PLACEMENT, &FIN, &FIN_LOOK, &[]],
     };
     tables.into_iter().flatten()
 }

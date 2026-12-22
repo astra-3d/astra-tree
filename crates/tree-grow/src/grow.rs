@@ -118,6 +118,7 @@ pub fn grow(model: &Model, limits: Limits) -> Plant {
                 match g.kind {
                     Kind::Vine => climb(&mut plant, g, &stage, &hosts, limits),
                     Kind::Frond => unroll(&mut plant, g, &stage, &hosts, limits),
+                    Kind::Shell => cover(&mut plant, g, &stage, &hosts, limits),
                     Kind::Cap => close(&mut plant, g, &stage, &hosts, limits),
                     _ => populate(&mut plant, g, &stage, &hosts, limits),
                 }
@@ -172,8 +173,8 @@ fn resize(plant: &mut Plant, scale: f32) {
                 b.size *= scale;
                 b.swing *= scale;
             }
-            Shape::Cap => {}
-            Shape::Knot(m) => m.size *= scale,
+            Shape::Cap | Shape::Shell(_) => {}
+            Shape::Knot(m) | Shape::Fin(m) => m.size *= scale,
         }
     }
 }
@@ -410,6 +411,34 @@ fn unroll(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limit
     }
 }
 
+/// Puts one shell on every parent, but for those that are left out.
+fn cover(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let end = Number::of(g, "end");
+    let knockout = Number::of(g, "knockout");
+    let start = g.number("start");
+    let own = child(u64::from(g.id.0), u64::from(g.seed));
+    for host in hosts {
+        if plant.is_full(limits) {
+            return;
+        }
+        let key = child(host.key, own);
+        // Where the parent itself grows is what decides whether it has one.
+        let place = (host.part).map_or(0., |p| plant.parts[p as usize].place);
+        if share(key, knockout.salt) < knockout.at(key, place) {
+            continue;
+        }
+        let end = end.at(key, 0.).clamp(0., 1.);
+        plant.parts.push(Part {
+            generator: stage.index,
+            parent: host.part,
+            key,
+            place: start.min(end),
+            phase: host.phase,
+            shape: Shape::Shell([start.min(end), start.max(end)]),
+        });
+    }
+}
+
 /// Puts a cap on the end of every parent, or of those that broke.
 fn close(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
     let all = g.choice("ends") == "all";
@@ -487,6 +516,8 @@ struct MarkMaker<'a> {
     size_share: f32,
     stretch: Number<'a>,
     roll: Number<'a>,
+    hang: f32,
+    fin: bool,
 }
 impl<'a> Maker<'a> {
     fn new(g: &'a Generator, stage: &Stage) -> Self {
@@ -508,7 +539,9 @@ impl<'a> Maker<'a> {
                 upright: g.number("upright"),
                 sink: g.number("sink"),
             }),
-            Kind::Knot => Self::Mark(MarkMaker {
+            Kind::Knot | Kind::Fin => Self::Mark(MarkMaker {
+                fin: g.kind == Kind::Fin,
+                hang: g.number("hang"),
                 size: Number::of(g, "size"),
                 size_share: g.number("size_share"),
                 stretch: Number::of(g, "stretch"),
@@ -547,6 +580,7 @@ impl<'a> Maker<'a> {
             Self::Branch(maker) => Shape::Branch(maker.make(points, seat, host)),
             Self::Leaf(maker) => Shape::Leaf(maker.make(seat)),
             Self::Blob(maker) => Shape::Blob(maker.make(seat)),
+            Self::Mark(maker) if maker.fin => Shape::Fin(maker.make(seat)),
             Self::Mark(maker) => Shape::Knot(maker.make(seat)),
         }
     }
@@ -719,7 +753,12 @@ impl MarkMaker<'_> {
         Mark {
             around: seat.around,
             size: Vec2::new(width, width * self.stretch.at(key, within).max(0.05)),
-            roll: self.roll.at(key, within).to_radians(),
+            roll: self.roll.at(key, within).to_radians()
+                + if share(key, salt("hang")) < self.hang {
+                    PI
+                } else {
+                    0.
+                },
         }
     }
 }
@@ -801,6 +840,8 @@ mod tests {
             (Kind::Blob, twig, 3.),
             (Kind::Cap, trunk, 0.),
             (Kind::Knot, trunk, 4.),
+            (Kind::Fin, trunk, 4.),
+            (Kind::Shell, twig, 0.),
         ] {
             let id = m.add(kind, kind.name(), on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", count);
@@ -945,7 +986,7 @@ mod tests {
                     Shape::Branch(_) => p.spine(part)[0].swing,
                     Shape::Leaf(l) => l.swing,
                     Shape::Blob(b) => b.swing,
-                    Shape::Frond(_) | Shape::Cap | Shape::Knot(_) => continue,
+                    _ => continue,
                 };
                 let gap = if part.phase == parent.phase {
                     (swing - on.swing).abs()

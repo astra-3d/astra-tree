@@ -18,11 +18,13 @@ mod blob;
 mod build;
 mod cap;
 mod card;
+mod fin;
 mod knot;
 mod leaf;
 mod noise;
 mod paint;
 mod shade;
+mod shell;
 mod skin;
 
 pub use atlas::Atlas;

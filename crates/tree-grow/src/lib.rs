@@ -74,6 +74,10 @@ pub enum Shape {
     Cap,
     /// A swelling, scar or hole in the bark of its parent.
     Knot(Mark),
+    /// A cover on the bark of its parent, from one place to another, both from 0 to 1.
+    Shell([f32; 2]),
+    /// Something thin that stands off the bark of its parent.
+    Fin(Mark),
 }
 
 /// The shape of a branch.

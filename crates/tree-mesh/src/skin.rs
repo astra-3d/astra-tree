@@ -24,11 +24,15 @@ pub struct Spot {
     pub position: Vec3,
     /// Away from the branch.
     pub out: Vec3,
+    /// Towards its tip.
+    pub along: Vec3,
     /// How far the bark is from the middle.
     pub radius: f32,
     pub swing: f32,
     /// Where it is on the bark's texture.
     pub uv: [f32; 2],
+    /// How often that repeats around the branch.
+    pub tiling: f32,
 }
 impl Skin {
     pub fn new(bark: &Bark, branch: &Branch, spine: &[Point]) -> Self {
@@ -76,6 +80,8 @@ impl Skin {
         Spot {
             position,
             out: away.normalize_or(a.rotation * Vec3::X),
+            along,
+            tiling: self.tiling,
             radius: away.length(),
             swing: a.swing + (b.swing - a.swing) * t,
             // Not brought back into one turn, or a knot across the seam would tear.

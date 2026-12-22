@@ -28,6 +28,8 @@ pub const fn look(kind: Kind) -> Appearance {
         Kind::Blob => (icons::BLOB, 0xC3A6E8, 0x674A92),
         Kind::Cap => (icons::CAP, 0xE3C08F, 0x7D5F34),
         Kind::Knot => (icons::KNOT, 0xE59A86, 0x85402F),
+        Kind::Shell => (icons::SHELL, 0xA9C77A, 0x4E6A26),
+        Kind::Fin => (icons::FIN, 0xF0B6C1, 0x8A3F52),
     };
     Appearance {
         icon,

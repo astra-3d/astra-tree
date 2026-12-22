@@ -41,7 +41,7 @@ pub fn preset(name: &str) -> Option<&'static Preset> {
 }
 
 /// All presets, from the ground up. Numbers are a key, a value and a variance.
-pub const PRESETS: [Preset; 28] = [
+pub const PRESETS: [Preset; 33] = [
     Preset {
         name: "Trunk",
         about: "One upright stem with a flared foot.",
@@ -484,6 +484,84 @@ pub const PRESETS: [Preset; 28] = [
             ("stretch", 1.6, 0.),
             ("rise", 0.2, 0.),
             ("rings", 8., 0.),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Moss",
+        about: "Soft patches on the north side of the bark.",
+        kind: Kind::Shell,
+        choices: &[("side", "north")],
+        numbers: &[
+            ("cover", 0.6, 0.0),
+            ("end", 0.6, 0.3),
+            ("thickness", 0.02, 0.0),
+            ("patch", 0.2, 0.0),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Snow",
+        about: "Lies on everything that points up.",
+        kind: Kind::Shell,
+        choices: &[("side", "above"), ("color", "#eef3f8")],
+        numbers: &[
+            ("cover", 0.62, 0.0),
+            ("thickness", 0.05, 0.0),
+            ("patch", 0.35, 0.0),
+            ("lumps", 0.2, 0.0),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Lichen",
+        about: "Thin pale spots all around.",
+        kind: Kind::Shell,
+        choices: &[("color", "#a9b39a")],
+        numbers: &[
+            ("cover", 0.36, 0.0),
+            ("thickness", 0.006, 0.0),
+            ("patch", 0.09, 0.0),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Shelf mushrooms",
+        about: "Level half discs, in rows up the trunk.",
+        kind: Kind::Fin,
+        choices: &[],
+        numbers: &[
+            ("count", 9.0, 0.0),
+            ("first", 0.1, 0.0),
+            ("last", 0.6, 0.0),
+            ("spiral", 24.0, 0.6),
+            ("size", 0.1, 0.5),
+            ("size_share", 0.35, 0.0),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Peeling bark",
+        about: "Strips that come off and roll up.",
+        kind: Kind::Fin,
+        choices: &[
+            ("form", "strip"),
+            ("color", "#8a7058"),
+            ("under", "#c99a6c"),
+        ],
+        numbers: &[
+            ("count", 26.0, 0.0),
+            ("size", 0.05, 0.4),
+            ("size_share", 0.3, 0.0),
+            ("stretch", 2.4, 0.5),
+            ("peel", 22.0, 0.0),
+            ("curl_in", 70.0, 0.0),
+            ("thickness", 0.06, 0.0),
         ],
         across: &[],
         along: &[],
