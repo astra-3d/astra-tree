@@ -1,0 +1,934 @@
+//! The table of everything that can be set on a generator.
+//!
+//! A property is a number, a choice or a switch. A number can also have
+//!
+//! - a **variance**: how much each part differs from the others, as a share of the value;
+//! - a curve **across** the parent: a factor by where on its parent a part grows;
+//! - a curve **along** the part itself: a factor by the distance from its base.
+
+use crate::Kind;
+
+/// What a property holds, with its default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Holds {
+    /// A number in a range.
+    Number {
+        /// The value of a new generator.
+        default: f32,
+        /// The smallest and the largest value.
+        range: (f32, f32),
+        /// Decimals that the editor shows. None for whole numbers.
+        decimals: usize,
+        /// What it is measured in, or nothing.
+        unit: &'static str,
+    },
+    /// One of several names. The first is the default.
+    Choice(&'static [&'static str]),
+    /// A colour as red, green and blue in sRGB, written `#rrggbb`.
+    Color(&'static str),
+}
+
+/// One line of the table.
+#[derive(Clone, Copy, Debug)]
+pub struct Property {
+    /// Its name in files. Never changes once released.
+    pub key: &'static str,
+    /// Its name in the editor.
+    pub label: &'static str,
+    /// The section of the editor it is in.
+    pub group: &'static str,
+    /// What it does, in a sentence.
+    pub about: &'static str,
+    /// Its values.
+    pub holds: Holds,
+    /// Whether parts can differ by chance.
+    pub varies: bool,
+    /// Whether it has a curve over the place on the parent.
+    pub across: bool,
+    /// The curve from base to tip that it starts with, if it has one.
+    pub along: Option<&'static [[f32; 2]]>,
+    /// The choice that has to be made for this to matter: a key and the names that will do.
+    pub only: Option<(&'static str, &'static [&'static str])>,
+}
+impl Property {
+    const fn number(
+        (group, key, label): (&'static str, &'static str, &'static str),
+        default: f32,
+        range: (f32, f32),
+        (decimals, unit): (usize, &'static str),
+        about: &'static str,
+    ) -> Self {
+        Self {
+            key,
+            label,
+            group,
+            about,
+            holds: Holds::Number {
+                default,
+                range,
+                decimals,
+                unit,
+            },
+            varies: false,
+            across: false,
+            along: None,
+            only: None,
+        }
+    }
+    const fn of(
+        (group, key, label): (&'static str, &'static str, &'static str),
+        holds: Holds,
+        about: &'static str,
+    ) -> Self {
+        Self {
+            holds,
+            ..Self::number((group, key, label), 0., (0., 0.), (0, ""), about)
+        }
+    }
+    const fn varies(mut self) -> Self {
+        self.varies = true;
+        self
+    }
+    const fn across(mut self) -> Self {
+        self.across = true;
+        self
+    }
+    const fn along(mut self, points: &'static [[f32; 2]]) -> Self {
+        self.along = Some(points);
+        self
+    }
+    const fn only(mut self, key: &'static str, choices: &'static [&'static str]) -> Self {
+        self.only = Some((key, choices));
+        self
+    }
+}
+
+const FULL: &[[f32; 2]] = &[[0., 1.], [1., 1.]];
+const PLACE: &str = "Generation";
+const AIM: &str = "Orientation";
+const SPINE: &str = "Spine";
+const SKIN: &str = "Skin";
+const FORM: &str = "Shape";
+const MESH: &str = "Segments";
+const CARD: &str = "Cards";
+const WIND: &str = "Wind";
+const LOOK: &str = "Look";
+
+/// Values of `mode`: as many as asked for, one group at every interval, or all at the tip.
+pub const MODES: &[&str] = &["count", "interval", "tip"];
+/// Values of `crown`: the outline that the ends of branches follow, from the lowest to the
+/// highest.
+pub const CROWNS: &[&str] = &[
+    "free", "cone", "dome", "ball", "flame", "column", "umbrella",
+];
+/// Values of `cards`: whether a branch with all that is on it becomes a picture.
+pub const CARDS: &[&str] = &["never", "far", "always"];
+/// Values of `outline`: the shape of a leaf.
+pub const OUTLINES: &[&str] = &["oval", "lance", "drop", "heart", "oak", "maple", "needle"];
+/// Values of `style`: what a leaf is made of, from the finest to the cheapest.
+pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed"];
+/// Values of `form`: the shape of a blob.
+pub const FORMS: &[&str] = &["ball", "dome", "cone", "drop"];
+/// Values of `shading`: round, or every triangle flat.
+pub const SHADINGS: &[&str] = &["smooth", "faceted"];
+
+/// The ground, and what belongs to the plant as a whole.
+const TREE: [Property; 5] = [
+    Property::number(
+        ("Plant", "scale", "Scale"),
+        1.0,
+        (0.05, 20.0),
+        (2, "×"),
+        "Makes the whole plant larger or smaller.",
+    ),
+    Property::number(
+        ("Plant", "ground", "Ground radius"),
+        0.0,
+        (0.0, 50.0),
+        (2, " m"),
+        "Spreads what grows from the ground over a disc of this radius.",
+    ),
+    Property::of(
+        (LOOK, "shading", "Shading"),
+        Holds::Choice(SHADINGS),
+        "Smooth for natural plants, faceted for a low-poly look.",
+    ),
+    Property::number(
+        (LOOK, "ambient", "Ambient shade"),
+        0.7,
+        (0.0, 1.0),
+        (2, ""),
+        "Darkens parts deep inside the crown, where little light gets.",
+    ),
+    Property::number(
+        (WIND, "sway", "Sway"),
+        0.04,
+        (0.0, 0.5),
+        (3, ""),
+        "How far the top moves at full wind, as a share of the height.",
+    ),
+];
+
+/// Where the parts of a generator are.
+const PLACEMENT: [Property; 10] = [
+    Property::of(
+        (PLACE, "mode", "Mode"),
+        Holds::Choice(MODES),
+        "A fixed number of parts, as many as the parent has room for, or all at its tip as a fork.",
+    ),
+    Property::number(
+        (PLACE, "count", "Count"),
+        1.0,
+        (0.0, 500.0),
+        (0, ""),
+        "How many parts grow on each parent.",
+    )
+    .varies()
+    .only("mode", &["count", "tip"]),
+    Property::number(
+        (PLACE, "interval", "Interval"),
+        0.5,
+        (0.005, 20.0),
+        (3, " m"),
+        "Distance between groups along the parent.",
+    )
+    .only("mode", &["interval"]),
+    Property::number(
+        (PLACE, "together", "Per group"),
+        1.0,
+        (1.0, 24.0),
+        (0, ""),
+        "Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl.",
+    )
+    .only("mode", &["interval"]),
+    Property::number(
+        (PLACE, "first", "First"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Lowest place on the parent, from its base at 0 to its tip at 1.",
+    )
+    .only("mode", &["count", "interval"]),
+    Property::number(
+        (PLACE, "last", "Last"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Highest place on the parent.",
+    )
+    .only("mode", &["count", "interval"]),
+    Property::number(
+        (PLACE, "spread", "Spread"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "Moves parts away from their even places, up to halfway to the next.",
+    )
+    .only("mode", &["count", "interval"]),
+    Property::number(
+        (PLACE, "spiral", "Spiral"),
+        137.5,
+        (0.0, 360.0),
+        (1, "°"),
+        "Turn around the parent from one group to the next.",
+    )
+    .varies()
+    .only("mode", &["count", "interval"]),
+    Property::number(
+        (PLACE, "knockout", "Knockout"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Share of the parts that are left out by chance.",
+    )
+    .across(),
+    Property::number(
+        (AIM, "angle", "Angle"),
+        55.0,
+        (0.0, 180.0),
+        (1, "°"),
+        "Angle to the direction in which the parent grows.",
+    )
+    .varies()
+    .across(),
+];
+
+/// Trunks, boughs, twigs and roots.
+const BRANCH: [Property; 26] = [
+    Property::number(
+        (PLACE, "repeat", "Repeat"),
+        0.0,
+        (0.0, 6.0),
+        (0, ""),
+        "Lets the branches carry branches of the same kind, this many times.",
+    ),
+    Property::number(
+        (PLACE, "shrink", "Shrink"),
+        0.7,
+        (0.1, 1.0),
+        (2, "×"),
+        "Length of each repeat compared to the one before.",
+    ),
+    Property::number(
+        (SPINE, "length", "Length"),
+        2.0,
+        (0.0, 60.0),
+        (2, " m"),
+        "Length from base to tip.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (SPINE, "length_share", "+ Share of parent"),
+        0.0,
+        (0.0, 2.0),
+        (2, ""),
+        "Adds this share of the parent's length.",
+    ),
+    Property::of(
+        (SPINE, "crown", "Crown"),
+        Holds::Choice(CROWNS),
+        "Lets the length follow an outline from the lowest to the highest branch.",
+    ),
+    Property::number(
+        (SPINE, "gravity", "Gravity"),
+        0.0,
+        (-1.0, 1.0),
+        (2, ""),
+        "Bends down, or up towards the light if it is negative.",
+    )
+    .varies()
+    .across()
+    .along(FULL),
+    Property::number(
+        (SPINE, "gnarl", "Gnarl"),
+        18.0,
+        (0.0, 180.0),
+        (1, "°"),
+        "How far the direction wanders by chance.",
+    )
+    .varies()
+    .along(FULL),
+    Property::number(
+        (SPINE, "bends", "Bends"),
+        4.0,
+        (1.0, 24.0),
+        (1, ""),
+        "How often it wanders between base and tip.",
+    ),
+    Property::number(
+        (SPINE, "curl", "Curl"),
+        0.0,
+        (-1080.0, 1080.0),
+        (0, "°"),
+        "Rolls the branch up, from base to tip.",
+    )
+    .varies()
+    .along(FULL),
+    Property::number(
+        (SPINE, "zigzag", "Zigzag"),
+        0.0,
+        (0.0, 90.0),
+        (1, "°"),
+        "Turns from side to side at every bend, as young shoots do at their buds.",
+    ),
+    Property::number(
+        (SPINE, "broken", "Broken"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Share of the branches that have lost their end.",
+    )
+    .across(),
+    Property::number(
+        (SPINE, "broken_at", "Broken at"),
+        0.5,
+        (0.02, 1.0),
+        (2, ""),
+        "Where they broke, from base to tip.",
+    )
+    .varies(),
+    Property::number(
+        (SKIN, "radius", "Radius"),
+        0.04,
+        (0.0, 5.0),
+        (3, " m"),
+        "Radius at the base, never more than the parent has there.",
+    )
+    .varies()
+    .across()
+    .along(&[[0., 1.], [0.6, 0.55], [1., 0.08]]),
+    Property::number(
+        (SKIN, "radius_share", "+ Share of parent"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Adds this share of the parent's radius at that place.",
+    ),
+    Property::number(
+        (SKIN, "flare", "Flare"),
+        0.0,
+        (0.0, 3.0),
+        (2, ""),
+        "Widens the base, as a share of the radius.",
+    ),
+    Property::number(
+        (SKIN, "flare_height", "Flare height"),
+        0.4,
+        (0.01, 5.0),
+        (2, " m"),
+        "How high the wider base reaches.",
+    ),
+    Property::number(
+        (SKIN, "ridges", "Ridges"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Depth of the ridges that run up from the roots, strongest in the flare.",
+    ),
+    Property::number(
+        (SKIN, "ridge_count", "Ridge count"),
+        5.0,
+        (2.0, 16.0),
+        (0, ""),
+        "Number of ridges around the base.",
+    ),
+    Property::number(
+        (SKIN, "blend", "Blend"),
+        1.0,
+        (0.0, 6.0),
+        (1, "×"),
+        "Hides the seam at the parent by shading both alike, up to this many radii away.",
+    ),
+    Property::number(
+        (MESH, "sides", "Sides"),
+        8.0,
+        (3.0, 64.0),
+        (0, ""),
+        "Sides of the cross-section at high quality.",
+    ),
+    Property::number(
+        (MESH, "detail", "Detail"),
+        1.0,
+        (0.1, 8.0),
+        (1, "×"),
+        "Length segments: a higher value follows bends more closely.",
+    ),
+    Property::number(
+        (MESH, "tiling", "Bark tiling"),
+        1.0,
+        (0.1, 20.0),
+        (1, ""),
+        "How often the bark repeats around the base.",
+    ),
+    Property::of(
+        (CARD, "cards", "As cards"),
+        Holds::Choice(CARDS),
+        "Shows the branch, with all that grows on it, as a flat picture with transparency: never, at Medium quality and below, or always.",
+    ),
+    Property::number(
+        (CARD, "pictures", "Pictures"),
+        3.0,
+        (1.0, 8.0),
+        (0, ""),
+        "Different pictures to choose from. Each takes room in the texture.",
+    )
+    .only("cards", &["far", "always"]),
+    Property::number(
+        (CARD, "planes", "Planes"),
+        1.0,
+        (1.0, 3.0),
+        (0, ""),
+        "Pictures that cross each other in every card.",
+    )
+    .only("cards", &["far", "always"]),
+    Property::number(
+        (WIND, "swing", "Swing"),
+        0.12,
+        (0.0, 1.0),
+        (2, ""),
+        "How far the tip swings at full wind, as a share of the length. Thick branches swing less by themselves.",
+    ),
+];
+
+/// Stems that climb around their parent.
+const VINE: [Property; 10] = [
+    Property::number(
+        (PLACE, "count", "Count"),
+        1.0,
+        (0.0, 50.0),
+        (0, ""),
+        "How many vines climb on each parent.",
+    )
+    .varies(),
+    Property::number(
+        (PLACE, "first", "First"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent they start.",
+    ),
+    Property::number(
+        (PLACE, "last", "Last"),
+        0.8,
+        (0.0, 1.0),
+        (2, ""),
+        "How far up the parent they climb.",
+    )
+    .varies(),
+    Property::number(
+        (SPINE, "turns", "Turns"),
+        2.0,
+        (-40.0, 40.0),
+        (1, ""),
+        "How often they wind around the parent. The sign is the direction.",
+    )
+    .varies(),
+    Property::number(
+        (SPINE, "wander", "Wander"),
+        0.5,
+        (0.0, 3.0),
+        (2, ""),
+        "How far they stray from an even winding, in quarter turns.",
+    ),
+    Property::number(
+        (SPINE, "lift", "Lift"),
+        0.0,
+        (0.0, 2.0),
+        (2, " m"),
+        "Distance to the bark.",
+    )
+    .along(FULL),
+    Property::number(
+        (SKIN, "radius", "Radius"),
+        0.012,
+        (0.0, 5.0),
+        (3, " m"),
+        "Radius at the base, never more than the parent has there.",
+    )
+    .varies()
+    .across()
+    .along(&[[0., 1.], [0.6, 0.55], [1., 0.08]]),
+    Property::number(
+        (MESH, "sides", "Sides"),
+        8.0,
+        (3.0, 64.0),
+        (0, ""),
+        "Sides of the cross-section at high quality.",
+    ),
+    Property::number(
+        (MESH, "detail", "Detail"),
+        1.0,
+        (0.1, 8.0),
+        (1, "×"),
+        "Length segments: a higher value follows bends more closely.",
+    ),
+    Property::number(
+        (MESH, "tiling", "Bark tiling"),
+        1.0,
+        (0.1, 20.0),
+        (1, ""),
+        "How often the bark repeats around the base.",
+    ),
+];
+
+/// Blades that run along their parent, such as grass, palm fronds and banana leaves.
+const FROND: [Property; 10] = [
+    Property::number(
+        (FORM, "start", "Start"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent the blade starts.",
+    ),
+    Property::number(
+        (FORM, "end", "End"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Where on the parent the blade ends.",
+    ),
+    Property::number(
+        (FORM, "width", "Width"),
+        0.1,
+        (0.0, 10.0),
+        (3, " m"),
+        "Width at the widest place.",
+    )
+    .varies()
+    .across()
+    .along(&[[0., 0.3], [0.4, 1.], [1., 0.02]]),
+    Property::number(
+        (FORM, "width_share", "+ Share of parent"),
+        0.0,
+        (0.0, 2.0),
+        (2, ""),
+        "Adds this share of the parent's length.",
+    ),
+    Property::number(
+        (FORM, "fold", "Fold"),
+        15.0,
+        (-90.0, 90.0),
+        (1, "°"),
+        "How far both halves fold up along the middle.",
+    ),
+    Property::number(
+        (FORM, "curl_in", "Curl"),
+        0.0,
+        (-180.0, 180.0),
+        (1, "°"),
+        "How far the edges roll in.",
+    ),
+    Property::number(
+        (AIM, "roll", "Roll"),
+        0.0,
+        (-180.0, 180.0),
+        (1, "°"),
+        "Turns the blade around its parent.",
+    )
+    .varies(),
+    Property::number(
+        (FORM, "blades", "Blades"),
+        1.0,
+        (1.0, 6.0),
+        (0, ""),
+        "Blades that cross each other in the middle.",
+    ),
+    Property::number(
+        (FORM, "cuts", "Cuts"),
+        0.0,
+        (0.0, 60.0),
+        (0, ""),
+        "Splits both sides into this many leaflets.",
+    ),
+    Property::number(
+        (MESH, "across", "Segments"),
+        2.0,
+        (1.0, 8.0),
+        (0, ""),
+        "Segments from the middle to each edge.",
+    ),
+];
+
+/// Leaves, needles and petals.
+const LEAF: [Property; 8] = [
+    Property::of(
+        (FORM, "outline", "Outline"),
+        Holds::Choice(OUTLINES),
+        "The shape of the leaf.",
+    ),
+    Property::of(
+        (FORM, "style", "Made of"),
+        Holds::Choice(STYLES),
+        "The full outline, four folded triangles, one card with a picture of the leaf, or two that cross.",
+    ),
+    Property::number(
+        (FORM, "size", "Size"),
+        0.12,
+        (0.001, 5.0),
+        (3, " m"),
+        "Length of a leaf.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (FORM, "width", "Width"),
+        0.6,
+        (0.02, 2.0),
+        (2, ""),
+        "Width as a share of the length.",
+    )
+    .varies(),
+    Property::number(
+        (FORM, "fold", "Fold"),
+        25.0,
+        (0.0, 90.0),
+        (1, "°"),
+        "How far both halves fold up along the middle.",
+    ),
+    Property::number(
+        (FORM, "droop", "Droop"),
+        15.0,
+        (-180.0, 180.0),
+        (1, "°"),
+        "How far the leaf bends down towards its tip.",
+    )
+    .varies(),
+    Property::number(
+        (AIM, "sky", "Face the sky"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "Turns the upper side towards the light.",
+    ),
+    Property::number(
+        (FORM, "stalk", "Stalk"),
+        0.1,
+        (0.0, 2.0),
+        (2, ""),
+        "Distance to the surface of the branch, as a share of the size.",
+    ),
+];
+
+/// Rounded masses: the leaf clouds of stylized trees, fruit and buds.
+const BLOB: [Property; 8] = [
+    Property::of(
+        (FORM, "form", "Form"),
+        Holds::Choice(FORMS),
+        "The shape before it gets lumps.",
+    ),
+    Property::number(
+        (FORM, "size", "Size"),
+        1.0,
+        (0.002, 30.0),
+        (3, " m"),
+        "Width of a blob.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (FORM, "height", "Height"),
+        0.8,
+        (0.05, 5.0),
+        (2, "×"),
+        "Height compared to the width.",
+    )
+    .varies(),
+    Property::number(
+        (FORM, "lumps", "Lumps"),
+        0.2,
+        (0.0, 1.0),
+        (2, ""),
+        "How uneven the surface is.",
+    ),
+    Property::number(
+        (FORM, "lump_size", "Lump size"),
+        0.5,
+        (0.05, 2.0),
+        (2, "×"),
+        "Size of the lumps compared to the blob.",
+    ),
+    Property::number(
+        (AIM, "upright", "Upright"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Stands straight at 1, follows its branch at 0.",
+    ),
+    Property::number(
+        (FORM, "sink", "Sink"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "At 0 it stands on the place it grows at, at 0.5 it surrounds it, at 1 it hangs from it.",
+    ),
+    Property::number(
+        (MESH, "rounds", "Detail"),
+        2.0,
+        (0.0, 5.0),
+        (0, ""),
+        "How finely the surface is divided at high quality.",
+    ),
+];
+
+/// The surface of branches and vines.
+const BARK_LOOK: [Property; 2] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#6e5741"),
+        "The colour of the surface.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.12,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+];
+
+/// The surface of fronds.
+const FROND_LOOK: [Property; 4] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#5d8a3a"),
+        "The colour of the surface.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.2,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+    Property::number(
+        (LOOK, "soft", "Soft light"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "Shades the foliage as one round crown instead of single leaves.",
+    ),
+    Property::number(
+        (WIND, "flutter", "Flutter"),
+        0.12,
+        (0.0, 1.0),
+        (2, ""),
+        "How far it trembles at full wind, as a share of its size.",
+    ),
+];
+
+/// The surface of leaves.
+const LEAF_LOOK: [Property; 4] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#55803a"),
+        "The colour of the surface.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+    Property::number(
+        (LOOK, "soft", "Soft light"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "Shades the foliage as one round crown instead of single leaves.",
+    ),
+    Property::number(
+        (WIND, "flutter", "Flutter"),
+        0.12,
+        (0.0, 1.0),
+        (2, ""),
+        "How far it trembles at full wind, as a share of its size.",
+    ),
+];
+
+/// The surface of blobs.
+const BLOB_LOOK: [Property; 4] = [
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#6a9c45"),
+        "The colour of the surface.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.15,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+    Property::number(
+        (LOOK, "soft", "Soft light"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "Shades the foliage as one round crown instead of single leaves.",
+    ),
+    Property::number(
+        (WIND, "flutter", "Flutter"),
+        00.05,
+        (0.0, 1.0),
+        (2, ""),
+        "How far it trembles at full wind, as a share of its size.",
+    ),
+];
+
+/// The properties that change the surface of a plant only. Its skeleton stays the same.
+pub const OF_THE_SURFACE: &[&str] = &[
+    "shading",
+    "ambient",
+    "sway",
+    "sides",
+    "detail",
+    "tiling",
+    "blend",
+    "cards",
+    "pictures",
+    "planes",
+    "color",
+    "tones",
+    "soft",
+    "flutter",
+    "curl_in",
+    "blades",
+    "cuts",
+    "across",
+    "outline",
+    "style",
+    "form",
+    "lumps",
+    "lump_size",
+    "rounds",
+];
+
+/// Everything that can be set on a generator of this kind, in the order of the editor.
+pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone {
+    let tables: [&'static [Property]; 3] = match kind {
+        Kind::Tree => [&TREE, &[], &[]],
+        Kind::Branch => [&PLACEMENT, &BRANCH, &BARK_LOOK],
+        Kind::Vine => [&VINE, &BARK_LOOK, &[]],
+        Kind::Frond => [&FROND, &FROND_LOOK, &[]],
+        Kind::Leaf => [&PLACEMENT, &LEAF, &LEAF_LOOK],
+        Kind::Blob => [&PLACEMENT, &BLOB, &BLOB_LOOK],
+    };
+    tables.into_iter().flatten()
+}
+
+/// The property with this key.
+pub fn property(kind: Kind, key: &str) -> Option<&'static Property> {
+    properties(kind).find(|p| p.key == key)
+}
+
+/// Reads a colour that is written `#rrggbb`.
+pub fn parse_color(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#')?.as_bytes();
+    let digit = |i: usize| (*digits.get(i)? as char).to_digit(16);
+    let pair = |i: usize| Some((digit(i)? * 16 + digit(i + 1)?) as u8);
+    (digits.len() == 6).then_some([pair(0)?, pair(2)?, pair(4)?])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Curve;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn the_table_is_sound() {
+        for kind in Kind::ALL {
+            let mut keys = BTreeSet::new();
+            for p in properties(kind) {
+                assert!(keys.insert(p.key), "{kind:?}: {} twice", p.key);
+                assert!(p.about.ends_with('.'), "{}", p.key);
+                match p.holds {
+                    Holds::Number { default, range, .. } => {
+                        assert!((range.0..=range.1).contains(&default), "{}", p.key);
+                    }
+                    Holds::Choice(names) => assert!(names.len() > 1, "{}", p.key),
+                    Holds::Color(text) => assert!(parse_color(text).is_some(), "{}", p.key),
+                }
+                if let Some(points) = p.along {
+                    assert!(Curve::new(points).is_some(), "{}", p.key);
+                }
+                if let Some((key, choices)) = p.only {
+                    let Some(Holds::Choice(names)) = property(kind, key).map(|p| p.holds) else {
+                        panic!("{} depends on {key}, which is no choice", p.key);
+                    };
+                    assert!(choices.iter().all(|c| names.contains(c)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn colours_are_read_strictly() {
+        assert_eq!(parse_color("#0aFf10"), Some([10, 255, 16]));
+        for bad in ["", "#", "0aff10", "#0aff1", "#0aff100", "#gggggg", "#é1é1"] {
+            assert_eq!(parse_color(bad), None, "{bad}");
+        }
+    }
+}

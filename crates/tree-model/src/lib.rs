@@ -1,0 +1,32 @@
+//! The document of Astra Tree.
+//!
+//! # Owns
+//!
+//! - [`Model`]: a hierarchy of [`Generator`]s, each with one parent and the settings that
+//!   differ from their defaults.
+//! - The table of [`properties`](properties::properties) of every [`Kind`]. The editor, the
+//!   file format and the growing of a plant all read this one table.
+//! - [`Curve`], and the file format, which is checked when it is read.
+//!
+//! # Does not own
+//!
+//! Anything that a model turns into. `tree-grow` makes the plant.
+//!
+//! ```
+//! use tree_model::{Kind, Model};
+//!
+//! let mut model = Model::new("Oak");
+//! let trunk = model.add(Kind::Branch, "Trunk", model.root()).unwrap();
+//! model.generator_mut(trunk).unwrap().set_number("length", 9.0);
+//! let read = Model::from_json(&model.to_json()).unwrap();
+//! assert_eq!(read, model);
+//! ```
+
+mod curve;
+pub mod examples;
+mod model;
+pub mod presets;
+pub mod properties;
+
+pub use curve::Curve;
+pub use model::{Generator, GeneratorId, Kind, MAX_GENERATORS, Model, ModelError, Setting, Value};
