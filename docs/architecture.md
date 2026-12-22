@@ -78,7 +78,7 @@ Leaves that go make the others larger, so the crown stays as full. Points of a b
 
 **Cards.** For a generator with cards, a few of its branches are chosen, and everything on them is drawn into an atlas: colour with opacity, and normals. The drawing is done on the processor, so it works without a graphics card and gives the same picture everywhere. Every branch then becomes a small sheet of triangles that follows its bend and shows the picture of the branch most like it.
 
-**What a corner knows** (52 bytes):
+**What a corner knows** (60 bytes):
 
 | | |
 |---|---|

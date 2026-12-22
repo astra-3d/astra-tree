@@ -44,6 +44,25 @@ fn blown(p: vec3<f32>, wind: vec4<f32>, to: vec3<f32>, strength: f32, t: f32) ->
 
 `p` is the place in the plant in metres with Y up, `to` a direction of length 1 along the ground, `t` seconds. In a game, let `t` differ from tree to tree, or a forest moves as one.
 
+## Cards that face the viewer
+
+Corners of such cards have two more numbers, `turn`: how far to the right and up of the middle of the card they are, in metres. In glTF they are `TEXCOORD_3`, which is only there if the plant has such cards; for all other corners they are zero. The card is stored as if seen from +Z, so without a shader it is an ordinary card that stands still.
+
+```wgsl
+fn faced(p: vec3<f32>, turn: vec2<f32>, eye: vec3<f32>) -> vec3<f32> {
+    if all(turn == vec2(0.)) {
+        return p;
+    }
+    let middle = p - vec3(turn, 0.);
+    let to = eye - middle;
+    let right = normalize(cross(vec3(0., 1., 0.), to) + vec3(1e-5, 0., 0.));
+    let up = normalize(cross(to, right));
+    return middle + right * turn.x + up * turn.y;
+}
+```
+
+`eye` is the camera in the space of the plant. Turn first, then add the wind. For shadows, turn the card to the light instead.
+
 ## Watch out
 
 - Some programs turn the second texture coordinate around when they import (`y` becomes `1 - y`), Blender among them. If the foot of a tree moves in the wind, turn it back.

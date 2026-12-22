@@ -22,13 +22,14 @@ A free tool with which one person can make every plant of a game or a film, and 
 |---|---|---|
 | 1 | Core: model, growing, meshes at five qualities, cards, wind data, glTF and OBJ | done |
 | 2 | Editor: library, viewport with sun and wind, hierarchy, details, export | done |
-| 3 | **Materials**: your own bark and leaf textures (colour, opacity, normal, roughness, translucency), leaf outlines cut from a picture, atlases that hold them; a few made by the program itself | next |
-| 4 | **Engines**: wind shaders and import scripts for Astra Engine, Godot, Unity and Unreal; octahedral billboards; pivots for wind in textures; collision capsules | |
-| 5 | **Joints and detail**: branches welded into one skin; knots, scars and broken ends; shells for moss and snow; peeling bark; your own meshes as parts | |
-| 6 | **Surroundings**: growing towards light and into a given shape, around obstacles and along walls, less foliage in the shade | |
-| 7 | **By hand**: editing one part, drawing a branch, cutting | |
-| 8 | **Film**: seasons, falling leaves, growth over time, USD and Alembic with animation | |
-| 9 | **Together**: Astra Terrain scatters the plants, Astra Engine draws forests of them | |
+| 3 | **Nodes**: caps, knots, shells, fins, zones, references, your own meshes, cards that face the viewer | done |
+| 4 | **Materials**: bark and leaf textures (colour, opacity, normal, roughness, translucency), from free libraries and your own; leaf outlines cut from a picture; atlases that hold them | next |
+| 5 | **Engines**: wind shaders and import scripts for Astra Engine, Godot, Unity and Unreal; octahedral billboards; pivots for wind in textures; collision capsules | |
+| 6 | **Joints and detail**: branches welded into one skin; hollows that cut the bark open; glTF files as meshes | |
+| 7 | **Surroundings**: growing towards light and into a given shape, around obstacles and along walls, less foliage in the shade | |
+| 8 | **By hand**: editing one part, drawing a branch, cutting | |
+| 9 | **Film**: seasons, falling leaves, growth over time, USD and Alembic with animation | |
+| 10 | **Together**: Astra Terrain scatters the plants, Astra Engine draws forests of them | |
 
 [docs/nodes.md](docs/nodes.md) lists the planned generators.
 
@@ -36,11 +37,11 @@ A free tool with which one person can make every plant of a game or a film, and 
 
 | Risk | What we do |
 |---|---|
-| Plants without textures look plain next to those of paid tools | Materials are the next step, before any other generator |
+| Plants without textures look plain next to those of paid tools | Materials are the next step |
 | Patents on methods for plants, wind or billboards. **Not searched for yet.** | We use published methods and our own; a search belongs before a 1.0 |
 | "Tree" tools under the GPL are easy to look into | The clean room rule in `CLAUDE.md`; sources we used are listed in `docs/speedtree-reference.md` |
 | Linux and Windows are not tested by hand | The tests run on all three once the repository is on GitHub; somebody has to look at the window there |
-| Engines read glTF differently | Each engine gets a tested example in step 4; until then only Blender was tried |
+| Engines read glTF differently | Each engine gets a tested example in step 5; until then only Blender was tried |
 
 ## Open questions
 

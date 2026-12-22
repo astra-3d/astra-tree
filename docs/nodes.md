@@ -1,21 +1,28 @@
 # The node library
 
-A plant is a tree of generators. Six kinds are enough for all ten examples, because each covers a family of parts; the 22 entries in the library are presets of them. This page explains how they work. [settings.md](settings.md) lists every setting.
+A plant is a tree of generators. There are thirteen kinds, each for a family of parts; the entries in the library are presets of them. This page explains how they work. [settings.md](settings.md) lists every setting.
 
 | Kind | Makes | Grows on |
 |---|---|---|
 | [Tree](#tree) | the ground, and what is true for the whole plant | |
-| [Branch](#branch) | trunks, boughs, twigs, roots, stalks, forks | Tree, Branch, Vine |
+| [Branch](#branch) | trunks, boughs, twigs, roots, stalks, forks | Tree, Zone, Branch, Vine |
 | [Vine](#vine) | stems that climb around a branch | Branch |
 | [Frond](#frond) | blades along a branch: grass, palms, ferns | Branch, Vine |
-| [Leaf](#leaf) | leaves, needles, petals | Branch, Vine |
-| [Blob](#blob) | rounded masses: leaf clouds, cones, fruit, rocks | Tree, Branch, Vine |
+| [Leaf](#leaf) | leaves, needles, petals | Zone, Branch, Vine |
+| [Blob](#blob) | rounded masses: leaf clouds, cones, fruit, rocks | Tree, Zone, Branch, Vine |
+| [Mesh](#mesh) | your own models from OBJ files | Tree, Zone, Branch, Vine |
+| [Cap](#cap) | torn, sawn and hollow ends | Branch |
+| [Knot](#knot) | burls, scars and hollows in bark | Branch, Vine |
+| [Shell](#shell) | moss, snow, lichen | Branch, Vine |
+| [Fin](#fin) | shelf mushrooms, peeling bark | Branch, Vine |
+| [Zone](#zone) | an area for others to grow on, not seen itself | Tree, Branch, Vine |
+| [Reference](#reference) | another part of the plant once more | wherever that grows |
 
 The methods are our own unless a source is named.
 
 ## Placing parts
 
-Branch, Leaf and Blob share how they are placed.
+Branch, Leaf, Blob, Mesh, Knot, Fin and Zone share how they are placed.
 
 - **Count** puts a number of parts at even distances between First and Last. **Spread** moves them by chance, never past their neighbour, so there are no heaps and no holes.
 - **Interval** goes by distance, so long boughs get more twigs than short ones. **Per group** parts share a place: 1 alternates, 2 is opposite, 3 or more a whorl.
@@ -23,6 +30,8 @@ Branch, Leaf and Blob share how they are placed.
 - **Spiral** turns each group further around the parent. 137.5° is the golden angle that many plants use; 180° makes flat sprays, 90° crossed pairs.
 - **Knockout** leaves parts out by chance, with a curve over the parent.
 - **Angle** is between the part and its parent, with a curve: boughs that stand up at the top and out at the bottom.
+
+On a **Zone**, places go from its middle to its rim, and *Interval* is the distance between neighbours, so a larger zone gets more parts.
 
 On the ground, parts spread over a disc of the size *Ground radius*, evenly by area.
 
@@ -39,7 +48,7 @@ One per model, cannot be deleted. **Scale** resizes everything. **Shading** *fac
 - *curl*: an even roll, for tendrils and young ferns;
 - *zigzag*: left and right in turn, at every bend.
 
-**Length** is a number plus a share of the parent's length. **Crown** multiplies it with an outline (cone, dome, ball, flame, column, umbrella) at the height where the branch grows. **Broken** cuts some branches off; their end is closed with a cap.
+**Length** is a number plus a share of the parent's length. **Crown** multiplies it with an outline (cone, dome, ball, flame, column, umbrella) at the height where the branch grows. **Broken** cuts some branches off; their end is closed with a plain cap, or with a better one by the generator [Cap](#cap).
 
 **Radius** is a number plus a share of the parent's radius *at that place*, and never more than the parent has there. **Flare** and **Ridges** widen the foot and give it buttresses.
 
@@ -47,9 +56,9 @@ One per model, cannot be deleted. **Scale** resizes everything. **Shading** *fac
 
 **The joint.** A branch starts inside its parent. Near the joint its normals change into those of the parent, so light runs across the seam (*Blend*). It is a shading trick and costs no triangles; from very near one can still see the edge. Real welding is planned.
 
-**Cards** turn the branch with all that grows on it into a picture: *never*, *far* (Medium and below) or *always*. *Pictures* is how many different ones there are, *Planes* how many cross in each. See [architecture.md](architecture.md#meshes).
+**Cards** turn the branch with all that grows on it into a picture: *never*, *far* (Medium and below) or *always*. *Pictures* is how many different ones there are, *Planes* how many cross in each. **Faces** *viewer* makes cards that a shader turns to the camera ([wind.md](wind.md#cards-that-face-the-viewer)). See [architecture.md](architecture.md#meshes).
 
-Presets: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehead, Stalks.
+Presets: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Facing cards, Fiddlehead, Stalks.
 
 ## Vine
 
@@ -65,15 +74,59 @@ Presets: Blade, Palm frond, Banana leaf.
 
 ## Leaf
 
-**Outline** is one of seven shapes made for this program: oval, lance, drop, heart, oak, maple, needle. **Made of** chooses how much it costs: the full outline (10 to 20 triangles), four folded triangles, one card or two crossed cards with a picture of the outline. **Fold** and **Droop** bend it; **Face the sky** turns its upper side to the light.
+**Outline** is one of seven shapes made for this program: oval, lance, drop, heart, oak, maple, needle. **Made of** chooses how much it costs: the full outline (10 to 20 triangles), four folded triangles, one card, two crossed cards, or one card that *faces* the viewer, with a picture of the outline. **Fold** and **Droop** bend it; **Face the sky** turns its upper side to the light.
 
-Presets: Leaves, Needles, Maple leaves, Leaf cards, Petals.
+Presets: Leaves, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
 
 ## Blob
 
 A ball, dome, cone or drop of nearly equal triangles, moved in and out by smooth noise (*Lumps*). A few of them make a stylized or low-poly crown. **Sink** sets how it sits: on its place, around it or hanging from it.
 
 Presets: Leaf cloud, Cone tiers, Fruit.
+
+## On the bark
+
+Cap, Knot, Shell and Fin ask for the bark *as it is drawn* at the current quality, not for an ideal round trunk. So they lie on a trunk of five sides as well as on one of fifty, and move with it in the wind.
+
+### Cap
+
+Closes the end of a branch: a **Rim** of bark, then bare wood that is raised or hollow (*Middle*), tilted (*Slant*) and torn (*Splinters*). *Ends* chooses between branches that broke and all of them.
+
+Presets: Torn end, Sawn end, Hollow end.
+
+### Knot
+
+A patch that swells out of the bark. *Burl* is a lump, *scar* a collar around old wood, *hollow* the same with a dark inside. The bark is not cut open, so a hollow is dark, not deep. SpeedTree's decals are partly covered by this; pictures on bark wait for textures.
+
+Presets: Burls, Branch scars, Tree hollow.
+
+### Shell
+
+A second skin over a part of the bark. *Side* says where it starts (above for snow, north for moss), *Cover* how far it gets, and smooth noise of *Patch size* makes its edge uneven. The edge dips under the bark, so there is no gap and no seam.
+
+Presets: Moss, Snow, Lichen.
+
+### Fin
+
+*Shelf* is a closed half disc that grows level, however the trunk leans. *Strip* is a piece of bark that comes off at one end and rolls up; it keeps the round shape of its trunk.
+
+Presets: Shelf mushrooms, Peeling bark.
+
+## Zone
+
+A disc or ring on the ground or on a branch, flat, domed or like a bowl, that others grow on. It has no triangles. *Scatter* 0 places parts like the seeds of a sunflower, 1 entirely by chance. What leans away from a zone leans outwards, which makes rosettes and flowers.
+
+Presets: Scatter area, Flower head.
+
+## Reference
+
+Repeats a generator, with everything on it, on another parent. A change to the original changes all of them; chance still makes each one different. It can never lead back to itself, and there is a limit for references to references.
+
+## Mesh
+
+Puts a model from an OBJ file on every place. The file becomes a part of the model, with its longest side as *Size* and its origin on the bark. At Medium and below it is made simpler. *Surface* is solid, or thin for petals and leaves. Up to 50,000 corners. Materials in the file are left out for now.
+
+Preset: Own mesh.
 
 ## Recipes
 
@@ -88,23 +141,19 @@ Presets: Leaf cloud, Cone tiers, Fruit.
 | Grass | Stalks → Blade, on a ground of 0.2 m |
 | Fern | Fiddlehead or Stalks → Frond with cuts |
 | Ruin with ivy | Trunk with *Broken* → Climber → Twigs → Leaves |
+| Old stump | Trunk with *Broken* → Hollow end, Moss, Shelf mushrooms |
+| Leaves on the ground | Scatter area → Fallen leaves |
+| Flower | Trunk → Flower head → Petals (*Tip*) and Fruit as seeds |
 
 ## Planned
 
 | Generator | What for | Idea |
 |---|---|---|
-| **Mesh** | your own leaves, fruit, scans as parts | placed like a Leaf, at each quality with its own version |
-| **Knot** | scars, holes and burls in bark | moves the bark of its parent; no triangles of its own |
-| **Shell** | moss, snow, lichen | a second skin over chosen sides of a branch, by direction |
-| **Fin** | peeling bark, shelf mushrooms | strips that stand off the bark |
 | **Attractor** | crowns that fill a shape or grow to the light | branches compete for points in space (Runions et al. 2007) |
 | **Obstacle** | walls, wires, other trees | branches turn away from it or along it |
-| **Reference** | the same twigs on several boughs | points at another generator, so one change reaches all places |
-| **Zone** | several places on the ground, or a mesh, to grow on | a surface without parts of its own |
-| **Camera card** | cheap leaves far away | a card that the shader turns to the viewer, so it needs a mark in the mesh |
-| **Scatter** | fallen leaves, roots over stones | puts parts on a surface that is not the plant |
+| **Surface zone** | roots over stones, plants on a wall | a zone on a mesh that is not the plant |
 
-And for existing kinds: welded joints and caps with rings for Branch; vines that hang free and cross over; leaf outlines from a picture; growth and seasons for all.
+And for existing kinds: welded joints for Branch; hollows that cut the bark open; pictures on bark; vines that hang free and cross over; leaf outlines from a picture; growth and seasons for all.
 
 ## How this compares with SpeedTree
 
@@ -115,22 +164,22 @@ SpeedTree 10 lists 20 current generators and 5 legacy ones ([generator types](ht
 | **Main** | | |
 | Tree | Tree | here |
 | Branch | Branch; no drawing by hand yet | here |
-| Leaf mesh | Leaf, with seven outlines; no meshes of your own yet | partly |
+| Leaf mesh | Leaf, with seven outlines, or Mesh with your own | here |
 | Batched leaf | not needed: leaves are always made in bulk | here |
 | Frond | Frond | here |
 | Vine | Vine; does not leave its parent yet | here |
-| Card (always faces the camera) | none; *cards* of a Branch or Leaf stand still, *Planes* cross them | planned |
-| Zone (a disc or mesh to grow on) | *Ground radius* of the Tree, one disc only | planned |
-| Base (grows on objects of the scene) | Scatter | planned |
-| Reference (one generator used in several places) | none; *Repeat* only covers a branch on itself | planned |
+| Card (always faces the camera) | Leaf made of a *facing* card, or a Branch as cards that face the viewer | here |
+| Zone (a disc or mesh to grow on) | Zone; discs, rings and domes, no meshes yet | partly |
+| Base (grows on objects of the scene) | Zone on the ground; no objects of a scene | partly |
+| Reference (one generator used in several places) | Reference | here |
 | **Decorators** | | |
-| Cap | *Broken* closes the end with a plain cap | partly |
-| Knot, Decal | Knot | planned |
-| Fin | Fin | planned |
-| Shell | Shell | planned |
+| Cap | Cap | here |
+| Knot, Decal | Knot; pictures on bark wait for textures | partly |
+| Fin | Fin | here |
+| Shell | Shell | here |
 | **Scans** | | |
-| Mesh | Mesh | planned |
-| Mesh detail | Knot and Mesh together | planned |
+| Mesh | Mesh, from OBJ files, placed like leaves; no branches along a scan | partly |
+| Mesh detail | Mesh on a branch | partly |
 | Mesh converter, Stitch, Target | | not planned |
 | **Legacy** | | |
 | Spine, Subdivision, Cage, Leaf, Proxy | replaced or removed there too | not needed |

@@ -13,7 +13,7 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 10] = [
+pub const EXAMPLES: [Example; 12] = [
     Example {
         name: "Oak",
         about: "A wide crown on a short trunk with a flared foot.",
@@ -63,6 +63,16 @@ pub const EXAMPLES: [Example; 10] = [
         name: "Game maple",
         about: "Every twig is a card, ready for a game.",
         model: game_maple,
+    },
+    Example {
+        name: "Old stump",
+        about: "Torn wood, moss, mushrooms and a hollow, among fallen leaves.",
+        model: stump,
+    },
+    Example {
+        name: "Sunflower",
+        about: "Petals and seeds on a zone, which side stems repeat.",
+        model: sunflower,
     },
 ];
 
@@ -125,6 +135,192 @@ fn palm() -> Model {
         &[("color", "#7d8a45")],
     );
     from_preset(&mut m, ("Palm frond", "Fronds", ribs), &[], &[]);
+    m
+}
+
+fn stump() -> Model {
+    let mut m = Model::new("Old stump");
+    let root = m.root();
+    let trunk = from_preset(
+        &mut m,
+        ("Trunk", "Stump", root),
+        &[
+            ("length", 3.4, 0.),
+            ("radius", 0.42, 0.),
+            ("angle", 5., 0.),
+            ("gnarl", 14., 0.),
+            ("ridges", 0.35, 0.),
+            ("flare", 0.8, 0.),
+            ("broken", 1., 0.),
+            ("broken_at", 0.5, 0.),
+            ("sides", 32., 0.),
+        ],
+        &[("color", "#6f5a47")],
+    );
+    from_preset(
+        &mut m,
+        ("Roots", "Roots", trunk),
+        &[],
+        &[("color", "#6f5a47")],
+    );
+    from_preset(&mut m, ("Hollow end", "Rotten top", trunk), &[], &[]);
+    let hollow = from_preset(
+        &mut m,
+        ("Tree hollow", "Hollow", trunk),
+        &[("size_share", 0.7, 0.)],
+        &[],
+    );
+    // On a side without moss.
+    m.generator_mut(hollow).expect("just added").seed = 7;
+    from_preset(
+        &mut m,
+        ("Branch scars", "Scars", trunk),
+        &[("count", 3., 0.)],
+        &[],
+    );
+    from_preset(
+        &mut m,
+        ("Shelf mushrooms", "Mushrooms", trunk),
+        &[("last", 0.8, 0.)],
+        &[],
+    );
+    let boughs = from_preset(
+        &mut m,
+        ("Boughs", "Dead boughs", trunk),
+        &[
+            ("count", 3., 0.),
+            ("first", 0.5, 0.),
+            ("length", 1., 0.4),
+            ("broken", 1., 0.),
+            ("radius_share", 0.25, 0.),
+        ],
+        &[("color", "#6f5a47")],
+    );
+    from_preset(&mut m, ("Torn end", "Torn ends", boughs), &[], &[]);
+    from_preset(
+        &mut m,
+        ("Moss", "Moss on boughs", boughs),
+        &[],
+        &[("side", "above")],
+    );
+    from_preset(&mut m, ("Moss", "Moss", trunk), &[("end", 0.8, 0.)], &[]);
+    let area = from_preset(
+        &mut m,
+        ("Scatter area", "Around it", root),
+        &[("radius", 1.7, 0.)],
+        &[],
+    );
+    from_preset(
+        &mut m,
+        ("Fallen leaves", "Fallen leaves", area),
+        &[("size", 0.1, 0.3), ("tones", 0.6, 0.)],
+        &[("outline", "oak"), ("color", "#a5672f")],
+    );
+    m
+}
+
+fn sunflower() -> Model {
+    let mut m = Model::new("Sunflower");
+    let root = m.root();
+    let stem = from_preset(
+        &mut m,
+        ("Trunk", "Stem", root),
+        &[
+            ("length", 1.7, 0.),
+            ("radius", 0.022, 0.),
+            ("flare", 0.2, 0.),
+            ("gnarl", 12., 0.),
+            ("gravity", -0.15, 0.),
+            ("sides", 10., 0.),
+        ],
+        &[("color", "#6d8b3f")],
+    );
+    let g = m.generator_mut(stem).expect("just added");
+    // It stays thick up to the flower.
+    g.change("radius", |s| s.along = Curve::new([[0., 1.], [1., 0.6]]));
+    from_preset(
+        &mut m,
+        ("Leaves", "Leaves", stem),
+        &[
+            ("interval", 0.17, 0.),
+            ("first", 0.15, 0.),
+            ("last", 0.85, 0.),
+            ("size", 0.26, 0.2),
+            ("width", 0.75, 0.),
+            ("angle", 70., 0.1),
+            ("droop", 50., 0.2),
+        ],
+        &[("outline", "heart"), ("color", "#5d8a3a")],
+    );
+    let head = from_preset(
+        &mut m,
+        ("Flower head", "Flower head", stem),
+        &[("radius", 0.09, 0.), ("angle", 55., 0.)],
+        &[],
+    );
+    from_preset(
+        &mut m,
+        ("Petals", "Petals", head),
+        &[
+            ("count", 34., 0.),
+            ("size", 0.13, 0.15),
+            ("width", 0.32, 0.),
+            ("angle", 62., 0.2),
+            ("droop", 15., 0.),
+        ],
+        &[("mode", "tip"), ("color", "#f0b81e")],
+    );
+    from_preset(
+        &mut m,
+        ("Fruit", "Seeds", head),
+        &[
+            ("knockout", 0., 0.),
+            ("count", 320., 0.),
+            ("first", 0., 0.),
+            ("last", 1., 0.),
+            ("size", 0.011, 0.),
+            ("angle", 0., 0.),
+            ("spread", 0., 0.),
+            ("rounds", 0., 0.),
+            ("upright", 0., 0.),
+        ],
+        &[("mode", "count"), ("color", "#4a2f1a")],
+    );
+    from_preset(
+        &mut m,
+        ("Fruit", "Heart", head),
+        &[
+            ("knockout", 0., 0.),
+            ("count", 1., 0.),
+            ("first", 0., 0.),
+            ("last", 0., 0.),
+            ("size", 0.18, 0.),
+            ("height", 0.3, 0.),
+            ("sink", 0.72, 0.),
+            ("angle", 0., 0.),
+            ("upright", 0., 0.),
+        ],
+        &[("mode", "count"), ("form", "ball"), ("color", "#6b5a2a")],
+    );
+    let sides = from_preset(
+        &mut m,
+        ("Boughs", "Side stems", stem),
+        &[
+            ("count", 3., 0.),
+            ("first", 0.5, 0.),
+            ("last", 0.85, 0.),
+            ("length", 0.4, 0.2),
+            ("angle", 45., 0.1),
+            ("gravity", -0.4, 0.),
+            ("radius_share", 0.55, 0.),
+        ],
+        &[("color", "#6d8b3f")],
+    );
+    // Below the parts of the first flower.
+    m.generator_mut(sides).expect("just added").at[1] += 220.;
+    let again = from_preset(&mut m, ("Reference", "Flowers", sides), &[], &[]);
+    m.refer(again, Some(head))
+        .expect("a flower grows on any stem");
     m
 }
 

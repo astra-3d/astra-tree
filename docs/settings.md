@@ -319,3 +319,5 @@ In the library: Own mesh.
 - **Low-poly tree**: Forks with faceted leaf clouds.
 - **Toy pine**: A stylized conifer made of cones.
 - **Game maple**: Every twig is a card, ready for a game.
+- **Old stump**: Torn wood, moss, mushrooms and a hollow, among fallen leaves.
+- **Sunflower**: Petals and seeds on a zone, which side stems repeat.

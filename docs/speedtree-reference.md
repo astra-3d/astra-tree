@@ -55,7 +55,7 @@ New in version 10: the vine generator, cutting in freehand mode, rigging of mesh
 
 | There | Here |
 |---|---|
-| 20 generators, and 5 older ones kept for old files | Six kinds and presets |
+| 20 generators, and 5 older ones kept for old files | Thirteen kinds and presets |
 | Cards through an export and an import | A switch on a branch |
 | Wind weights by wizard and painting | From length and thickness, in metres |
 | Different programs or editions for games and film | One model, five qualities |

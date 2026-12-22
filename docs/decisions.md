@@ -16,3 +16,10 @@
 | 2026-12-22 | Never read code under the GPL, also that of the add-ons that people recommend. | The licence is MIT or Apache-2.0, for games that are sold too. |
 | 2026-12-22 | The viewport's pictures of cards get smaller versions that are slightly fuller than the average. | Thin twigs vanish otherwise at a distance. Engines have settings for the same. |
 | 2026-12-22 | The window's parts are copied from Astra Terrain. | A shared crate needs two users first to know its shape. Now there are two. |
+| 2026-12-22 | Thirteen kinds now: Cap, Knot, Shell, Fin, Zone, Reference and Mesh joined the first six. | Each does something that no preset of the others could, and people who come from other tools look for them. |
+| 2026-12-22 | What sits on bark asks for the triangles of the bark, not for the round shape behind them. | It would float over a low-poly trunk or vanish in it. |
+| 2026-12-22 | References are worked out into a list of jobs before anything grows, with a limit of 4096. | A small file could otherwise ask for billions of parts. |
+| 2026-12-22 | Meshes from files are kept inside the model. | A model stays one file that can be sent to others. The price is a larger file, so there is a limit for corners. |
+| 2026-12-22 | Cards that face the viewer have two more numbers in every corner, and lie still without a shader for them. | Every engine shows them; those that know the numbers show them better. |
+| 2026-12-22 | Moss, mushrooms and own meshes have a surface apart from bark. | They must not get the texture of the bark once there is one. |
+| 2026-12-22 | The nodes came before materials. | What sits on bark decides which materials are needed. |

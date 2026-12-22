@@ -1197,20 +1197,30 @@ mod tests {
                 let Some(parent) = part.parent.map(|i| &p.parts[i as usize]) else {
                     continue;
                 };
-                let on = p.sample(parent, part.place).unwrap();
+                // How far the parent moves there, and how thick it is.
+                let (moves, radius) = match parent.shape {
+                    Shape::Zone(z) => (z.swing, z.radius),
+                    _ => {
+                        let on = p.sample(parent, part.place).unwrap();
+                        (on.swing, on.radius)
+                    }
+                };
                 let swing = match part.shape {
                     Shape::Branch(_) => p.spine(part)[0].swing,
                     Shape::Leaf(l) => l.swing,
                     Shape::Blob(b) => b.swing,
+                    Shape::Mesh(m) => m.swing,
+                    Shape::Zone(z) => z.swing,
+                    // The mesh takes theirs from the bark that they sit on.
                     _ => continue,
                 };
                 let gap = if part.phase == parent.phase {
-                    (swing - on.swing).abs()
+                    (swing - moves).abs()
                 } else {
-                    on.swing
+                    moves
                 };
                 assert!(
-                    gap <= (on.radius * 0.5).min(0.02) + 1e-6,
+                    gap <= (radius * 0.5).min(0.02) + 1e-6,
                     "{}: {gap}",
                     example.name
                 );
@@ -1372,7 +1382,19 @@ mod tests {
                 let (position, rotation) = match part.shape {
                     Shape::Leaf(l) => (l.position, l.rotation),
                     Shape::Blob(b) => (b.position, b.rotation),
-                    _ => continue,
+                    Shape::Mesh(m) => (m.position, m.rotation),
+                    Shape::Zone(z) => (z.position, z.rotation),
+                    Shape::Knot(m) | Shape::Fin(m) => {
+                        let all = [m.around, m.size.x, m.size.y, m.roll, part.place];
+                        all.into_iter().for_each(&mut add);
+                        continue;
+                    }
+                    Shape::Shell(range) => {
+                        range.into_iter().for_each(&mut add);
+                        continue;
+                    }
+                    // These have nothing but their parent.
+                    Shape::Branch(_) | Shape::Frond(_) | Shape::Cap => continue,
                 };
                 position.to_array().into_iter().for_each(&mut add);
                 rotation.to_array().into_iter().for_each(&mut add);
@@ -1385,7 +1407,7 @@ mod tests {
             .collect();
         assert_eq!(prints, PRINTS);
     }
-    const PRINTS: [(&str, u64); 10] = [
+    const PRINTS: [(&str, u64); 12] = [
         ("Oak", 14148518037403821084),
         ("Birch", 15311181731509174137),
         ("Spruce", 15646699112219785684),
@@ -1396,5 +1418,7 @@ mod tests {
         ("Low-poly tree", 7083633704951937764),
         ("Toy pine", 13670890498431662896),
         ("Game maple", 8998821161025103001),
+        ("Old stump", 10635727447612020965),
+        ("Sunflower", 12910399767890563192),
     ];
 }

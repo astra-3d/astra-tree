@@ -6,11 +6,11 @@ An open-source editor for trees and plants, for games and film. You connect a fe
 
 It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework in pure Rust, and is the sister of [Astra Terrain](https://github.com/astra-3d/astra-terrain).
 
-![Ten example plants, from realistic to low-poly](docs/images/examples.png)
+![Example plants, from realistic to low-poly](docs/images/examples.png)
 
 ## What it does
 
-- **Six kinds of generators** that grow on each other: Tree, Branch, Vine, Frond, Leaf and Blob, with 22 presets and ten example plants. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **Thirteen kinds of generators** that grow on each other, with 39 presets and twelve example plants: branches, vines, fronds, leaves and blobs; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
 - **One model, five qualities.** Cinematic, High, Medium, Low and Billboard come from the same skeleton, so a plant keeps its shape. The oak has 2.2 million triangles for film and 16 as a billboard.
 - **Cards by a switch.** Set a branch to *cards*, and the program draws its twigs into pictures and uses them instead of leaves. There is nothing to export and import again.
 - **Wind** for the whole plant, each branch and each leaf, stored in the mesh in metres. [docs/wind.md](docs/wind.md) has the formula for your engine.
