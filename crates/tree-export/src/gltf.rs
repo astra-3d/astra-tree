@@ -216,11 +216,14 @@ impl File {
             let normal = png(atlas.size, &atlas.normal);
             let color = self.texture("Cards colour", (PNG, &color), 0);
             Some((color, self.texture("Cards normal", (PNG, &normal), 0)))
-        } else if let (Some(t), Some(pixels)) = (of.texture, of.picture()) {
+        } else if let (Some(t), Some(pixels), Some((end, normal))) =
+            (&of.texture, of.picture(), of.normals())
+        {
             let sampler = usize::from(!t.leaf);
             let color = png(tree_texture::SIZE as u32, &pixels);
             let color = self.texture(&format!("{name} colour"), (PNG, &color), sampler);
-            let normal = ("image/jpeg", t.normal);
+            let kind = if end == "png" { PNG } else { "image/jpeg" };
+            let normal = (kind, &*normal);
             Some((
                 color,
                 self.texture(&format!("{name} normal"), normal, sampler),

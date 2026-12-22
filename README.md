@@ -14,12 +14,12 @@ It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework
 - **One model, five qualities.** Cinematic, High, Medium, Low and Billboard come from the same skeleton, so a plant keeps its shape. The oak has a million triangles for film and 16 as a billboard.
 - **Cards by a switch.** Set a branch to *cards*, and the program draws its twigs into pictures and uses them instead of leaves. There is nothing to export and import again.
 - **Wind** for the whole plant, each branch and each leaf, stored in the mesh in metres. [docs/wind.md](docs/wind.md) has the formula for your engine.
-- **Bark and leaves from photos.** Six barks and eight sets of leaves come with it, made from the free materials of [ambientCG](https://ambientcg.com). A tint gives them the colour you want, and exports bring them along.
+- **Bark and leaves from photos.** Six barks and eight sets of leaves come with it, made from the free materials of [ambientCG](https://ambientcg.com), or take pictures of your own. A tint gives them the colour you want, and exports bring them along.
 - **Low-poly and stylized** plants from the same tools: faceted shading, leaf clouds, cones.
 - **Export** to glTF with all levels in one file, and to OBJ. It also works without a window, for build scripts.
 - **The same plant everywhere.** A model and its seed give the same plant, to the last bit, on every system.
 
-You cannot load pictures of your own yet. [docs/status.md](docs/status.md) says what else is open.
+[docs/status.md](docs/status.md) says what is open.
 
 ## Run
 

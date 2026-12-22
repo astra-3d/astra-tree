@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tree_grow::chance::{salt, share};
 use tree_grow::{Part, Plant, Shape, Vec3};
 use tree_model::{Generator, Kind, Model};
+use tree_texture::Photo;
 
 /// Where a mesh stops growing: more than twenty times a tree for a game, in less than 800 MB.
 pub const MAX_VERTICES: usize = 12_000_000;
@@ -76,7 +77,7 @@ fn billboard(model: &Model, plant: &Plant) -> Mesh {
     out.sections = vec![Section {
         generator: 0,
         surface: Surface::Card,
-        texture: "",
+        texture: None,
         indices: 0..out.indices.len() as u32,
     }];
     out.atlas = Some(atlas);
@@ -252,20 +253,19 @@ fn surface(g: &Generator) -> Surface {
         Kind::Branch | Kind::Vine | Kind::Cap | Kind::Knot => Surface::Bark,
         Kind::Shell | Kind::Fin => Surface::Solid,
         // Photos of leaves are cut out where they are transparent.
-        Kind::Leaf if tree_texture::find(g.choice("texture")).is_some() => Surface::Card,
+        Kind::Leaf if g.texture().is_some() => Surface::Card,
         Kind::Mesh if g.choice("surface") == "solid" => Surface::Solid,
         _ => Surface::Leaf,
     }
 }
 
 /// The texture of a generator. What swells out of bark has that of the bark.
-fn texture(generators: &[Generator], g: &Generator) -> &'static str {
+fn texture(generators: &[Generator], g: &Generator) -> Option<Photo> {
     let on = match g.kind {
         Kind::Cap | Kind::Knot => generators.iter().find(|p| Some(p.id) == g.parent),
         _ => Some(g),
     };
-    on.and_then(|g| tree_texture::find(g.choice("texture")))
-        .map_or("", |t| t.name)
+    on.and_then(Generator::texture)
 }
 
 /// The branches whose ends have a cap.
@@ -387,7 +387,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                     surface(generator)
                 },
                 texture: if pictures.is_some() {
-                    ""
+                    None
                 } else {
                     texture(generators, generator)
                 },
@@ -399,7 +399,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
             out.sections.push(Section {
                 generator: index,
                 surface: Surface::Solid,
-                texture: "",
+                texture: None,
                 indices,
             });
         }
@@ -464,7 +464,8 @@ fn photograph(
         let end = shot.mesh.indices.len() as u32;
         match shot.mesh.sections.last_mut() {
             Some(last)
-                if (last.generator, last.surface, last.texture) == (index, surface, texture) =>
+                if (last.generator, last.surface) == (index, surface)
+                    && last.texture == texture =>
             {
                 last.indices.end = end;
             }
@@ -480,7 +481,7 @@ fn photograph(
             shot.mesh.sections.push(Section {
                 generator: index,
                 surface: Surface::Solid,
-                texture: "",
+                texture: None,
                 indices,
             });
         }
@@ -546,11 +547,8 @@ mod tests {
                 last = m.triangles();
                 assert!(!m.cut);
                 let cards =
-                    (m.sections.iter()).any(|s| s.surface == Surface::Card && s.texture.is_empty());
+                    (m.sections.iter()).any(|s| s.surface == Surface::Card && s.texture.is_none());
                 assert_eq!(cards, m.atlas.is_some());
-                let textures = m.sections.iter().map(|s| s.texture);
-                let known = |t: &str| t.is_empty() || tree_texture::find(t).is_some();
-                assert!(textures.into_iter().all(known));
                 for s in m.sections.iter().filter(|s| s.surface.is_thin()) {
                     for t in m.indices[s.range()].as_chunks::<3>().0 {
                         let normal: Vec3 = (t.iter())

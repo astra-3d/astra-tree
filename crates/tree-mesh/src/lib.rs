@@ -30,6 +30,7 @@ mod skin;
 
 pub use atlas::Atlas;
 pub use build::{MAX_VERTICES, mesh};
+use tree_texture::Photo;
 
 /// A corner of a triangle.
 #[repr(C)]
@@ -90,8 +91,8 @@ pub struct Section {
     pub generator: u32,
     /// What it is made of.
     pub surface: Surface,
-    /// The bundled texture it has, or nothing. Cards without one show [`Mesh::atlas`].
-    pub texture: &'static str,
+    /// The texture it has, or nothing. Cards without one show [`Mesh::atlas`].
+    pub texture: Option<Photo>,
     /// Its range in [`Mesh::indices`].
     pub indices: std::ops::Range<u32>,
 }

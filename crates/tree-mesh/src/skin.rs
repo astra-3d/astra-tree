@@ -15,7 +15,7 @@ pub struct Skin {
     pub length: f32,
     ridges: u32,
     tiling: f32,
-    /// How long a piece of bark is that has the width of the base.
+    /// How long a picture of bark is that goes once around the base.
     square: f32,
 }
 /// A place on bark.
@@ -45,7 +45,7 @@ impl Skin {
             length: branch.length,
             ridges: branch.ridges,
             tiling: bark.tiling,
-            square: TAU * branch.radius,
+            square: TAU * branch.radius / bark.shape,
         }
     }
     /// How much bark repeats over a length of one radius of the tip.

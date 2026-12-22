@@ -15,7 +15,7 @@ impl Paint {
     pub fn of(g: &Generator, key: &str) -> Self {
         let own = g.color(key);
         // A photo brings its own colour, and as much of ours as someone wants.
-        let color = match tree_texture::find(g.choice("texture")) {
+        let color = match g.texture() {
             Some(t) => {
                 let tint = g.number("tint");
                 [0, 1, 2].map(|i| {

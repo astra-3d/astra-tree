@@ -18,6 +18,8 @@ pub struct Bark {
     pub sides: usize,
     slack: f32,
     pub tiling: f32,
+    /// Its picture, width compared to height.
+    pub shape: f32,
     blend: f32,
 }
 impl Bark {
@@ -28,6 +30,7 @@ impl Bark {
             slack: quality.slack() / g.number("detail").max(0.1),
             // A whole number of times, or there is a seam.
             tiling: g.number("tiling").round().max(1.),
+            shape: g.texture().map_or(1., |t| t.wide),
             blend: g.number("blend"),
         }
     }
@@ -97,7 +100,7 @@ impl Bark {
             let slope = (spine[a].radius - spine[b].radius) / ((b - a).max(1) as f32 * step);
             let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| p.rotation * v);
             // Bark that is as wide as it is high at the base.
-            let v = i as f32 * step / around * self.tiling;
+            let v = i as f32 * step / around * self.tiling * self.shape;
             for side in 0..=sides {
                 let u = side as f32 / sides as f32;
                 // The last corner is the first one again, with the other end of the bark.

@@ -1,8 +1,9 @@
 use crate::properties::{Holds, Property, parse_color, properties, property};
-use crate::{Curve, Shared};
+use crate::{Curve, MAX_PICTURES, Picture, Shared};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use tree_texture::Photo;
 
 /// What a generator makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -186,6 +187,9 @@ pub struct Generator {
     /// For a [`Kind::Mesh`], what its parts look like.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<Shared>,
+    /// What it shows where `texture` is `own`. Bark for branches, a leaf for leaves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
     /// Another seed makes other parts in the same style.
     #[serde(default)]
     pub seed: u32,
@@ -219,6 +223,17 @@ impl Generator {
             Some(Holds::Choice(names)) => names[0],
             _ => "",
         }
+    }
+    /// The texture that was chosen, if there is one.
+    pub fn texture(&self) -> Option<Photo> {
+        match self.choice("texture") {
+            "own" => self.picture.as_ref()?.photo().ok(),
+            name => tree_texture::find(name),
+        }
+    }
+    /// Whether it can have a picture of its own, and whether that is one of a leaf.
+    pub fn takes_picture(&self) -> Option<bool> {
+        property(self.kind, "texture").map(|_| self.kind == Kind::Leaf)
     }
     /// A colour in sRGB, or black if the property has none.
     pub fn color(&self, key: &str) -> [u8; 3] {
@@ -356,6 +371,7 @@ impl Model {
             parent: None,
             target: None,
             form: None,
+            picture: None,
             seed: 0,
             hidden: false,
             at: [0.; 2],
@@ -413,6 +429,7 @@ impl Model {
             parent: Some(parent),
             target: None,
             form: None,
+            picture: None,
             seed: id.0,
             hidden: false,
             at,
@@ -582,6 +599,30 @@ impl Model {
             }
         }
     }
+    /// All different pictures in it.
+    pub fn pictures(&self) -> Vec<&Picture> {
+        let mut out: Vec<&Picture> = Vec::new();
+        for picture in self.generators.iter().filter_map(|g| g.picture.as_ref()) {
+            if !out.iter().any(|p| p.is(picture)) {
+                out.push(picture);
+            }
+        }
+        out
+    }
+    /// Files repeat a picture for every generator that has it. In memory it is there once.
+    fn share(&mut self) {
+        let mut all: Vec<Picture> = Vec::new();
+        for picture in self
+            .generators
+            .iter_mut()
+            .filter_map(|g| g.picture.as_mut())
+        {
+            match all.iter().find(|p| *p == picture) {
+                Some(same) => *picture = same.clone(),
+                None => all.push(picture.clone()),
+            }
+        }
+    }
     /// The file format: JSON with only what differs from the defaults.
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("a model has only names and finite numbers")
@@ -602,6 +643,7 @@ impl Model {
         if model.generators.len() > MAX_GENERATORS {
             return Err(ModelError::Hierarchy("there are too many"));
         }
+        model.share();
         model.sort();
         model.check()?;
         Ok(model)
@@ -612,6 +654,9 @@ impl Model {
             return wrong("it does not start with a tree");
         }
         let mut seen = BTreeMap::new();
+        if self.pictures().len() > MAX_PICTURES {
+            return wrong("there are too many pictures");
+        }
         for g in &self.generators {
             if g.id.0 >= self.next || self.next == u32::MAX {
                 return wrong("an id is out of order");
@@ -633,6 +678,11 @@ impl Model {
             }
             if g.form.is_some() && g.kind != Kind::Mesh {
                 return wrong("something else has a mesh of its own");
+            }
+            if let Some(picture) = &g.picture
+                && (g.takes_picture() != Some(picture.is_leaf()) || picture.photo().is_err())
+            {
+                return wrong("a picture in it is damaged");
             }
             if !g.at.iter().all(|v| v.abs() < 1e7) {
                 return wrong("a card is out of reach");

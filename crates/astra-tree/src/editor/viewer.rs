@@ -14,11 +14,10 @@ use glam::camera::rh::{
     proj::directx::{orthographic, perspective},
     view::{look_at_mat4, look_to_mat4},
 };
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tree_mesh::{Atlas, Surface, Vertex};
-use tree_texture::Texture;
+use tree_texture::{Photo, Texture};
 
 /// Where the plant is looked at from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -298,8 +297,8 @@ struct Resources {
     shades: [wgpu::RenderPipeline; 4],
     backdrop: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
-    /// The bundled textures that were needed so far.
-    textures: BTreeMap<&'static str, wgpu::BindGroup>,
+    /// The bundled textures that were needed so far, and those of the plant.
+    textures: Vec<(Photo, wgpu::BindGroup)>,
     repeating: wgpu::Sampler,
     empty: wgpu::BindGroup,
     uploaded: Option<Uploaded>,
@@ -397,7 +396,7 @@ fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) ->
 /// What triangles show.
 enum Shown<'a> {
     Cards(&'a Atlas),
-    Texture(&'static Texture),
+    Texture(&'a Texture),
     Nothing,
 }
 fn pictures(
@@ -630,7 +629,7 @@ impl Resources {
             ],
             backdrop: pipeline("backdrop", Some("behind"), None, true, false),
             empty: pictures((device, queue), &picture_layout, &sampler, Shown::Nothing),
-            textures: BTreeMap::new(),
+            textures: Vec::new(),
             repeating,
             uniforms,
             scene,
@@ -653,16 +652,19 @@ impl Resources {
         }
         let device = &self.device;
         let sections = grown.iter().flat_map(|g| &g.mesh.sections);
-        for texture in sections.filter_map(|s| tree_texture::find(s.texture)) {
-            self.textures.entry(texture.name).or_insert_with(|| {
+        let used: Vec<&Photo> = sections.filter_map(|s| s.texture.as_ref()).collect();
+        (self.textures).retain(|(t, _)| matches!(t, Photo::Bundled(_)) || used.contains(&t));
+        for texture in used {
+            if !self.textures.iter().any(|(t, _)| t == texture) {
                 let sampler = if texture.leaf {
                     &self.sampler
                 } else {
                     &self.repeating
                 };
                 let shown = Shown::Texture(texture);
-                pictures((device, queue), &self.picture_layout, sampler, shown)
-            });
+                let shown = pictures((device, queue), &self.picture_layout, sampler, shown);
+                self.textures.push((texture.clone(), shown));
+            }
         }
         self.uploaded = grown.map(|grown| {
             let mesh = &grown.mesh;
@@ -730,8 +732,10 @@ impl Resources {
             let sections = &uploaded.of.mesh.sections;
             for section in sections.iter().filter(|s| s.surface == surface) {
                 let generator = section.generator;
-                let shown = match self.textures.get(section.texture) {
-                    Some(texture) => texture,
+                let shown = match &section.texture {
+                    Some(texture) => (self.textures.iter())
+                        .find(|(t, _)| t == texture)
+                        .map_or(&self.empty, |(_, shown)| shown),
                     None if surface == Surface::Card => &uploaded.pictures,
                     None => &self.empty,
                 };

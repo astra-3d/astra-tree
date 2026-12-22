@@ -5,7 +5,7 @@ use std::path::Path;
 /// Each crate, with everything of ours that it may use.
 const LAYERS: [(&str, &[&str]); 6] = [
     ("tree-texture", &[]),
-    ("tree-model", &[]),
+    ("tree-model", &["tree-texture"]),
     ("tree-grow", &["tree-model"]),
     ("tree-mesh", &["tree-texture", "tree-model", "tree-grow"]),
     (

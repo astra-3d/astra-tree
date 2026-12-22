@@ -50,6 +50,16 @@ pub fn import(cx: &mut EventCx<'_>, document: Document, id: GeneratorId) {
         Dialog::error(cx, &e);
     }
 }
+/// Asks for the picture of a generator.
+pub fn picture(cx: &mut EventCx<'_>, document: Document, id: GeneratorId) {
+    let mut ask = request(FileDialogMode::Open, "Choose a picture", "Pictures", "png");
+    ask.filters[0].1.extend(["jpg".into(), "jpeg".into()]);
+    if let Some(path) = cx.pick_path(&ask)
+        && let Err(e) = document.picture(id, &path)
+    {
+        Dialog::error(cx, &e);
+    }
+}
 pub fn save(cx: &mut EventCx<'_>, document: Document) {
     match document.file() {
         Some(path) => save_to(cx, document, &path),

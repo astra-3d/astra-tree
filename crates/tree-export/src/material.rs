@@ -1,13 +1,16 @@
 //! What the triangles of a plant are made of, in files.
-use crate::{linear, stored};
+use crate::{linear, png, stored};
+use std::borrow::Cow;
 use tree_mesh::{Mesh, Section, Surface};
-use tree_texture::Texture;
+use tree_texture::Photo;
 
-/// A surface, with a bundled texture or without one.
+/// A surface, with a texture or without one.
 #[derive(Clone)]
 pub struct Material {
     pub surface: Surface,
-    pub texture: Option<&'static Texture>,
+    pub texture: Option<Photo>,
+    /// The name of the texture in files, which no other one has.
+    pub file: String,
     /// The brightest colour of its corners, in light. The picture has it in the file, as
     /// nothing in a file may be brighter than white: corners × this × the bundled picture.
     pub most: [f32; 3],
@@ -24,7 +27,17 @@ pub fn materials(meshes: &[&Mesh]) -> Vec<Material> {
         for (mesh, section) in sections {
             let at = out.iter().position(|m| m.holds(section));
             let at = at.unwrap_or_else(|| {
-                let texture = tree_texture::find(section.texture);
+                let texture = section.texture.clone();
+                // Without spaces, which not every program can read.
+                let name = texture.as_ref().map(|t| t.name.replace(' ', "_"));
+                let name = name.unwrap_or_default();
+                let taken = |file: &String| {
+                    let mut others = out.iter().filter(|m| m.texture != texture);
+                    !file.is_empty() && others.any(|m| m.file.eq_ignore_ascii_case(file))
+                };
+                let more = (2..).map(|i| format!("{name}_{i}"));
+                let mut names = std::iter::once(name.clone()).chain(more);
+                let file = names.find(|n| !taken(n)).unwrap_or_default();
                 let most = if texture.is_some() {
                     [0.02; 3]
                 } else {
@@ -33,6 +46,7 @@ pub fn materials(meshes: &[&Mesh]) -> Vec<Material> {
                 out.push(Material {
                     surface,
                     texture,
+                    file,
                     most,
                 });
                 out.len() - 1
@@ -56,18 +70,28 @@ pub fn lit([r, g, b, light]: [u8; 4]) -> [f32; 3] {
 
 impl Material {
     pub fn holds(&self, section: &Section) -> bool {
-        self.surface == section.surface && self.texture.map_or("", |t| t.name) == section.texture
+        self.surface == section.surface && self.texture == section.texture
     }
-    /// Without spaces, which not every program can read.
     pub fn name(&self) -> String {
         match self.texture {
-            Some(t) => format!("{}_{}", self.surface.name(), t.name.replace(' ', "_")),
+            Some(_) => format!("{}_{}", self.surface.name(), self.file),
             None => self.surface.name().to_string(),
         }
     }
+    /// The end of the name of its normals, and their file.
+    pub fn normals(&self) -> Option<(&'static str, Cow<'static, [u8]>)> {
+        let texture = self.texture.as_ref()?;
+        Some(match texture.normal_file() {
+            Some(file) => ("jpg", file.into()),
+            None => {
+                let size = tree_texture::SIZE as u32;
+                ("png", png(size, &texture.normal_pixels()).into())
+            }
+        })
+    }
     /// The colours of its texture for a file.
     pub fn picture(&self) -> Option<Vec<[u8; 4]>> {
-        let texture = self.texture?;
+        let texture = self.texture.as_ref()?;
         let table = self.most.map(|most| {
             let byte = |v: usize| linear(v as f32 / 255.) * most / texture.level;
             let table: Vec<u8> = (0..256)
@@ -95,7 +119,8 @@ mod tests {
             let most = lit([r, g, b, 255]);
             let of = Material {
                 surface: Surface::Bark,
-                texture: Some(texture),
+                texture: Some(Photo::Bundled(texture)),
+                file: String::new(),
                 most,
             };
             let (mut sum, mut full) = ([0_f64; 3], 0_f64);
@@ -115,5 +140,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Two pictures from files with one name must not take each other's place.
+    #[test]
+    fn own_pictures_keep_apart() {
+        use tree_grow::{Limits, grow};
+        use tree_mesh::{Quality, mesh};
+        use tree_model::{Kind, Model, Picture};
+        let file = |c: u8| png(4, &[[c, c / 2, c / 3, 255]; 16]);
+        let mut m = Model::new("");
+        let trunk = m.add(Kind::Branch, "", m.root()).unwrap();
+        let bough = m.add(Kind::Branch, "", trunk).unwrap();
+        for (id, c) in [(trunk, 200), (bough, 90)] {
+            let g = m.generator_mut(id).unwrap();
+            g.picture = Some(Picture::read("Bark.png", false, &file(c)).unwrap());
+            g.set_choice("texture", "own");
+        }
+        let text = m.to_json();
+        let read = Model::from_json(&text).unwrap();
+        assert_eq!(read, m);
+        let plant = grow(&read, Limits::default());
+        let mesh = mesh(&read, &plant, Quality::Low);
+        let names: Vec<_> = materials(&[&mesh, &mesh])
+            .iter()
+            .map(Material::name)
+            .collect();
+        assert_eq!(names, ["Bark_Bark", "Bark_Bark_2"]);
+        let files: Vec<_> = crate::obj(&mesh, "", "x")
+            .into_iter()
+            .map(|f| f.0)
+            .collect();
+        assert!(files.contains(&"x_Bark.png".to_string()));
+        assert!(files.contains(&"x_Bark_2_normal.png".to_string()));
+        // A leaf's picture on bark, and one that is broken.
+        let leaf = text.replacen(
+            "\"name\": \"Bark.png\"",
+            "\"name\": \"\", \"leaf\": true",
+            1,
+        );
+        assert!(leaf != text && Model::from_json(&leaf).is_err());
+        let broken = text.replacen("\"png\": \"iVBO", "\"png\": \"iVBA", 1);
+        assert!(broken != text && Model::from_json(&broken).is_err());
     }
 }

@@ -12,5 +12,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+libm.workspace = true
 png = "0.18.1"
 zune-jpeg = { version = "0.5.17", default-features = false, features = ["std", "neon", "x86"] }

@@ -57,8 +57,8 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Cards | Planes | `planes` | 1 | 1 to 3 |  | Pictures that cross each other in every card. Only when `cards` is far or always. |
 | Cards | Faces | `faces` | branch | branch, viewer |  | Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how. Only when `cards` is far or always. |
 | Wind | Swing | `swing` | 0.12 | 0 to 1 |  | How far the tip swings at full wind, as a share of the length. Thick branches swing less by themselves. |
-| Look | Texture | `texture` | plain | plain, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, or a plain colour. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is furrowed or plated or scaly or ridged or smooth or patchy. |
+| Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, a plain colour, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy. |
 | Look | Colour | `color` | #6e5741 | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. |
 
@@ -78,8 +78,8 @@ In the library: Climber, Lianas.
 | Segments | Sides | `sides` | 8 | 3 to 64 |  | Sides of the cross-section at high quality. |
 | Segments | Detail | `detail` | 1× | 0.1 to 8 |  | Length segments: a higher value follows bends more closely. |
 | Segments | Bark tiling | `tiling` | 1 | 0.1 to 20 |  | How often the bark repeats around the base. |
-| Look | Texture | `texture` | plain | plain, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, or a plain colour. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is furrowed or plated or scaly or ridged or smooth or patchy. |
+| Look | Texture | `texture` | plain | plain, own, furrowed, plated, scaly, ridged, smooth, patchy |  | Bark from photos, a plain colour, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or furrowed or plated or scaly or ridged or smooth or patchy. |
 | Look | Colour | `color` | #6e5741 | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. |
 
@@ -128,8 +128,8 @@ In the library: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Nee
 | Shape | Droop | `droop` | 15° | -180 to 180 | ± | How far the leaf bends down towards its tip. |
 | Orientation | Face the sky | `sky` | 0.5 | 0 to 1 |  | Turns the upper side towards the light. |
 | Shape | Stalk | `stalk` | 0.1 | 0 to 2 |  | Distance to the surface of the branch, as a share of the size. |
-| Look | Texture | `texture` | drawn | drawn, oak, dry oak, maple, ivy, round, toothed, long, spray |  | Leaves from photos, or drawn with the outline above. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is oak or dry oak or maple or ivy or round or toothed or long or spray. |
+| Look | Texture | `texture` | drawn | drawn, own, oak, dry oak, maple, ivy, round, toothed, long, spray |  | Leaves from photos, drawn with the outline above, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or oak or dry oak or maple or ivy or round or toothed or long or spray. |
 | Look | Colour | `color` | #55803a | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.3 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |

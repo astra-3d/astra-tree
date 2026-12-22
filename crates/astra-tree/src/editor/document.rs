@@ -12,14 +12,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tree_mesh::Quality;
 use tree_model::presets::PRESETS;
-use tree_model::{Form, GeneratorId, Kind, Model, ModelError};
+use tree_model::{Form, GeneratorId, Kind, MAX_PICTURES, Model, ModelError, Picture};
 
 /// Changes of one setting that follow each other this quickly are one step to undo.
 const GESTURE: Duration = Duration::from_millis(700);
 /// Steps that can be undone. A model takes a few kilobytes.
 const STEPS: usize = 300;
-/// Far more than a model with every setting changed.
-const LARGEST_FILE: u64 = 64 << 20;
+/// Room for a model with as many pictures and meshes as anyone needs.
+const LARGEST_FILE: u64 = 256 << 20;
 
 /// The model at one time, and the file it belongs to.
 #[derive(Clone)]
@@ -243,6 +243,31 @@ impl Document {
         });
         Ok(())
     }
+    /// Gives a generator a picture for its bark or leaves. The model keeps a copy of it.
+    pub fn picture(self, id: GeneratorId, path: &Path) -> Result<(), String> {
+        let model = self.model.get_untracked();
+        let leaf = model.generator(id).and_then(|g| g.takes_picture());
+        let Some(leaf) = leaf else {
+            return Ok(());
+        };
+        if model.pictures().len() >= MAX_PICTURES {
+            return Err(format!(
+                "{MAX_PICTURES} different pictures are the most for a model"
+            ));
+        }
+        let file = bytes(path)?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let picture = Picture::read(&name, leaf, &file);
+        let picture = picture.map_err(|e| format!("{}: {e}", path.display()))?;
+        self.step(|m| {
+            if let Some(g) = m.generator_mut(id) {
+                g.picture = Some(picture);
+                g.set_choice("texture", "own");
+            }
+            Ok(())
+        });
+        Ok(())
+    }
     /// What a reference could repeat.
     pub fn targets(self, id: GeneratorId) -> Vec<(GeneratorId, String)> {
         let mut model = (*self.model.get_untracked()).clone();
@@ -458,7 +483,12 @@ impl Document {
     }
     pub fn save(self, path: &Path) -> Result<(), String> {
         let model = self.model.get_untracked();
-        write(path, model.to_json().as_bytes())?;
+        let text = model.to_json();
+        if text.len() as u64 > LARGEST_FILE {
+            // It could not be opened again.
+            return Err("the pictures and meshes in this model are too large to save".into());
+        }
+        write(path, text.as_bytes())?;
         batch(|| {
             self.saved.set(model);
             self.file.set(Some(path.into()));
@@ -470,13 +500,16 @@ impl Document {
 }
 
 /// Reads a file, unless it is far too large.
-fn text(path: &Path) -> Result<String, String> {
+fn bytes(path: &Path) -> Result<Vec<u8>, String> {
     let named = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let size = std::fs::metadata(path).map_err(|e| named(&e))?.len();
     if size > LARGEST_FILE {
         return Err(named(&"this file is too large"));
     }
-    std::fs::read_to_string(path).map_err(|e| named(&e))
+    std::fs::read(path).map_err(|e| named(&e))
+}
+fn text(path: &Path) -> Result<String, String> {
+    String::from_utf8(bytes(path)?).map_err(|_| format!("{}: this is no text", path.display()))
 }
 /// Reads a model from a file.
 pub fn read(path: &Path) -> Result<Model, String> {
@@ -587,6 +620,37 @@ mod tests {
     }
     fn count(d: Document) -> usize {
         d.model.with(|m| m.generators().len())
+    }
+
+    #[test]
+    fn pictures_come_from_files() {
+        let folder = std::env::temp_dir().join(format!("astra-tree-own-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (bark, model) = (folder.join("bark.png"), folder.join("model.astree"));
+        let photo = concat!(env!("CARGO_MANIFEST_DIR"), "/../tree-texture/files/oak.png");
+        std::fs::copy(photo, &bark).unwrap();
+        let d = oak();
+        let before = d.model.get();
+        let ids: Vec<_> = before.generators().iter().map(|g| (g.id, g.kind)).collect();
+        for &(id, kind) in &ids {
+            d.picture(id, &bark).unwrap();
+            let model = d.model.get();
+            let g = model.generator(id).unwrap();
+            assert_eq!(g.texture().is_some(), kind != Kind::Tree);
+        }
+        assert_eq!(d.model.get().pictures().len(), ids.len() - 1);
+        d.save(&model).unwrap();
+        let again = read(&model).unwrap();
+        assert_eq!(again, *d.model.get());
+        // One for the bark of all branches, one for the leaves.
+        assert_eq!(again.pictures().len(), 2);
+        std::fs::write(&bark, "no picture").unwrap();
+        let now = d.model.get();
+        assert!(d.picture(ids[1].0, &bark).unwrap_err().contains("bark.png"));
+        assert!(Rc::ptr_eq(&d.model.get(), &now));
+        (1..ids.len()).for_each(|_| d.apply(Edit::Undo));
+        assert_eq!(d.model.get(), before);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

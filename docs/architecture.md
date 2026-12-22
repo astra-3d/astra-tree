@@ -28,8 +28,8 @@ A crate knows only the ones above it in this picture, which `crates/astra-tree/t
 
 | Crate | Owns | Uses |
 |---|---|---|
-| `tree-texture` | the bundled pictures of bark and leaves, and how to read them. Used by the last three; not in the picture above | png, zune-jpeg |
-| `tree-model` | the document, properties, curves, presets, examples, file format | serde |
+| `tree-texture` | the bundled pictures of bark and leaves, and how to read them. Used by all but `tree-grow`; not in the picture above | png, zune-jpeg, libm |
+| `tree-model` | the document, properties, curves, presets, examples, file format, pictures and meshes from files | serde, base64 |
 | `tree-grow` | the skeleton: where parts are, which way they point, how thick they are, how far they swing | glam, libm |
 | `tree-mesh` | triangles at five qualities, pictures of cards, shade, normals, wind in corners | glam, libm |
 | `tree-export` | glTF and OBJ | serde_json, png |
@@ -107,7 +107,7 @@ The window comes from Astra Terrain: title bar, toolbar, **library** at the left
 
 **The viewport** draws a sun with a soft shadow map, light from sky and ground, light through leaves, cards with smooth edges (alpha to coverage, four samples), a ground with a grid of metres, and the wind of `wind.md`. Its shaders read the same corners that are exported.
 
-**Textures.** A bundled picture is divided by the mean colour of its photo. Corners carry the colour, from the photo or tinted, and what is seen is corner × picture ÷ level. So one picture serves every colour, and shade and wind stay in the corners. In a file nothing may be brighter than white, so an export multiplies the picture with the brightest colour of its corners and divides the corners by it. Sections of a mesh say which texture they have.
+**Textures.** A bundled picture is divided by the mean colour of its photo. Corners carry the colour, from the photo or tinted, and what is seen is corner × picture ÷ level. So one picture serves every colour, and shade and wind stay in the corners. In a file nothing may be brighter than white, so an export multiplies the picture with the brightest colour of its corners and divides the corners by it. Sections of a mesh say which texture they have. Pictures of people are made the same way when a model is read: checked for size before memory is taken, made smaller, divided by their mean, with normals guessed from their brightness.
 
 ## Without a window
 

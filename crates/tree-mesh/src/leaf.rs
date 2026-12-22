@@ -5,7 +5,7 @@ use std::f32::consts::PI;
 use tree_grow::chance::{salt, share};
 use tree_grow::{Frond, Leaf, Part, Plant, Quat, Vec3};
 use tree_model::{Curve, Generator};
-use tree_texture::{LEAVES, Texture};
+use tree_texture::{LEAVES, Photo};
 
 /// One row of an outline: a place on the rib, and the edge beside it, as a share of half the
 /// width and of the length.
@@ -84,14 +84,14 @@ pub struct LeafMaker {
     flat: bool,
     flutter: f32,
     /// Its photos, which are cards that bend.
-    photo: Option<&'static Texture>,
+    photo: Option<Photo>,
 }
 impl LeafMaker {
     pub fn new(g: &Generator, quality: Quality) -> Self {
         let name = g.choice("outline");
         let full = outline(name);
         let whole = g.choice("style") != "folded";
-        let photo = tree_texture::find(g.choice("texture"));
+        let photo = g.texture();
         if photo.is_some() {
             let steps = match quality {
                 Quality::Cinematic if whole => 6,
@@ -133,10 +133,10 @@ impl LeafMaker {
     pub fn add(&self, out: &mut Mesh, paint: &Paint, part: &Part, leaf: &Leaf, larger: f32) {
         let [side, up, along] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| leaf.rotation * v);
         // There is room beside a leaf in its picture.
-        let room = self.photo.map_or(1., |t| t.wide);
+        let room = self.photo.as_ref().map_or(1., |t| t.wide);
         let (half, length) = (leaf.size.x * larger * 0.5 / room, leaf.size.y * larger);
         let pick = (share(part.key, salt("photo")) * (LEAVES * LEAVES) as f32) as usize;
-        let picture = |u: f32, t: f32| match self.photo {
+        let picture = |u: f32, t: f32| match &self.photo {
             Some(_) => {
                 let row = LEAVES - 1 - pick / LEAVES;
                 [

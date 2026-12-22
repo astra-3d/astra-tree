@@ -6,7 +6,7 @@ use super::{Panels, close_button, icons, strip_button};
 use astra::layout::Align;
 use astra::nodegraph::Edit;
 use astra::reactive::{Signal, effect, memo, signal, untrack};
-use astra::ui::Element;
+use astra::ui::{Element, EventCx};
 use astra::widgets::{
     ColorPicker, ComboBox, Curve as Plot, CurveEditor, Dynamic, Flex, Icon, NumberField,
     ScrollArea, Slider, TextField,
@@ -243,6 +243,9 @@ fn sheet(
         let mut rows = Vec::new();
         for p in items {
             rows.push(row(document, g, p, open, sizes));
+            if p.key == "texture" && g.choice(p.key) == "own" {
+                rows.push(picture(document, g, sizes));
+            }
             for which in [Which::Across, Which::Along] {
                 if curves.contains(&(p.key, which)) {
                     rows.extend(plot(document, g, p, which));
@@ -267,8 +270,32 @@ fn form(document: Document, g: &Generator, sizes: Sizes) -> Element {
     let id = g.id;
     let name = g.form.as_ref().map(|f| f.name.clone());
     let name = name.unwrap_or_else(|| "Choose an OBJ file…".into());
+    let ask = move |cx: &mut EventCx<'_>| super::files::import(cx, document, id);
+    from_file("Mesh", "Choose a mesh from a file", name, ask, sizes)
+}
+/// The same for a picture of bark or a leaf.
+fn picture(document: Document, g: &Generator, sizes: Sizes) -> Element {
+    let id = g.id;
+    let name = g.picture.as_ref().map(|p| p.name().to_string());
+    let name = name.unwrap_or_else(|| "Choose a picture…".into());
+    let about = if g.takes_picture() == Some(true) {
+        "Choose a PNG of one leaf, stalk down, with nothing around it"
+    } else {
+        "Choose a PNG or JPEG of bark that repeats"
+    };
+    let ask = move |cx: &mut EventCx<'_>| super::files::picture(cx, document, id);
+    from_file("Picture", about, name, ask, sizes)
+}
+/// A button with the name of a file, which asks for another.
+fn from_file(
+    label: &'static str,
+    about: &'static str,
+    name: String,
+    ask: impl Fn(&mut EventCx<'_>) + 'static,
+    sizes: Sizes,
+) -> Element {
     let button = Press::new(
-        "Choose a mesh from a file",
+        about,
         Size::new(100., 22.),
         move |pen, state| {
             let r = pen.rect();
@@ -279,9 +306,9 @@ fn form(document: Document, g: &Generator, sizes: Sizes) -> Element {
             let room = r.width() - 16.;
             pen.fit(r.x() + 8., r.center().y, room, &name, Face::Ui, ink);
         },
-        move |cx| super::files::import(cx, document, id),
+        ask,
     );
-    labelled("Mesh", button.tip(), sizes)
+    labelled(label, button.tip(), sizes)
 }
 
 /// What a reference repeats.

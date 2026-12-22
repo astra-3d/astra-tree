@@ -58,9 +58,18 @@ One per model, cannot be deleted. **Scale** resizes everything. **Shading** *fac
 
 **Cards** turn the branch with all that grows on it into a picture: *never*, *far* (Medium and below) or *always*. *Pictures* is how many different ones there are, *Planes* how many cross in each. **Faces** *viewer* makes cards that a shader turns to the camera ([wind.md](wind.md#cards-that-face-the-viewer)). See [architecture.md](architecture.md#meshes).
 
-**Texture** gives it one of six barks from photos; *Bark tiling* says how often it repeats around the base, and *Tint* how much of your own colour it gets. Thick trunks need 2 or more, or the furrows look too large. *Plain* has only the colour, which suits low-poly plants.
+**Texture** gives it one of six barks from photos; *Bark tiling* says how often it repeats around the base, and *Tint* how much of your own colour it gets. Thick trunks need 2 or more, or the furrows look too large. *Plain* has only the colour, which suits low-poly plants. *Own* takes a picture of yours.
 
 Presets: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Facing cards, Fiddlehead, Stalks.
+
+### Pictures of your own
+
+Set *Texture* to *own* and choose a file below it.
+
+- **Bark**: a PNG or JPEG. It repeats, so its left and right edges have to fit together, and its upper and lower ones; libraries call that *tileable* or *seamless*. It can be higher than wide.
+- **A leaf**: a PNG of one leaf with its stalk down and nothing around it. The free space is cut off. It is used four times, twice mirrored.
+
+The model keeps a copy, so you can send it to others as one file. The copy is at most 1024 pixels long and holds only the pixels: a photo from a phone also says where it was taken, and that is left out. The relief is guessed from what is light and dark. A model can hold 32 different pictures.
 
 ## Vine
 
@@ -78,7 +87,7 @@ Presets: Blade, Palm frond, Banana leaf.
 
 **Outline** is one of seven shapes made for this program: oval, lance, drop, heart, oak, maple, needle. **Made of** chooses how much it costs: the full outline (10 to 20 triangles), four folded triangles, one card, two crossed cards, or one card that *faces* the viewer, with a picture of the outline. **Fold** and **Droop** bend it; **Face the sky** turns its upper side to the light.
 
-**Texture** takes a photo instead of the outline: four different leaves of one kind, on a sheet that bends with fold and droop. That costs 2 to 12 triangles for a leaf, less than most outlines. *Tint* colours them.
+**Texture** takes a photo instead of the outline: four different leaves of one kind, on a sheet that bends with fold and droop. That costs 2 to 12 triangles for a leaf, less than most outlines. *Tint* colours them. *Own* takes a picture of yours.
 
 Presets: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves.
 

@@ -29,3 +29,5 @@
 | 2026-12-22 | Bare wood is a section of its own. | It must not get the texture of the bark around it. |
 | 2026-12-22 | Thin triangles face the way of their normals, one by one. | glTF turns normals around on the back, so leaves that were wound the other way came out dark in other programs. |
 | 2026-12-22 | Pictures of cards are drawn four at a time. | They do not depend on each other, so the result is the same. More at once would need too much memory. |
+| 2026-12-22 | Pictures of people are kept inside the model, as a small PNG with only the pixels. | A model stays one file. Photos can say where they were taken, which must not travel along unseen. |
+| 2026-12-22 | One picture is enough: relief is guessed from brightness. | Most people have a photo, not a set of maps. It is wrong for dark spots, which look like holes. |

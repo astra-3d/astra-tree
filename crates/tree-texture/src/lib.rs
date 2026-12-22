@@ -1,8 +1,9 @@
-//! Pictures of bark and leaves that come with the program.
+//! Pictures of bark and leaves: those that come with the program, and those of people.
 //!
 //! # Owns
 //!
 //! - The files, from ambientCG (CC0); `files/README.md` says which.
+//! - Reading pictures that people bring along ([`shrink`], [`Texture::own`]).
 //! - What a mesh, a viewer and an export have to know about them.
 //!
 //! # Does not own
@@ -15,7 +16,13 @@
 //! any other. What is seen is the colour of a corner × the picture ÷ [`Texture::level`], in
 //! light, not in sRGB.
 
-use std::sync::OnceLock;
+mod own;
+
+pub use own::shrink;
+
+use std::borrow::Cow;
+use std::ops::Deref;
+use std::sync::{Arc, OnceLock};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 
@@ -27,32 +34,81 @@ pub const LEAVES: usize = 2;
 /// A picture with its normals.
 pub struct Texture {
     /// What settings call it.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// Leaves with nothing around them, or bark that repeats.
     pub leaf: bool,
     /// The colour that the photo has on average, in sRGB.
     pub mean: [u8; 3],
     /// How bright the mean is in the picture, from 0 to 1.
     pub level: f32,
-    /// Width of a leaf compared to its length. 1 for bark.
+    /// Width compared to the height, of a leaf or of a picture of bark.
     pub wide: f32,
-    /// A JPEG for bark, a PNG with transparency for leaves.
-    pub color: &'static [u8],
-    /// Normals as a JPEG: to the right, up and out.
-    pub normal: &'static [u8],
+    source: Source,
     pixels: OnceLock<Vec<Vec<[u8; 4]>>>,
+}
+
+enum Source {
+    Files {
+        /// A JPEG for bark, a PNG with transparency for leaves.
+        color: &'static [u8],
+        /// Normals as a JPEG: to the right, up and out.
+        normal: &'static [u8],
+    },
+    Own {
+        color: Vec<[u8; 4]>,
+        normal: Vec<[u8; 4]>,
+    },
+}
+
+/// A texture that many things can hold.
+#[derive(Clone)]
+pub enum Photo {
+    /// One that comes with the program.
+    Bundled(&'static Texture),
+    /// One of a model.
+    Own(Arc<Texture>),
+}
+impl Deref for Photo {
+    type Target = Texture;
+    fn deref(&self) -> &Texture {
+        match self {
+            Self::Bundled(t) => t,
+            Self::Own(t) => t,
+        }
+    }
+}
+impl PartialEq for Photo {
+    fn eq(&self, other: &Self) -> bool {
+        if std::ptr::eq(&raw const **self, &raw const **other) {
+            return true;
+        }
+        match (&self.source, &other.source) {
+            (Source::Own { color: a, .. }, Source::Own { color: b, .. }) => {
+                self.name == other.name && self.mean == other.mean && a == b
+            }
+            _ => false,
+        }
+    }
+}
+impl Eq for Photo {}
+impl std::fmt::Debug for Photo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Photo({:?})", self.name)
+    }
 }
 
 macro_rules! texture {
     ($name:literal, $file:literal, $end:literal, $mean:expr, $level:literal, $wide:literal) => {
         Texture {
-            name: $name,
+            name: Cow::Borrowed($name),
             leaf: $wide < 1.,
             mean: $mean,
             level: $level,
             wide: $wide,
-            color: include_bytes!(concat!("../files/", $file, ".", $end)),
-            normal: include_bytes!(concat!("../files/", $file, "_normal.jpg")),
+            source: Source::Files {
+                color: include_bytes!(concat!("../files/", $file, ".", $end)),
+                normal: include_bytes!(concat!("../files/", $file, "_normal.jpg")),
+            },
             pixels: OnceLock::new(),
         }
     };
@@ -97,26 +153,32 @@ pub static ALL: [Texture; 14] = [
     texture!("spray", "spray", "png", [0x49, 0x6E, 0x38], 0.2322, 0.398),
 ];
 
-/// The texture with this name. `None` also for the names that mean no texture.
-pub fn find(name: &str) -> Option<&'static Texture> {
-    ALL.iter().find(|t| t.name == name)
+/// The bundled texture with this name. `None` also for the names that mean no texture.
+pub fn find(name: &str) -> Option<Photo> {
+    ALL.iter().find(|t| t.name == name).map(Photo::Bundled)
 }
 
 impl Texture {
-    /// The type of [`Texture::color`], for files.
-    pub fn mime(&self) -> &'static str {
-        if self.leaf { "image/png" } else { "image/jpeg" }
-    }
     /// Its colours in sRGB, in rows from the top.
     pub fn color_pixels(&self) -> Vec<[u8; 4]> {
-        match self.pixels().first() {
-            Some(pixels) => pixels.clone(),
-            None => unpack(self.color),
+        match (&self.source, self.pixels().first()) {
+            (Source::Own { color, .. }, _) | (_, Some(color)) => color.clone(),
+            (Source::Files { color, .. }, None) => unpack(color),
         }
     }
     /// Its normals, in rows from the top.
     pub fn normal_pixels(&self) -> Vec<[u8; 4]> {
-        unpack(self.normal)
+        match &self.source {
+            Source::Own { normal, .. } => normal.clone(),
+            Source::Files { normal, .. } => unpack(normal),
+        }
+    }
+    /// Its normals as the JPEG that they come in, if they do.
+    pub fn normal_file(&self) -> Option<&'static [u8]> {
+        match self.source {
+            Source::Files { normal, .. } => Some(normal),
+            Source::Own { .. } => None,
+        }
     }
     /// The pixels of a picture of leaves, in rows from the top: first at full size, then at
     /// half of the size before. Bark gives nothing.
@@ -125,7 +187,10 @@ impl Texture {
             if !self.leaf {
                 return Vec::new();
             }
-            let mut levels = vec![unpack(self.color)];
+            let mut levels = vec![match &self.source {
+                Source::Own { color, .. } => color.clone(),
+                Source::Files { color, .. } => unpack(color),
+            }];
             let mut side = SIZE;
             while side > 8 {
                 let last = &levels[levels.len() - 1];
@@ -174,13 +239,16 @@ mod tests {
     #[test]
     fn files_are_what_they_should_be() {
         for t in &ALL {
-            assert!(t.normal.starts_with(&[0xFF, 0xD8]), "{}", t.name);
+            let Source::Files { color, normal } = t.source else {
+                panic!("all of them are bundled");
+            };
+            assert!(normal.starts_with(&[0xFF, 0xD8]), "{}", t.name);
             assert_eq!(t.normal_pixels().len(), SIZE * SIZE, "{}", t.name);
             assert_eq!(t.color_pixels().len(), SIZE * SIZE, "{}", t.name);
             assert!((0.05..=1.).contains(&t.level) && t.wide > 0.);
             assert_eq!(ALL.iter().filter(|o| o.name == t.name).count(), 1);
             if !t.leaf {
-                assert!(t.color.starts_with(&[0xFF, 0xD8]), "{}", t.name);
+                assert!(color.starts_with(&[0xFF, 0xD8]), "{}", t.name);
                 assert!(t.pixels().is_empty());
                 continue;
             }

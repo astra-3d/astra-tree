@@ -125,7 +125,7 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
     };
     let mut samples = vec![empty; wide * tall];
     let sections = shot.mesh.sections.iter().flat_map(|s| {
-        let photo = tree_texture::find(s.texture).filter(|t| t.leaf);
+        let photo = s.texture.as_deref().filter(|t| t.leaf);
         let triangles = shot.mesh.indices[s.range()].as_chunks::<3>().0;
         triangles.iter().map(move |t| (t, photo))
     });

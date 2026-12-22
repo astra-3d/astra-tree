@@ -131,11 +131,11 @@ pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed", "facing"];
 pub const SURFACES: &[&str] = &["solid", "thin"];
 /// Values of `texture` for bark. The first is none.
 pub const BARKS: &[&str] = &[
-    "plain", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
+    "plain", "own", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
 ];
 /// Values of `texture` for leaves. The first is none, but the outline.
 pub const PHOTOS: &[&str] = &[
-    "drawn", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+    "drawn", "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
 ];
 /// Values of `faces`: whether cards stand still.
 pub const FACES: &[&str] = &["branch", "viewer"];
@@ -1242,7 +1242,7 @@ const BARK_LOOK: [Property; 4] = [
     Property::of(
         (LOOK, "texture", "Texture"),
         Holds::Choice(BARKS),
-        "Bark from photos, or a plain colour.",
+        "Bark from photos, a plain colour, or a picture of your own.",
     ),
     Property::number(
         (LOOK, "tint", "Tint"),
@@ -1253,7 +1253,9 @@ const BARK_LOOK: [Property; 4] = [
     )
     .only(
         "texture",
-        &["furrowed", "plated", "scaly", "ridged", "smooth", "patchy"],
+        &[
+            "own", "furrowed", "plated", "scaly", "ridged", "smooth", "patchy",
+        ],
     ),
     Property::of(
         (LOOK, "color", "Colour"),
@@ -1304,7 +1306,7 @@ const LEAF_LOOK: [Property; 6] = [
     Property::of(
         (LOOK, "texture", "Texture"),
         Holds::Choice(PHOTOS),
-        "Leaves from photos, or drawn with the outline above.",
+        "Leaves from photos, drawn with the outline above, or a picture of your own.",
     ),
     Property::number(
         (LOOK, "tint", "Tint"),
@@ -1316,7 +1318,7 @@ const LEAF_LOOK: [Property; 6] = [
     .only(
         "texture",
         &[
-            "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+            "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
         ],
     ),
     Property::of(
