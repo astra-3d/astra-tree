@@ -686,7 +686,7 @@ fn block_oak() -> Model {
     let mut ids = vec![m.root()];
     let g = m.generator_mut(ids[0]).expect("every model has one");
     g.set_choice("shading", "blocks");
-    for (key, value) in [("block", 0.11), ("sway", 0.015), ("ragged", 0.9)] {
+    for (key, value) in [("block", 0.17), ("sway", 0.015), ("ragged", 0.2)] {
         g.set_number(key, value);
     }
     for (kind, name, on, choices, numbers) in BLOCK_OAK {

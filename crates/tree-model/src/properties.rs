@@ -180,7 +180,7 @@ const TREE: [Property; 10] = [
         0.2,
         (0.02, 2.0),
         (2, " m"),
-        "Edges of the cubes. A plant has at most 200 along its longest side.",
+        "Edges of the cubes at high quality: half of it for Cinematic, larger ones for Medium and Low. A plant has at most 200 along its longest side.",
     )
     .only("shading", &["blocks"]),
     Property::number(

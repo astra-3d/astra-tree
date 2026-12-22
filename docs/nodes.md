@@ -44,6 +44,8 @@ One per model, cannot be deleted. **Scale** resizes everything. **Style** is *sm
 
 Turns the whole plant into cubes that stand on a grid from the ground up, so they fit the grid of a voxel world with the same **Block size**. A cube is filled when there is enough surface in it, which **Fullness** decides, and gets the colour of whatever fills most of it. Hollows inside are left out. Neighbours move together in the wind, so no gaps open. **Ragged leaves** adds single cubes to the edge of the foliage and **Block tones** gives each cube its own shade. **Block faces** are *worn*, with bevelled edges and the grain of wood or leaves from a picture, or *plain*; plain ones show 0 to 1 of a texture, for games that put their own pictures on blocks.
 
+The size of the blocks is that of High, with faces of neighbours joined where they look alike, for games. Medium and Low have blocks 1.5 and 2.5 times as large; Cinematic has blocks half as large, each with faces of its own. The Block oak has 19,000 triangles at High.
+
 Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: see the example Block oak.
 
 ## Branch

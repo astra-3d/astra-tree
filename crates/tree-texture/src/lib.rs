@@ -32,7 +32,7 @@ pub const SIZE: usize = 1024;
 pub const LEAVES: usize = 2;
 
 /// Faces of cubes along each side of a picture of them.
-pub const FACES: usize = 4;
+pub const FACES: usize = 8;
 
 /// A picture with its normals.
 pub struct Texture {

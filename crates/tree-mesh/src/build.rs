@@ -46,20 +46,26 @@ fn finished(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) ->
         finish(&mut out, model);
         return out;
     }
-    // From everything there is, so that cubes are the same at every quality but the lowest.
+    // From everything there is, so that a plant keeps its shape at every quality.
     let mut out = build(model, plant, Quality::High, false);
     if out.indices.is_empty() {
         return out;
     }
     let shade = root.number("ambient");
     shade::ambient(&mut out, shade);
-    let larger = if quality == Quality::Low { 2. } else { 1. };
+    let larger = match quality {
+        Quality::Cinematic => 0.5,
+        Quality::High | Quality::Billboard => 1.,
+        Quality::Medium => 1.5,
+        Quality::Low => 2.5,
+    };
     let style = Style {
         size: root.number("block") * larger,
         fullness: root.number("fullness"),
         ragged: root.number("ragged"),
         tones: root.number("block_tones"),
         shade,
+        join: if quality == Quality::Cinematic { 1 } else { 16 },
         grain: root.choice("faces") == "worn",
     };
     let stuff: Vec<Stuff> = (model.generators().iter())
@@ -584,10 +590,7 @@ mod tests {
             let mut last = 0;
             for quality in Quality::ALL {
                 let m = mesh(&model, &plant, quality);
-                // Cubes stay as they are from Medium on.
-                let cubes = model.generators()[0].choice("shading") == "blocks";
-                let same = cubes && quality > Quality::Medium && m.triangles() == last;
-                assert!(m.triangles() > last || same, "{} {quality:?}", example.name);
+                assert!(m.triangles() > last, "{} {quality:?}", example.name);
                 last = m.triangles();
                 assert!(!m.cut);
                 let cards =

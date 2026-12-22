@@ -34,5 +34,5 @@
 | 2026-12-22 | Canopy is a kind of its own and not a form of Blob. | A blob knows one place; a canopy needs the whole branch with its twigs, and is one skin instead of balls that cut into each other. |
 | 2026-12-22 | Canopies are closed surfaces, seen from outside only. | Turning their triangles one by one, as for leaves, would make holes, and the back is never seen. |
 | 2026-12-22 | Cubes are a style of the whole plant and not a generator. | Trunk and leaves have to become cubes together, and so every plant can be one without being built anew. |
-| 2026-12-22 | Faces of cubes are not joined into larger ones. | Each cube has its own colour and moves in the wind; larger faces would have to give up both. |
 | 2026-12-22 | Edges and grain of cubes are a picture with normals, drawn by our own script. | Real bevels would need many times the triangles. |
+| 2026-12-22 | Faces of cubes are joined, but for Cinematic, where they look alike and move alike. The picture brings the tones of single cubes. | A tree for a game should have 10,000 to 20,000 triangles; one face for each side of a cube took 90,000. |

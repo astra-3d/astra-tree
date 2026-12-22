@@ -11,7 +11,7 @@ Every setting of every kind of generator. A test writes this file from `crates/t
 | Plant | Scale | `scale` | 1× | 0.05 to 20 |  | Makes the whole plant larger or smaller. |
 | Plant | Ground radius | `ground` | 0 m | 0 to 50 |  | Spreads what grows from the ground over a disc of this radius. |
 | Look | Style | `shading` | smooth | smooth, faceted, blocks |  | Smooth for natural plants, faceted for a low-poly look, blocks for a plant made of cubes. |
-| Look | Block size | `block` | 0.2 m | 0.02 to 2 |  | Edges of the cubes. A plant has at most 200 along its longest side. Only when `shading` is blocks. |
+| Look | Block size | `block` | 0.2 m | 0.02 to 2 |  | Edges of the cubes at high quality: half of it for Cinematic, larger ones for Medium and Low. A plant has at most 200 along its longest side. Only when `shading` is blocks. |
 | Look | Fullness | `fullness` | 0.5 | 0 to 1 |  | How little is enough to fill a cube. Lower values leave out thin twigs and single leaves. Only when `shading` is blocks. |
 | Look | Ragged leaves | `ragged` | 0.3 | 0 to 1 |  | How many single cubes stand out of the foliage. Only when `shading` is blocks. |
 | Look | Block faces | `faces` | worn | worn, plain |  | Worn edges with the grain of wood and leaves, or one plain colour. Only when `shading` is blocks. |

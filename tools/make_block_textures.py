@@ -2,7 +2,7 @@
 
 usage: python -I make_block_textures.py OUT
 
-Every picture holds 4 x 4 different faces with worn edges. They are drawn from random numbers with
+Every picture holds 8 x 8 different faces with worn edges, lighter and darker ones. It repeats. They are drawn from random numbers with
 a fixed seed, so nobody else has a right in them. Needs Pillow, numpy and scipy. It prints the
 levels for `crates/tree-texture/src/lib.rs`; the mean is grey, so a plant keeps its own colours.
 """
@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
-SIZE, SIDE = 1024, 4
+SIZE, SIDE = 1024, 8
 CELL = SIZE // SIDE
 
 
@@ -22,12 +22,14 @@ def step(low, high, v):
     return t * t * (3 - 2 * t)
 
 
-def noise(chance, across, along):
+def field(chance, across, along):
     v = gaussian_filter(chance.standard_normal((CELL, CELL)), (along, across), mode="reflect")
     return v / v.std()
 
 
 def face(chance, wood):
+    grain = CELL / 256
+    noise = lambda chance, across, along: field(chance, across * grain, along * grain)
     y, x = (np.mgrid[0:CELL, 0:CELL] + 0.5) / CELL
     wobble = 0.007 * noise(chance, 9, 9)
     edge = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) + wobble
@@ -49,7 +51,8 @@ def face(chance, wood):
     light = light + 0.16 * step(0.03, 0.06, edge) * (1 - step(0.075, 0.12, edge))
     down, right = np.gradient(gaussian_filter(height, 1) * CELL)
     normal = np.stack([-right, down, np.ones_like(right)], -1)
-    return np.clip(light, 0.15, None), normal / np.linalg.norm(normal, axis=-1, keepdims=True)
+    light = light * chance.uniform(0.76, 1.24)
+    return np.clip(light, 0.1, None), normal / np.linalg.norm(normal, axis=-1, keepdims=True)
 
 
 def srgb(v):

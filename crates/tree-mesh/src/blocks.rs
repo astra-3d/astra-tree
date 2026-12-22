@@ -4,6 +4,7 @@
 //! enough surface in it is filled. Neighbours share the wind at their common corners, so no
 //! gaps open between them.
 use crate::{Mesh, Section, Surface, Vertex};
+use std::collections::BTreeMap;
 use tree_grow::Vec3;
 use tree_grow::chance::{child, salt, share, signed};
 use tree_texture::{FACES, find};
@@ -73,6 +74,8 @@ pub struct Style {
     pub tones: f32,
     /// How dark the corners between them are.
     pub shade: f32,
+    /// The most cubes along a face. With 1, every side of a cube is a face of its own.
+    pub join: usize,
     /// Whether they have worn edges and grain.
     pub grain: bool,
 }
@@ -201,6 +204,27 @@ fn open(grid: &mut [u32], count: [usize; 3]) {
     }
 }
 
+/// The corners of a face, all around.
+const CORNERS: [[usize; 2]; 4] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+/// How far joined faces may part from their neighbours in the wind, compared to a cube.
+const GAP: f32 = 0.06;
+
+/// A side of a cube that is seen.
+#[derive(Clone, Copy)]
+struct Face {
+    color: [f32; 4],
+    /// How much light the cubes around leave to each corner.
+    lights: [f32; 4],
+}
+impl Face {
+    /// Whether nobody would see that both have one colour.
+    fn is_like(&self, other: &Self) -> bool {
+        let light = |f: &Self| f.lights.iter().sum::<f32>() / 4.;
+        (0..3).all(|i| (self.color[i] - other.color[i]).abs() < 30.)
+            && (self.color[3] * light(self) - other.color[3] * light(other)).abs() < 60.
+    }
+}
+
 fn build(
     mesh: &Mesh,
     cubes: &[Cube],
@@ -245,14 +269,9 @@ fn build(
         let own = (cubes.iter().enumerate())
             .filter(|(i, c)| c.most.generator == generator && value(c.at) == *i as u32)
             .map(|(_, c)| c);
+        // By side and layer, then by where in that layer they are.
+        let mut faces: BTreeMap<([usize; 2], [usize; 2]), Face> = BTreeMap::new();
         for cube in own {
-            let name = name(first, cube.at);
-            let mut color = cube.most.color.map(|v| v / cube.most.area);
-            let light = 1. + 0.5 * style.tones * signed(name, salt("tone"));
-            let warm = 1. + 0.3 * style.tones * signed(name, salt("warm"));
-            for (c, by) in color.iter_mut().zip([light * warm, light, light / warm]) {
-                *c = (*c * by).min(255.);
-            }
             for side in 0..6 {
                 let (axis, up) = (side / 2, side % 2);
                 let mut front = cube.at;
@@ -261,20 +280,8 @@ fn build(
                     continue;
                 }
                 let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-                let mut normal = [0.; 3];
-                normal[axis] = 2. * up as f32 - 1.;
-                // One of the faces in the picture.
-                let pick = share(child(name, side as u64), salt("face"));
-                let pick = (pick * (FACES * FACES) as f32) as usize;
-                let faces = FACES as f32;
-                let mut lights = [0.; 4];
-                let base = out.vertices.len() as u32;
-                for (i, (du, dv)) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
-                    let mut corner = cube.at;
-                    corner[axis] += up;
-                    corner[u] += du;
-                    corner[v] += dv;
-                    // Cubes that stand in front of the face and touch this corner.
+                // Cubes that stand in front of the face and touch its corners.
+                let lights = CORNERS.map(|[du, dv]| {
                     let beside = |on_u: bool, on_v: bool| {
                         let mut at = front;
                         if on_u {
@@ -290,45 +297,121 @@ fn build(
                         (true, true) => 3.,
                         _ => f32::from(u8::from(a) + u8::from(b) + u8::from(beside(true, true))),
                     };
-                    lights[i] = 1. - style.shade * 0.2 * walls;
-                    let place = Vec3::from(corner.map(|v| v as f32));
-                    let [swing, flutter, phase] = wind(corner);
-                    out.vertices.push(Vertex {
-                        position: ((first + place) * size).to_array(),
-                        normal,
-                        uv: {
-                            // Grain runs up on all four sides.
-                            let (x, y) = if axis == 0 { (dv, du) } else { (du, dv) };
-                            if style.grain {
-                                [
-                                    ((pick % FACES) + x) as f32 / faces,
-                                    ((pick / FACES) + y) as f32 / faces,
-                                ]
-                            } else {
-                                [x as f32, y as f32]
-                            }
-                        },
-                        color: [
-                            color[0].round() as u8,
-                            color[1].round() as u8,
-                            color[2].round() as u8,
-                            (color[3] * lights[i]).round() as u8,
-                        ],
-                        turn: [0.; 2],
-                        wind: [0., swing, flutter, phase],
-                    });
-                }
-                // The edge between the triangles joins the corners that are more alike.
-                let mut quad = if lights[0] + lights[2] >= lights[1] + lights[3] {
-                    [0, 1, 2, 0, 2, 3]
-                } else {
-                    [1, 2, 3, 1, 3, 0]
-                };
-                if up == 0 {
-                    quad.reverse();
-                }
-                out.indices.extend(quad.map(|i| base + i));
+                    1. - style.shade * 0.2 * walls
+                });
+                let color = cube.most.color.map(|v| v / cube.most.area);
+                faces.insert(
+                    ([side, cube.at[axis]], [cube.at[v], cube.at[u]]),
+                    Face { color, lights },
+                );
             }
+        }
+        while let Some((&key, &seed)) = faces.first_key_value() {
+            let ([side, layer], [y, x]) = key;
+            let (axis, up) = (side / 2, side % 2);
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            let corner = |x: usize, y: usize| {
+                let mut corner = [0; 3];
+                corner[axis] = layer + up;
+                corner[u] = x;
+                corner[v] = y;
+                corner
+            };
+            let fits = |x: usize, y: usize| {
+                (faces.get(&(key.0, [y, x]))).is_some_and(|f| f.is_like(&seed))
+            };
+            // Whether all corners along the edges move as the four outer ones let them.
+            let calm = |wide: usize, high: usize| {
+                let ends = CORNERS.map(|[du, dv]| wind(corner(x + du * wide, y + dv * high)));
+                let along = (0..=wide).flat_map(|i| [(i, 0), (i, high)]);
+                let up = (0..=high).flat_map(|i| [(0, i), (wide, i)]);
+                along.chain(up).all(|(i, j)| {
+                    let (s, t) = (i as f32 / wide as f32, j as f32 / high as f32);
+                    let parts = [(1. - s) * (1. - t), s * (1. - t), s * t, (1. - s) * t];
+                    let here = wind(corner(x + i, y + j));
+                    let mix = |k: usize| (0..4).map(|n| parts[n] * ends[n][k]).sum::<f32>();
+                    let phase = (here[2] - mix(2)).abs();
+                    (here[0] - mix(0)).abs() + (here[1] - mix(1)).abs() + here[0] * phase * 6.
+                        < size * GAP
+                })
+            };
+            let (mut wide, mut high) = (1, 1);
+            while wide < style.join && fits(x + wide, y) && calm(wide + 1, 1) {
+                wide += 1;
+            }
+            while high < style.join
+                && (x..x + wide).all(|x| fits(x, y + high))
+                && calm(wide, high + 1)
+            {
+                high += 1;
+            }
+            // One light for all of a larger face, and the mean colour.
+            let mut color = [0.; 4];
+            let mut lights = [0.; 4];
+            let number = (wide * high) as f32;
+            for j in y..y + high {
+                for i in x..x + wide {
+                    let Some(face) = faces.remove(&(key.0, [j, i])) else {
+                        continue;
+                    };
+                    (0..4).for_each(|k| color[k] += face.color[k] / number);
+                    (0..4).for_each(|k| lights[k] += face.lights[k] / number);
+                }
+            }
+            if number > 1. {
+                lights = [lights.iter().sum::<f32>() / 4.; 4];
+            }
+            let name = {
+                let mut at = corner(x, y);
+                at[axis] = layer;
+                name(first, at)
+            };
+            let light = 1. + 0.5 * style.tones * signed(name, salt("tone"));
+            let warm = 1. + 0.3 * style.tones * signed(name, salt("warm"));
+            for (c, by) in color.iter_mut().zip([light * warm, light, light / warm]) {
+                *c = (*c * by).min(255.);
+            }
+            // Where in the picture it starts.
+            let pick = share(child(name, side as u64), salt("face"));
+            let pick = (pick * (FACES * FACES) as f32) as usize;
+            let mut normal = [0.; 3];
+            normal[axis] = 2. * up as f32 - 1.;
+            let base = out.vertices.len() as u32;
+            for (i, [du, dv]) in CORNERS.into_iter().enumerate() {
+                let corner = corner(x + du * wide, y + dv * high);
+                let place = Vec3::from(corner.map(|v| v as f32));
+                let [swing, flutter, phase] = wind(corner);
+                let (du, dv) = (du * wide, dv * high);
+                // Grain runs up on all four sides.
+                let (s, t) = if axis == 0 { (dv, du) } else { (du, dv) };
+                out.vertices.push(Vertex {
+                    position: ((first + place) * size).to_array(),
+                    normal,
+                    uv: if style.grain {
+                        [pick % FACES + s, pick / FACES + t].map(|v| v as f32 / FACES as f32)
+                    } else {
+                        [s as f32, t as f32]
+                    },
+                    color: [
+                        color[0].round() as u8,
+                        color[1].round() as u8,
+                        color[2].round() as u8,
+                        (color[3] * lights[i]).round() as u8,
+                    ],
+                    turn: [0.; 2],
+                    wind: [0., swing, flutter, phase],
+                });
+            }
+            // The edge between the triangles joins the corners that are more alike.
+            let mut quad = if lights[0] + lights[2] >= lights[1] + lights[3] {
+                [0, 1, 2, 0, 2, 3]
+            } else {
+                [1, 2, 3, 1, 3, 0]
+            };
+            if up == 0 {
+                quad.reverse();
+            }
+            out.indices.extend(quad.map(|i| base + i));
         }
         let indices = start..out.indices.len() as u32;
         if !indices.is_empty() {
@@ -364,8 +447,9 @@ mod tests {
     fn cubes_are_closed_and_stand_on_the_grid() {
         for (name, quality, size) in [
             ("Shrub", Quality::High, 0.125),
-            ("Shrub", Quality::Low, 0.25),
-            ("Ivy trunk", Quality::Medium, 0.125),
+            ("Shrub", Quality::Low, 0.3125),
+            ("Shrub", Quality::Cinematic, 0.0625),
+            ("Ivy trunk", Quality::Medium, 0.1875),
         ] {
             let m = made(name, 0.125, quality);
             assert!(m.sections.len() > 1 && m.atlas.is_none());
@@ -384,8 +468,22 @@ mod tests {
                     assert!(on.distance(*at) < 1e-4, "{at} is not on the grid");
                 }
                 for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                    // Joined faces have longer edges than their neighbours, so count by cubes.
                     let (a, b) = (key[a], key[b]);
-                    *edges.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
+                    let way: [i32; 3] = std::array::from_fn(|i| b[i] - a[i]);
+                    let straight = way.iter().filter(|w| **w != 0).count() == 1;
+                    let steps = if straight {
+                        way.iter().map(|w| w.abs()).sum()
+                    } else {
+                        1
+                    };
+                    let at =
+                        |n: i32| -> [i32; 3] { std::array::from_fn(|i| a[i] + way[i] * n / steps) };
+                    for n in 0..steps {
+                        let (a, b) = (at(n), at(n + 1));
+                        *edges.entry((a.min(b), a.max(b))).or_default() +=
+                            if a < b { 1 } else { -1 };
+                    }
                 }
             }
             assert!(edges.values().all(|n| *n == 0), "{name} has holes");
@@ -429,6 +527,15 @@ mod tests {
         }
         (next.len() - seen.len(), next.len())
     }
+    /// What a game can afford for one tree, and less for those further away.
+    #[test]
+    fn the_block_oak_fits_into_a_game() {
+        let count = |quality| made("Block oak", 0.17, quality).triangles();
+        assert!((10_000..20_000).contains(&count(Quality::High)));
+        assert!(count(Quality::Medium) < 10_000);
+        assert!(count(Quality::Low) < 5_000);
+    }
+
     #[test]
     fn little_floats() {
         for (name, size) in [
@@ -437,7 +544,7 @@ mod tests {
             ("Oak", 0.12),
             ("Spruce", 0.4),
         ] {
-            let (loose, all) = floating(&made(name, size, Quality::High), size);
+            let (loose, all) = floating(&made(name, size * 2., Quality::Cinematic), size);
             assert!(all > 1000 && loose * 100 <= all, "{name}: {loose} of {all}");
         }
     }
