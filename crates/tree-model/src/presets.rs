@@ -41,7 +41,7 @@ pub fn preset(name: &str) -> Option<&'static Preset> {
 }
 
 /// All presets, from the ground up. Numbers are a key, a value and a variance.
-pub const PRESETS: [Preset; 37] = [
+pub const PRESETS: [Preset; 39] = [
     Preset {
         name: "Trunk",
         about: "One upright stem with a flared foot.",
@@ -605,6 +605,36 @@ pub const PRESETS: [Preset; 37] = [
         kind: Kind::Reference,
         choices: &[],
         numbers: &[],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Own mesh",
+        about: "Your own model from an OBJ file, on every place.",
+        kind: Kind::Mesh,
+        choices: &[],
+        numbers: &[
+            ("count", 12.0, 0.0),
+            ("angle", 60.0, 0.3),
+            ("size", 0.1, 0.2),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Facing cards",
+        about: "Twigs with leaves as pictures that turn to the viewer.",
+        kind: Kind::Branch,
+        choices: &[("cards", "always"), ("faces", "viewer")],
+        numbers: &[
+            ("count", 14.0, 0.2),
+            ("first", 0.2, 0.0),
+            ("length", 0.8, 0.25),
+            ("radius", 0.0, 0.0),
+            ("radius_share", 0.35, 0.0),
+            ("angle", 55.0, 0.2),
+            ("pictures", 4.0, 0.0),
+        ],
         across: &[],
         along: &[],
     },

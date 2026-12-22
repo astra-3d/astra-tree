@@ -22,6 +22,7 @@ mod fin;
 mod knot;
 mod leaf;
 mod noise;
+mod own;
 mod paint;
 mod shade;
 mod shell;
@@ -46,6 +47,10 @@ pub struct Vertex {
     /// How far the wind moves it at full strength, in metres: with the whole plant, with its
     /// branch, and by itself. Then when its branch swings, from 0 to 1.
     pub wind: [f32; 4],
+    /// For cards that face the viewer: how far to the right and up of the middle of its card
+    /// this is, in metres. The card lies along X and Y as if seen from Z, so what does not know
+    /// about this shows a card that stands still. Zero for all others.
+    pub turn: [f32; 2],
 }
 
 /// What a surface is made of.
@@ -53,6 +58,8 @@ pub struct Vertex {
 pub enum Surface {
     /// Closed, seen from outside.
     Bark,
+    /// Closed as well, but no bark: moss, mushrooms, and meshes from files.
+    Solid,
     /// Thin, seen from both sides.
     Leaf,
     /// Flat pictures from [`Mesh::atlas`], partly transparent.
@@ -60,11 +67,16 @@ pub enum Surface {
 }
 impl Surface {
     /// Every surface.
-    pub const ALL: [Self; 3] = [Self::Bark, Self::Leaf, Self::Card];
+    pub const ALL: [Self; 4] = [Self::Bark, Self::Solid, Self::Leaf, Self::Card];
+    /// Whether it lets light through and is seen from both sides.
+    pub fn is_thin(self) -> bool {
+        matches!(self, Self::Leaf | Self::Card)
+    }
     /// Its name, which materials in files get.
     pub fn name(self) -> &'static str {
         match self {
             Self::Bark => "Bark",
+            Self::Solid => "Solid",
             Self::Leaf => "Leaves",
             Self::Card => "Cards",
         }

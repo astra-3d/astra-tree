@@ -121,6 +121,7 @@ impl Bark {
                     normal: normal.to_array(),
                     uv: [u * self.tiling, v],
                     color,
+                    turn: [0.; 2],
                     wind: [0., p.swing, 0., part.phase],
                 });
             }

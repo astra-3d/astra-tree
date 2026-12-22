@@ -292,8 +292,8 @@ struct Resources {
     shadow: wgpu::BindGroup,
     shadow_map: wgpu::TextureView,
     /// In the order of [`Surface::ALL`].
-    surfaces: [wgpu::RenderPipeline; 3],
-    shades: [wgpu::RenderPipeline; 3],
+    surfaces: [wgpu::RenderPipeline; 4],
+    shades: [wgpu::RenderPipeline; 4],
     backdrop: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     empty: wgpu::BindGroup,
@@ -483,7 +483,8 @@ impl Resources {
             array_stride: size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![
-                0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32x4
+                0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32x4,
+                5 => Float32x2
             ],
         };
         let corner_slot = Some(corner);
@@ -580,10 +581,12 @@ impl Resources {
             attachments: Attachments::new(device, size),
             surfaces: [
                 pipeline("plant", Some("bark"), back, true, false),
+                pipeline("plant", Some("solid"), back, true, false),
                 pipeline("plant", Some("leaf"), None, true, false),
                 pipeline("plant", Some("card"), None, true, true),
             ],
             shades: [
+                pipeline("shade", None, back, false, false),
                 pipeline("shade", None, back, false, false),
                 pipeline("shade", None, None, false, false),
                 pipeline("shade", Some("shade_card"), None, false, true),
@@ -657,7 +660,7 @@ impl Resources {
     fn plant(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        pipelines: &[wgpu::RenderPipeline; 3],
+        pipelines: &[wgpu::RenderPipeline; 4],
         leaves: bool,
     ) {
         let Some(uploaded) = &self.uploaded else {
@@ -670,7 +673,7 @@ impl Resources {
         pass.set_vertex_buffer(0, vertices.slice(..));
         pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
         for (surface, pipeline) in Surface::ALL.into_iter().zip(pipelines) {
-            if !leaves && surface != Surface::Bark {
+            if !leaves && surface.is_thin() {
                 continue;
             }
             pass.set_pipeline(pipeline);
@@ -692,6 +695,7 @@ struct Corner {
     uv: [f32; 2],
     color: [u8; 4],
     wind: [f32; 4],
+    turn: [f32; 2],
 }
 impl From<&Vertex> for Corner {
     fn from(v: &Vertex) -> Self {
@@ -701,6 +705,7 @@ impl From<&Vertex> for Corner {
             uv: v.uv,
             color: v.color,
             wind: v.wind,
+            turn: v.turn,
         }
     }
 }
@@ -802,7 +807,7 @@ mod tests {
     /// The GPU reads corners as the mesh lays them out.
     #[test]
     fn corners_have_no_gaps() {
-        assert_eq!(size_of::<Corner>(), 52);
+        assert_eq!(size_of::<Corner>(), 60);
         assert_eq!(size_of::<Corner>(), size_of::<Vertex>());
     }
 

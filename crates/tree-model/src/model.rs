@@ -1,5 +1,5 @@
-use crate::Curve;
 use crate::properties::{Holds, Property, parse_color, properties, property};
+use crate::{Curve, Shared};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -32,10 +32,12 @@ pub enum Kind {
     Zone,
     /// The parts of another generator once more, on another parent.
     Reference,
+    /// Meshes from files: acorns, stones, flowers.
+    Mesh,
 }
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Tree,
         Self::Branch,
         Self::Vine,
@@ -48,12 +50,13 @@ impl Kind {
         Self::Fin,
         Self::Zone,
         Self::Reference,
+        Self::Mesh,
     ];
     /// Whether this can grow on a generator of kind `parent`.
     pub fn grows_on(self, parent: Self) -> bool {
         match self {
             Self::Tree => false,
-            Self::Branch | Self::Blob | Self::Reference => parent.is_ground(),
+            Self::Branch | Self::Blob | Self::Reference | Self::Mesh => parent.is_ground(),
             Self::Zone => parent == Self::Tree || parent.carries(),
             Self::Leaf => parent == Self::Zone || parent.carries(),
             Self::Vine | Self::Cap => parent == Self::Branch,
@@ -87,6 +90,7 @@ impl Kind {
             Self::Fin => "Fin",
             Self::Zone => "Zone",
             Self::Reference => "Reference",
+            Self::Mesh => "Mesh",
         }
     }
 }
@@ -179,6 +183,9 @@ pub struct Generator {
     /// [`Model::refer`] changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<GeneratorId>,
+    /// For a [`Kind::Mesh`], what its parts look like.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Shared>,
     /// Another seed makes other parts in the same style.
     #[serde(default)]
     pub seed: u32,
@@ -348,6 +355,7 @@ impl Model {
             name: "Tree".into(),
             parent: None,
             target: None,
+            form: None,
             seed: 0,
             hidden: false,
             at: [0.; 2],
@@ -404,6 +412,7 @@ impl Model {
             name: name.into(),
             parent: Some(parent),
             target: None,
+            form: None,
             seed: id.0,
             hidden: false,
             at,
@@ -621,6 +630,9 @@ impl Model {
             }
             if seen.insert(g.id, g.kind).is_some() {
                 return wrong("two have the same id");
+            }
+            if g.form.is_some() && g.kind != Kind::Mesh {
+                return wrong("something else has a mesh of its own");
             }
             if !g.at.iter().all(|v| v.abs() < 1e7) {
                 return wrong("a card is out of reach");

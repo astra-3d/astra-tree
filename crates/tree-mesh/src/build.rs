@@ -6,6 +6,7 @@ use crate::card::{Picture, billboards, frame};
 use crate::fin::FinMaker;
 use crate::knot::KnotMaker;
 use crate::leaf::{FrondMaker, LeafMaker};
+use crate::own::OwnMaker;
 use crate::paint::Paint;
 use crate::shell::ShellMaker;
 use crate::skin::Skin;
@@ -15,7 +16,7 @@ use tree_grow::chance::{salt, share};
 use tree_grow::{Part, Plant, Shape, Vec3};
 use tree_model::{Generator, Kind, Model};
 
-/// Where a mesh stops growing: more than twenty times a tree for a game, in 650 MB.
+/// Where a mesh stops growing: more than twenty times a tree for a game, in less than 800 MB.
 pub const MAX_VERTICES: usize = 12_000_000;
 
 /// How dark pictures of cards become inside, whatever the plant asks for.
@@ -92,6 +93,7 @@ enum Maker {
     Knot(KnotMaker),
     Shell(ShellMaker),
     Fin(FinMaker, Paint),
+    Own(OwnMaker),
     /// Places are not seen.
     Nothing,
 }
@@ -124,6 +126,7 @@ impl<'a> Builder<'a> {
             Kind::Knot => Maker::Knot(KnotMaker::new(g, quality)),
             Kind::Shell => Maker::Shell(ShellMaker::new(g, quality)),
             Kind::Fin => Maker::Fin(FinMaker::new(g, quality), Paint::of(g, "under")),
+            Kind::Mesh => Maker::Own(OwnMaker::new(g, quality)),
             Kind::Branch | Kind::Vine => Maker::Bark(Bark::new(g, quality), Vec::new()),
             Kind::Tree | Kind::Zone | Kind::Reference => Maker::Nothing,
         };
@@ -189,6 +192,7 @@ impl<'a> Builder<'a> {
             (Maker::Blob(maker), Shape::Blob(blob)) => {
                 maker.add(out, &self.paint, part, &blob);
             }
+            (Maker::Own(maker), Shape::Mesh(item)) => maker.add(out, &self.paint, part, &item),
             (Maker::Cap(maker), Shape::Cap) => {
                 if let Some(under) = &self.under {
                     let wood = self.paint.tint(part.key);
@@ -217,12 +221,13 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// What a kind is made of when it is no card.
-fn surface(kind: Kind) -> Surface {
-    if kind.carries() || kind.sits_on_bark() {
-        Surface::Bark
-    } else {
-        Surface::Leaf
+/// What parts are made of when they are no cards.
+fn surface(g: &Generator) -> Surface {
+    match g.kind {
+        Kind::Branch | Kind::Vine | Kind::Cap | Kind::Knot => Surface::Bark,
+        Kind::Shell | Kind::Fin => Surface::Solid,
+        Kind::Mesh if g.choice("surface") == "solid" => Surface::Solid,
+        _ => Surface::Leaf,
     }
 }
 
@@ -236,6 +241,7 @@ fn capped(plant: &Plant) -> BTreeSet<u32> {
 #[derive(Clone, Copy)]
 struct Cards {
     pictures: usize,
+    /// None is one that turns to the viewer.
     planes: usize,
 }
 impl Cards {
@@ -245,12 +251,17 @@ impl Cards {
                 let cards = g.choice("cards");
                 (cards == "always" || cards == "far" && quality <= Quality::Medium).then(|| Self {
                     pictures: g.number("pictures") as usize,
-                    planes: g.number("planes") as usize,
+                    planes: if g.choice("faces") == "viewer" {
+                        0
+                    } else {
+                        g.number("planes") as usize
+                    },
                 })
             }
             Kind::Leaf => match g.choice("style") {
                 "card" => Some(1),
                 "crossed" => Some(2),
+                "facing" => Some(0),
                 _ => None,
             }
             .map(|planes| Self {
@@ -333,9 +344,10 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
         if !indices.is_empty() {
             out.sections.push(Section {
                 generator: index,
-                surface: match generator.kind {
-                    _ if pictures.is_some() => Surface::Card,
-                    kind => surface(kind),
+                surface: if pictures.is_some() {
+                    Surface::Card
+                } else {
+                    surface(generator)
                 },
                 indices,
             });
@@ -396,7 +408,7 @@ fn photograph(
         };
         let start = shot.mesh.indices.len() as u32;
         builder.add(&mut shot.mesh, plant, part, open.contains(&(i as u32)));
-        let surface = surface(builder.generator.kind);
+        let surface = surface(builder.generator);
         let end = shot.mesh.indices.len() as u32;
         match shot.mesh.sections.last_mut() {
             Some(last) if last.generator == index => last.indices.end = end,
@@ -542,6 +554,7 @@ mod tests {
             (Kind::Knot, trunk),
             (Kind::Shell, trunk),
             (Kind::Fin, trunk),
+            (Kind::Mesh, twig),
         ] {
             let id = m.add(kind, "", on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", 5.);
@@ -604,6 +617,36 @@ mod tests {
         let before = mesh(&m, &plant, Quality::High);
         (m.generator_mut(frond).unwrap()).change("width", |s| s.along = Some(Curve::flat(1.)));
         assert!(mesh(&m, &plant, Quality::High) != before);
+    }
+
+    /// Without its shader, a card that faces the viewer stands still around the same middle.
+    #[test]
+    fn facing_cards_say_where_their_middle_is() {
+        let mut m = Model::new("");
+        let trunk = m.add(Kind::Branch, "", m.root()).unwrap();
+        let leaf = m.add(Kind::Leaf, "", trunk).unwrap();
+        let g = m.generator_mut(leaf).unwrap();
+        g.set_number("count", 9.);
+        g.set_choice("style", "facing");
+        let plant = grow(&m, Limits::default());
+        let out = mesh(&m, &plant, Quality::High);
+        let section = out
+            .sections
+            .iter()
+            .find(|s| s.surface == Surface::Card)
+            .unwrap();
+        let cards = out.indices[section.range()].as_chunks::<6>().0;
+        assert_eq!(cards.len(), 9);
+        for card in cards {
+            let corners = card.map(|i| out.vertices[i as usize]);
+            let middle =
+                |v: &crate::Vertex| Vec3::from(v.position) - Vec3::new(v.turn[0], v.turn[1], 0.);
+            assert!(corners.iter().all(|v| v.turn != [0.; 2]));
+            let first = middle(&corners[0]);
+            assert!(corners.iter().all(|v| middle(v).distance(first) < 1e-5));
+        }
+        let still = out.vertices.iter().filter(|v| v.turn == [0.; 2]).count();
+        assert_eq!(still, out.vertices.len() - 9 * 4, "bark never turns");
     }
 
     /// A card covers the same place as the branch in its picture.

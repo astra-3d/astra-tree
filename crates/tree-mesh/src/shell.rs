@@ -121,6 +121,7 @@ impl ShellMaker {
                     normal: (on.out * (1. - full) * 0.7).to_array(),
                     uv: [c as f32 / columns as f32 * on.tiling, on.uv[1]],
                     color,
+                    turn: [0.; 2],
                     wind: [0., on.swing, 0., part.phase],
                 }
             });

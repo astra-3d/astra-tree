@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tree_mesh::Quality;
 use tree_model::presets::PRESETS;
-use tree_model::{GeneratorId, Kind, Model, ModelError};
+use tree_model::{Form, GeneratorId, Kind, Model, ModelError};
 
 /// Changes of one setting that follow each other this quickly are one step to undo.
 const GESTURE: Duration = Duration::from_millis(700);
@@ -228,6 +228,20 @@ impl Document {
     /// Lets a reference repeat another generator, or nothing.
     pub fn refer(self, id: GeneratorId, to: Option<GeneratorId>) {
         self.step(|m| m.refer(id, to));
+    }
+    /// Gives a generator a mesh from an OBJ file. The model keeps a copy of it.
+    pub fn import(self, id: GeneratorId, path: &Path) -> Result<(), String> {
+        let text = text(path)?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let form = Form::from_obj(&name, &text);
+        let form = form.map_err(|e| format!("{}: {e}", path.display()))?;
+        self.step(|m| {
+            if let Some(g) = m.generator_mut(id) {
+                g.form = Some(form.into());
+            }
+            Ok(())
+        });
+        Ok(())
     }
     /// What a reference could repeat.
     pub fn targets(self, id: GeneratorId) -> Vec<(GeneratorId, String)> {
@@ -455,15 +469,18 @@ impl Document {
     }
 }
 
-/// Reads a model from a file.
-pub fn read(path: &Path) -> Result<Model, String> {
+/// Reads a file, unless it is far too large.
+fn text(path: &Path) -> Result<String, String> {
     let named = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let size = std::fs::metadata(path).map_err(|e| named(&e))?.len();
     if size > LARGEST_FILE {
-        return Err(named(&"this file is too large for a model"));
+        return Err(named(&"this file is too large"));
     }
-    let text = std::fs::read_to_string(path).map_err(|e| named(&e))?;
-    Model::from_json(&text).map_err(|e| named(&e))
+    std::fs::read_to_string(path).map_err(|e| named(&e))
+}
+/// Reads a model from a file.
+pub fn read(path: &Path) -> Result<Model, String> {
+    Model::from_json(&text(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Writes a file beside the old one and then takes its place, so that a full disk or a crash

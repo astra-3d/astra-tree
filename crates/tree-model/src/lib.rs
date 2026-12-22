@@ -24,9 +24,11 @@
 
 mod curve;
 pub mod examples;
+mod form;
 mod model;
 pub mod presets;
 pub mod properties;
 
 pub use curve::Curve;
+pub use form::{Form, MAX_FORM, Shared};
 pub use model::{Generator, GeneratorId, Kind, MAX_GENERATORS, Model, ModelError, Setting, Value};

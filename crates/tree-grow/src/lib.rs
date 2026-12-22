@@ -80,6 +80,8 @@ pub enum Shape {
     Fin(Mark),
     /// A place for others to grow on, which is not seen.
     Zone(Zone),
+    /// A mesh from a file.
+    Mesh(Item),
 }
 
 /// The shape of a branch.
@@ -157,6 +159,19 @@ pub struct Zone {
     pub dome: f32,
     /// How much chance there is in where parts stand on it, from 0 to 1.
     pub scatter: f32,
+    /// How far it sways, in metres.
+    pub swing: f32,
+}
+
+/// Where a mesh from a file goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Item {
+    /// Its origin.
+    pub position: Vec3,
+    /// Z is up in the file.
+    pub rotation: Quat,
+    /// The length of its longest side.
+    pub size: f32,
     /// How far it sways, in metres.
     pub swing: f32,
 }

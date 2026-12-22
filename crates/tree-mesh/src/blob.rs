@@ -173,6 +173,7 @@ impl BlobMaker {
                 normal: normal.to_array(),
                 uv: [p.x + 0.5, p.z + 0.5],
                 color,
+                turn: [0.; 2],
                 wind: [
                     0.,
                     blob.swing,

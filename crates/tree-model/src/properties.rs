@@ -126,7 +126,11 @@ pub const CARDS: &[&str] = &["never", "far", "always"];
 /// Values of `outline`: the shape of a leaf.
 pub const OUTLINES: &[&str] = &["oval", "lance", "drop", "heart", "oak", "maple", "needle"];
 /// Values of `style`: what a leaf is made of, from the finest to the cheapest.
-pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed"];
+pub const STYLES: &[&str] = &["outline", "folded", "card", "crossed", "facing"];
+/// Values of `surface` for meshes from files.
+pub const SURFACES: &[&str] = &["solid", "thin"];
+/// Values of `faces`: whether cards stand still.
+pub const FACES: &[&str] = &["branch", "viewer"];
 /// Values of `form`: the shape of a blob.
 pub const FORMS: &[&str] = &["ball", "dome", "cone", "drop"];
 /// Values of `form` for knots.
@@ -263,7 +267,7 @@ const ANGLE: [Property; 1] = [Property::number(
 .across()];
 
 /// Trunks, boughs, twigs and roots.
-const BRANCH: [Property; 26] = [
+const BRANCH: [Property; 27] = [
     Property::number(
         (PLACE, "repeat", "Repeat"),
         0.0,
@@ -451,6 +455,12 @@ const BRANCH: [Property; 26] = [
         "Pictures that cross each other in every card.",
     )
     .only("cards", &["far", "always"]),
+    Property::of(
+        (CARD, "faces", "Faces"),
+        Holds::Choice(FACES),
+        "Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how.",
+    )
+    .only("cards", &["far", "always"]),
     Property::number(
         (WIND, "swing", "Swing"),
         0.12,
@@ -629,7 +639,7 @@ const LEAF: [Property; 8] = [
     Property::of(
         (FORM, "style", "Made of"),
         Holds::Choice(STYLES),
-        "The full outline, four folded triangles, one card with a picture of the leaf, or two that cross.",
+        "The full outline, four folded triangles, one card with a picture of the leaf, two that cross, or one that always faces the viewer.",
     ),
     Property::number(
         (FORM, "size", "Size"),
@@ -1158,6 +1168,67 @@ const ZONE: [Property; 7] = [
     ),
 ];
 
+/// Where meshes from files go.
+const OWN: [Property; 4] = [
+    Property::number(
+        (FORM, "size", "Size"),
+        0.05,
+        (0.001, 50.0),
+        (3, " m"),
+        "The longest side of the mesh.",
+    )
+    .varies()
+    .across(),
+    Property::number(
+        (AIM, "upright", "Upright"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Stands straight at 1, follows its angle at 0.",
+    ),
+    Property::number(
+        (AIM, "twist", "Twist"),
+        1.0,
+        (0.0, 1.0),
+        (2, ""),
+        "How far each is turned around itself by chance.",
+    ),
+    Property::number(
+        (FORM, "sink", "Sink"),
+        0.0,
+        (-1.0, 1.0),
+        (2, "×"),
+        "Moves it into what it grows on, compared to its size.",
+    ),
+];
+/// What meshes from files are made of.
+const OWN_LOOK: [Property; 4] = [
+    Property::of(
+        (LOOK, "surface", "Surface"),
+        Holds::Choice(SURFACES),
+        "Solid like a stone, or thin like a flower, which is seen from both sides and lets light through.",
+    ),
+    Property::of(
+        (LOOK, "color", "Colour"),
+        Holds::Color("#a08a70"),
+        "The colour of the surface.",
+    ),
+    Property::number(
+        (LOOK, "tones", "Tones"),
+        0.15,
+        (0.0, 1.0),
+        (2, ""),
+        "How much parts differ in colour.",
+    ),
+    Property::number(
+        (WIND, "flutter", "Flutter"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "How far it trembles at full wind, as a share of its size.",
+    ),
+];
+
 /// The surface of branches and vines.
 const BARK_LOOK: [Property; 2] = [
     Property::of(
@@ -1257,7 +1328,7 @@ const BLOB_LOOK: [Property; 4] = [
     ),
     Property::number(
         (WIND, "flutter", "Flutter"),
-        00.05,
+        0.05,
         (0.0, 1.0),
         (2, ""),
         "How far it trembles at full wind, as a share of its size.",
@@ -1276,6 +1347,8 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "cards",
     "pictures",
     "planes",
+    "faces",
+    "surface",
     "color",
     "tones",
     "soft",
@@ -1321,6 +1394,7 @@ pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone
         Kind::Shell => [&SHELL, &SHELL_LOOK, &[], &[]],
         Kind::Fin => [&PLACEMENT, &FIN, &FIN_LOOK, &[]],
         Kind::Zone => [&PLACEMENT, &ZONE, &[], &[]],
+        Kind::Mesh => [&PLACEMENT, &ANGLE, &OWN, &OWN_LOOK],
         // It has a target instead of settings.
         Kind::Reference => [&[]; 4],
     };

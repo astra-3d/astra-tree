@@ -231,6 +231,9 @@ fn sheet(
     if g.kind == Kind::Reference {
         out.push(target(document, g, sizes));
     }
+    if g.kind == Kind::Mesh {
+        out.push(form(document, g, sizes));
+    }
     for (title, items) in sections {
         let shown = !folds.contains(title);
         out.push(section_head(title, shown, folded, sizes));
@@ -259,6 +262,28 @@ fn sheet(
     Flex::column().cross_align(Align::Fill).with(out)
 }
 
+/// The file that a mesh came from, and a button for another.
+fn form(document: Document, g: &Generator, sizes: Sizes) -> Element {
+    let id = g.id;
+    let name = g.form.as_ref().map(|f| f.name.clone());
+    let name = name.unwrap_or_else(|| "Choose an OBJ file…".into());
+    let button = Press::new(
+        "Choose a mesh from a file",
+        Size::new(100., 22.),
+        move |pen, state| {
+            let r = pen.rect();
+            let (fill, edge) = (pen.tones.recess, pen.styles.palette.field_border);
+            let fill = if state.hovered { pen.tones.hover } else { fill };
+            pen.frame(r, 3., fill, edge);
+            let ink = pen.ink();
+            let room = r.width() - 16.;
+            pen.fit(r.x() + 8., r.center().y, room, &name, Face::Ui, ink);
+        },
+        move |cx| super::files::import(cx, document, id),
+    );
+    labelled("Mesh", button.tip(), sizes)
+}
+
 /// What a reference repeats.
 fn target(document: Document, g: &Generator, sizes: Sizes) -> Element {
     let id = g.id;
@@ -275,6 +300,12 @@ fn target(document: Document, g: &Generator, sizes: Sizes) -> Element {
             untrack(|| document.refer(id, to));
         }
     });
+    let choice = ComboBox::new(names, value).named("What it repeats");
+    labelled("Repeats", choice, sizes)
+}
+
+/// A line above all sections.
+fn labelled(name: &'static str, editor: impl Into<Element>, sizes: Sizes) -> Element {
     Pins::layout()
         .height(sizes.row + 8.)
         .at(
@@ -282,7 +313,7 @@ fn target(document: Document, g: &Generator, sizes: Sizes) -> Element {
             Paint::with(move |pen| {
                 let r = pen.rect();
                 let ink = pen.ink();
-                pen.text(r.x() + 14., r.center().y, "Repeats", Face::Ui, ink);
+                pen.text(r.x() + 14., r.center().y, name, Face::Ui, ink);
             }),
         )
         .at(
@@ -290,7 +321,7 @@ fn target(document: Document, g: &Generator, sizes: Sizes) -> Element {
                 let x = split(r, sizes) + 8.;
                 Rect::from_xywh(x, r.center().y - 11., r.max.x - 26. - x, 22.)
             },
-            ComboBox::new(names, value).named("What it repeats"),
+            editor,
         )
         .build()
 }

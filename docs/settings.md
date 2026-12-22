@@ -16,7 +16,7 @@ Every setting of every kind of generator. A test writes this file from `crates/t
 
 ## Branch
 
-In the library: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehead, Stalks.
+In the library: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehead, Stalks, Facing cards.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|
@@ -55,6 +55,7 @@ In the library: Trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehea
 | Cards | As cards | `cards` | never | never, far, always |  | Shows the branch, with all that grows on it, as a flat picture with transparency: never, at Medium quality and below, or always. |
 | Cards | Pictures | `pictures` | 3 | 1 to 8 |  | Different pictures to choose from. Each takes room in the texture. Only when `cards` is far or always. |
 | Cards | Planes | `planes` | 1 | 1 to 3 |  | Pictures that cross each other in every card. Only when `cards` is far or always. |
+| Cards | Faces | `faces` | branch | branch, viewer |  | Cards lie along their branch, or always turn to the viewer, which needs a shader that knows how. Only when `cards` is far or always. |
 | Wind | Swing | `swing` | 0.12 | 0 to 1 |  | How far the tip swings at full wind, as a share of the length. Thick branches swing less by themselves. |
 | Look | Colour | `color` | #6e5741 | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. |
@@ -116,7 +117,7 @@ In the library: Leaves, Needles, Maple leaves, Leaf cards, Petals, Fallen leaves
 | Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the parts that are left out by chance. |
 | Orientation | Angle | `angle` | 55° | 0 to 180 | ± P | Angle to the direction in which the parent grows. |
 | Shape | Outline | `outline` | oval | oval, lance, drop, heart, oak, maple, needle |  | The shape of the leaf. |
-| Shape | Made of | `style` | outline | outline, folded, card, crossed |  | The full outline, four folded triangles, one card with a picture of the leaf, or two that cross. |
+| Shape | Made of | `style` | outline | outline, folded, card, crossed, facing |  | The full outline, four folded triangles, one card with a picture of the leaf, two that cross, or one that always faces the viewer. |
 | Shape | Size | `size` | 0.12 m | 0.001 to 5 | ± P | Length of a leaf. |
 | Shape | Width | `width` | 0.6 | 0.02 to 2 | ± | Width as a share of the length. |
 | Shape | Fold | `fold` | 25° | 0 to 90 |  | How far both halves fold up along the middle. |
@@ -280,6 +281,31 @@ In the library: Reference.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|
+
+## Mesh
+
+In the library: Own mesh.
+
+| Section | Setting | In files | Default | Values | | What it does |
+|---|---|---|---|---|---|---|
+| Generation | Mode | `mode` | count | count, interval, tip |  | A fixed number of parts, as many as the parent has room for, or all at its tip as a fork. |
+| Generation | Count | `count` | 1 | 0 to 500 | ± | How many parts grow on each parent. Only when `mode` is count or tip. |
+| Generation | Interval | `interval` | 0.5 m | 0.005 to 20 |  | Distance between groups along the parent, or between neighbours on a zone. Only when `mode` is interval. |
+| Generation | Per group | `together` | 1 | 1 to 24 |  | Parts that grow at the same place: 1 alternates, 2 is opposite, more is a whorl. Only when `mode` is interval. |
+| Generation | First | `first` | 0 | 0 to 1 |  | Lowest place on the parent, from its base at 0 to its tip at 1. On a zone, from its middle to its rim. Only when `mode` is count or interval. |
+| Generation | Last | `last` | 1 | 0 to 1 |  | Highest place on the parent. Only when `mode` is count or interval. |
+| Generation | Spread | `spread` | 0.3 | 0 to 1 |  | Moves parts away from their even places, up to halfway to the next. Only when `mode` is count or interval. |
+| Generation | Spiral | `spiral` | 137.5° | 0 to 360 | ± | Turn around the parent from one group to the next. Only when `mode` is count or interval. |
+| Generation | Knockout | `knockout` | 0 | 0 to 1 | P | Share of the parts that are left out by chance. |
+| Orientation | Angle | `angle` | 55° | 0 to 180 | ± P | Angle to the direction in which the parent grows. |
+| Shape | Size | `size` | 0.05 m | 0.001 to 50 | ± P | The longest side of the mesh. |
+| Orientation | Upright | `upright` | 0 | 0 to 1 |  | Stands straight at 1, follows its angle at 0. |
+| Orientation | Twist | `twist` | 1 | 0 to 1 |  | How far each is turned around itself by chance. |
+| Shape | Sink | `sink` | 0× | -1 to 1 |  | Moves it into what it grows on, compared to its size. |
+| Look | Surface | `surface` | solid | solid, thin |  | Solid like a stone, or thin like a flower, which is seen from both sides and lets light through. |
+| Look | Colour | `color` | #a08a70 | a colour |  | The colour of the surface. |
+| Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
+| Wind | Flutter | `flutter` | 0 | 0 to 1 |  | How far it trembles at full wind, as a share of its size. |
 
 ## Examples
 

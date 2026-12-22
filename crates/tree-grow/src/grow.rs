@@ -1,5 +1,5 @@
 use crate::chance::{child, salt, share, signed, wander};
-use crate::{Blob, Branch, Frond, Leaf, Mark, Part, Plant, Point, Shape, Zone};
+use crate::{Blob, Branch, Frond, Item, Leaf, Mark, Part, Plant, Point, Shape, Zone};
 use glam::{Quat, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -262,6 +262,11 @@ fn resize(plant: &mut Plant, scale: f32) {
                 z.position *= scale;
                 z.radius *= scale;
                 z.swing *= scale;
+            }
+            Shape::Mesh(m) => {
+                m.position *= scale;
+                m.size *= scale;
+                m.swing *= scale;
             }
             Shape::Cap | Shape::Shell(_) => {}
             Shape::Knot(m) | Shape::Fin(m) => m.size *= scale,
@@ -588,6 +593,7 @@ enum Maker<'a> {
     Blob(BlobMaker<'a>),
     Mark(MarkMaker<'a>),
     Zone(ZoneMaker<'a>),
+    Item(ItemMaker<'a>),
 }
 struct BranchMaker<'a> {
     fade: f32,
@@ -648,6 +654,13 @@ struct ZoneMaker<'a> {
     dome: f32,
     scatter: f32,
 }
+struct ItemMaker<'a> {
+    angle: Number<'a>,
+    size: Number<'a>,
+    upright: f32,
+    twist: f32,
+    sink: f32,
+}
 impl<'a> Maker<'a> {
     fn new(g: &'a Generator, stage: &Stage) -> Self {
         let angle = Number::of(g, "angle");
@@ -666,6 +679,13 @@ impl<'a> Maker<'a> {
                 size: Number::of(g, "size"),
                 height: Number::of(g, "height"),
                 upright: g.number("upright"),
+                sink: g.number("sink"),
+            }),
+            Kind::Mesh => Self::Item(ItemMaker {
+                angle: Number::of(g, "angle"),
+                size: Number::of(g, "size"),
+                upright: g.number("upright"),
+                twist: g.number("twist"),
                 sink: g.number("sink"),
             }),
             Kind::Zone => Self::Zone(ZoneMaker {
@@ -718,6 +738,7 @@ impl<'a> Maker<'a> {
             Self::Branch(maker) => Shape::Branch(maker.make(points, seat, host)),
             Self::Leaf(maker) => Shape::Leaf(maker.make(seat)),
             Self::Blob(maker) => Shape::Blob(maker.make(seat)),
+            Self::Item(maker) => Shape::Mesh(maker.make(seat)),
             Self::Zone(maker) => Shape::Zone(maker.make(seat)),
             Self::Mark(maker) if maker.fin => Shape::Fin(maker.make(seat)),
             Self::Mark(maker) => Shape::Knot(maker.make(seat)),
@@ -889,20 +910,44 @@ impl BlobMaker<'_> {
     }
 }
 
-impl ZoneMaker<'_> {
-    fn make(&self, seat: &Seat) -> Zone {
-        let angle = self.angle.at(seat.key, seat.within).to_radians();
+/// How far out from the middle of its parent something starts that is on the bark when it looks
+/// sideways, and on the tip when it looks along.
+fn bark(seat: &Seat, angle: &Number<'_>) -> f32 {
+    if seat.on.radius.is_finite() {
+        let angle = angle.at(seat.key, seat.within).to_radians();
+        seat.on.radius * libm::fabsf(libm::sinf(angle))
+    } else {
+        0.
+    }
+}
+
+impl ItemMaker<'_> {
+    fn make(&self, seat: &Seat) -> Item {
         let rotation = aim(seat, &self.angle);
         let direction = rotation * Vec3::Z;
         let up = direction.lerp(Vec3::Y, self.upright).normalize_or(Vec3::Y);
-        // On the bark when it looks sideways, and on the tip when it looks along.
-        let bark = if seat.on.radius.is_finite() {
-            seat.on.radius * libm::fabsf(libm::sinf(angle))
-        } else {
-            0.
-        };
+        let size = self.size.at(seat.key, seat.within).max(1e-4);
+        let turn = self.twist * PI * signed(seat.key, salt("twist"));
+        Item {
+            position: seat.on.position + direction * bark(seat, &self.angle)
+                - up * (self.sink * size),
+            rotation: (Quat::from_rotation_arc(direction, up)
+                * rotation
+                * Quat::from_rotation_z(turn))
+            .normalize(),
+            size,
+            swing: seat.on.swing,
+        }
+    }
+}
+
+impl ZoneMaker<'_> {
+    fn make(&self, seat: &Seat) -> Zone {
+        let rotation = aim(seat, &self.angle);
+        let direction = rotation * Vec3::Z;
+        let up = direction.lerp(Vec3::Y, self.upright).normalize_or(Vec3::Y);
         Zone {
-            position: seat.on.position + direction * bark + up * self.rise,
+            position: seat.on.position + direction * bark(seat, &self.angle) + up * self.rise,
             rotation: (Quat::from_rotation_arc(direction, up) * rotation).normalize(),
             radius: self.radius.at(seat.key, seat.within).max(1e-4),
             hole: self.hole,
@@ -1012,6 +1057,7 @@ mod tests {
             (Kind::Fin, trunk, 4.),
             (Kind::Shell, twig, 0.),
             (Kind::Zone, twig, 3.),
+            (Kind::Mesh, twig, 3.),
         ] {
             let id = m.add(kind, kind.name(), on).unwrap();
             m.generator_mut(id).unwrap().set_number("count", count);

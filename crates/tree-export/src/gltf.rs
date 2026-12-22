@@ -28,7 +28,7 @@ struct File {
 pub fn glb(meshes: &[&Mesh], name: &str) -> Option<Vec<u8>> {
     let meshes: Vec<_> = meshes.iter().filter(|m| !m.indices.is_empty()).collect();
     let size: usize = (meshes.iter())
-        .map(|m| m.vertices.len() * 56 + m.indices.len() * 4 + (16 << 20))
+        .map(|m| m.vertices.len() * 64 + m.indices.len() * 4 + (16 << 20))
         .sum();
     if meshes.is_empty() || u32::try_from(size).is_err() {
         return None;
@@ -133,6 +133,11 @@ impl File {
         attributes.insert("TEXCOORD_1".into(), far);
         let near = self.attribute(mesh, |v| [v.wind[2], v.wind[3]]);
         attributes.insert("TEXCOORD_2".into(), near);
+        // Only for plants with cards that face the viewer.
+        if mesh.vertices.iter().any(|v| v.turn != [0.; 2]) {
+            let turn = self.attribute(mesh, |v| v.turn);
+            attributes.insert("TEXCOORD_3".into(), turn);
+        }
         attributes.insert("COLOR_0".into(), self.colors(mesh));
 
         let mut primitives = Vec::new();
@@ -180,7 +185,7 @@ impl File {
         }
         let mut material = json!({
             "name": surface.name(),
-            "doubleSided": surface != Surface::Bark,
+            "doubleSided": surface.is_thin(),
             "pbrMetallicRoughness": {
                 "metallicFactor": 0.,
                 "roughnessFactor": if surface == Surface::Bark { 0.95 } else { 0.65 },

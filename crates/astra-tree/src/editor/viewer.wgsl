@@ -25,6 +25,8 @@ struct In {
     @location(3) color: vec4<f32>,
     /// With the plant, with the branch, by itself, and when.
     @location(4) wind: vec4<f32>,
+    /// Right and up from the middle of a card that faces the viewer.
+    @location(5) turn: vec2<f32>,
     @builtin(instance_index) generator: u32,
 }
 struct Out {
@@ -55,10 +57,21 @@ fn blown(p: vec3<f32>, w: vec4<f32>) -> vec3<f32> {
     return p + (whole * w.x + branch * w.y * gust + leaf * w.z * gust) * scene.wind.w;
 }
 
+/// Turns a card around its middle towards something. `docs/wind.md` describes it as well.
+fn faced(p: vec3<f32>, turn: vec2<f32>, to: vec3<f32>) -> vec3<f32> {
+    if all(turn == vec2(0.)) {
+        return p;
+    }
+    let right = normalize(cross(vec3(0., 1., 0.), to) + vec3(1e-5, 0., 0.));
+    let up = normalize(cross(to, right));
+    return p - vec3(turn, 0.) + right * turn.x + up * turn.y;
+}
+
 @vertex
 fn plant(v: In) -> Out {
     var o: Out;
-    o.position = blown(v.position, v.wind);
+    let to_eye = scene.eye.xyz - (v.position - vec3(v.turn, 0.));
+    o.position = blown(faced(v.position, v.turn, to_eye), v.wind);
     o.clip = scene.view * vec4(o.position, 1.);
     o.normal = v.normal;
     o.uv = v.uv;
@@ -122,16 +135,22 @@ fn marked(c: vec3<f32>, chosen: f32) -> vec3<f32> {
     return mix(c, c * 0.55 + vec3(0.95, 0.42, 0.06) * 0.55, chosen * 0.6);
 }
 
-@fragment
-fn bark(v: Out) -> @location(0) vec4<f32> {
+fn closed(v: Out, base: vec3<f32>) -> vec4<f32> {
     let n = normalize(v.normal);
     let look = normalize(scene.eye.xyz - v.position);
-    // Furrows along the branch, until models bring textures of their own.
-    let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
-    let base = linear(v.color.rgb) * (0.72 + 0.5 * rough);
     let sun = max(dot(n, scene.sun.xyz), 0.) * sunlit(v.position, n);
     let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 18.) * 0.05 * sun;
     return shown(marked(base * (SUN * sun + around(n, v.color.a)) + SUN * shine, v.chosen));
+}
+@fragment
+fn solid(v: Out) -> @location(0) vec4<f32> {
+    return closed(v, linear(v.color.rgb));
+}
+@fragment
+fn bark(v: Out) -> @location(0) vec4<f32> {
+    // Furrows along the branch, until models bring textures of their own.
+    let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
+    return closed(v, linear(v.color.rgb) * (0.72 + 0.5 * rough));
 }
 
 fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
@@ -181,7 +200,8 @@ struct Shade {
 }
 @vertex
 fn shade(v: In) -> Shade {
-    return Shade(scene.light * vec4(blown(v.position, v.wind), 1.), v.uv);
+    let p = faced(v.position, v.turn, scene.sun.xyz);
+    return Shade(scene.light * vec4(blown(p, v.wind), 1.), v.uv);
 }
 @fragment
 fn shade_card(v: Shade) {

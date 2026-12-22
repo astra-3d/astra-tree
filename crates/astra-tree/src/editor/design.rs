@@ -32,6 +32,7 @@ pub const fn look(kind: Kind) -> Appearance {
         Kind::Fin => (icons::FIN, 0xF0B6C1, 0x8A3F52),
         Kind::Zone => (icons::ZONE, 0x8FC1F0, 0x2F5F92),
         Kind::Reference => (icons::REFERENCE, 0xB8C0CC, 0x4C5563),
+        Kind::Mesh => (icons::MESH, 0xE6C15A, 0x7A5C10),
     };
     Appearance {
         icon,

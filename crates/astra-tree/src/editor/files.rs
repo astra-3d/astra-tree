@@ -8,7 +8,7 @@ use astra::{FileDialogMode, FileDialogRequest};
 use std::path::Path;
 use tree_export::{glb, obj};
 use tree_mesh::{Mesh, Quality, mesh};
-use tree_model::Model;
+use tree_model::{GeneratorId, Model};
 
 /// What to write.
 #[derive(Clone, Copy, PartialEq)]
@@ -32,6 +32,20 @@ pub fn open(cx: &mut EventCx<'_>, document: Document) {
     let ask = request(FileDialogMode::Open, "Open a model", "Astra Tree", "astree");
     if let Some(path) = cx.pick_path(&ask)
         && let Err(e) = document.open(&path)
+    {
+        Dialog::error(cx, &e);
+    }
+}
+/// Asks for the mesh of a generator.
+pub fn import(cx: &mut EventCx<'_>, document: Document, id: GeneratorId) {
+    let ask = request(
+        FileDialogMode::Open,
+        "Choose a mesh",
+        "Wavefront OBJ",
+        "obj",
+    );
+    if let Some(path) = cx.pick_path(&ask)
+        && let Err(e) = document.import(id, &path)
     {
         Dialog::error(cx, &e);
     }

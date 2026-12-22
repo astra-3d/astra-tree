@@ -116,6 +116,7 @@ impl FinMaker {
             normal: [0.; 3],
             uv: [0.5 + 0.5 * cos * v, sin * v],
             color: [shade(red), shade(green), shade(blue), a],
+            turn: [0.; 2],
             wind: [0., on.swing, 0., part.phase],
         }
     }
@@ -166,6 +167,7 @@ impl FinMaker {
             normal: [0.; 3],
             uv: [c, s * length / width.max(1e-5)],
             color,
+            turn: [0.; 2],
             wind: [0., on.swing, 0.05 * length * s, part.phase],
         }
     }

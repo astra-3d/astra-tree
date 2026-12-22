@@ -52,6 +52,7 @@ impl CapMaker {
                 normal: [0.; 3],
                 uv: [0.5 + 0.5 * f * cos, 0.5 + 0.5 * f * sin],
                 color,
+                turn: [0.; 2],
                 wind: [0., tip.swing, 0., part.phase],
             }
         };

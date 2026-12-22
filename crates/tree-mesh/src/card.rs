@@ -3,6 +3,7 @@ use crate::atlas::{Cell, Shot};
 use crate::paint::Paint;
 use crate::{Mesh, Vertex};
 use std::f32::consts::PI;
+use tree_grow::chance::{salt, share};
 use tree_grow::{Leaf, Part, Plant, Shape, Vec2, Vec3};
 
 /// Where a part is, as a card sees it: right, along, and towards the viewer.
@@ -55,6 +56,9 @@ impl Picture {
         part: &Part,
         (planes, larger, flutter): (usize, f32, f32),
     ) {
+        if planes == 0 {
+            return self.face(out, paint, plant, part, (larger, flutter));
+        }
         let (origin, [side, along, up]) = frame(plant, part);
         let size = length(part) * larger;
         let [low, high] = self.range.map(|v| v * size);
@@ -84,12 +88,64 @@ impl Picture {
                     normal: normal.to_array(),
                     uv: [cell[u][0], cell[v][1]],
                     color,
+                    turn: [0.; 2],
                     wind: [0., base + (tip - base) * t, flutter * size * t, part.phase],
                 });
             }
             out.indices
                 .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
         }
+    }
+}
+
+impl Picture {
+    /// Shows a part as one picture that shaders turn to the viewer around its middle.
+    fn face(
+        &self,
+        out: &mut Mesh,
+        paint: &Paint,
+        plant: &Plant,
+        part: &Part,
+        (larger, flutter): (f32, f32),
+    ) {
+        let (origin, [side, along, up]) = frame(plant, part);
+        let size = length(part) * larger;
+        let [low, high] = self.range.map(|v| v * size);
+        let (half, center) = ((high - low) * 0.5, (high + low) * 0.5);
+        let middle = origin + side * center.x + along * center.y;
+        // It leans as far from upright as the part does, to either side.
+        let lean = libm::acosf(along.y.clamp(-1., 1.));
+        let lean = if share(part.key, salt("lean")) < 0.5 {
+            lean
+        } else {
+            -lean
+        };
+        let (sin, cos) = libm::sincosf(lean);
+        let swing = match part.shape {
+            Shape::Leaf(l) => [l.swing; 2],
+            _ => {
+                let spine = plant.spine(part);
+                [spine[0].swing, spine[spine.len() - 1].swing]
+            }
+        };
+        let color = paint.shade(part.key);
+        let first = out.vertices.len() as u32;
+        for (u, v) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+            let (x, y) = (half.x * (u as f32 * 2. - 1.), half.y * (v as f32 * 2. - 1.));
+            let turn = [x * cos + y * sin, y * cos - x * sin];
+            let cell = [self.cell.low, self.cell.high];
+            out.vertices.push(Vertex {
+                position: (middle + Vec3::new(turn[0], turn[1], 0.)).to_array(),
+                // Away from the branch, as the way it faces changes.
+                normal: (up + Vec3::Y).normalize_or(Vec3::Y).to_array(),
+                uv: [cell[u][0], cell[v][1]],
+                color,
+                turn,
+                wind: [0., swing[v], flutter * size * v as f32, part.phase],
+            });
+        }
+        out.indices
+            .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
     }
 }
 
@@ -112,6 +168,7 @@ pub fn billboards(shots: &[Shot], cells: &[Cell]) -> Mesh {
                     normal: (front + Vec3::Y).normalize_or(Vec3::Y).to_array(),
                     uv: [u, cell.low[1] + (cell.high[1] - cell.low[1]) * t],
                     color: [255; 4],
+                    turn: [0.; 2],
                     wind: [0.; 4],
                 });
             }

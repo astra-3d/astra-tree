@@ -78,6 +78,7 @@ impl KnotMaker {
                 normal: (on.out * lean).to_array(),
                 uv: on.uv,
                 color,
+                turn: [0.; 2],
                 wind: [0., on.swing, 0., part.phase],
             }
         };

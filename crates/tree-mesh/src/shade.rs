@@ -16,7 +16,7 @@ pub fn ambient(mesh: &mut Mesh, strength: f32) {
     let cell = size / CELLS as f32;
     let index = |x: usize, y: usize, z: usize| (y * CELLS + z) * CELLS + x;
     let mut leaves = vec![0_f32; CELLS * CELLS * CELLS];
-    for section in mesh.sections.iter().filter(|s| s.surface != Surface::Bark) {
+    for section in mesh.sections.iter().filter(|s| s.surface.is_thin()) {
         // Cards are partly empty.
         let filled = if section.surface == Surface::Card {
             0.5

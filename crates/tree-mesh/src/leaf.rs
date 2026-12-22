@@ -136,6 +136,7 @@ impl LeafMaker {
                 normal: normal.normalize_or(up).to_array(),
                 uv: [u, t],
                 color,
+                turn: [0.; 2],
                 wind: [
                     0.,
                     leaf.swing,
@@ -268,6 +269,7 @@ impl FrondMaker {
                 normal: (frame * Vec3::new(-sign * sin, cos, 0.)).to_array(),
                 uv: [0.5 + 0.5 * s, t],
                 color,
+                turn: [0.; 2],
                 wind: [
                     0.,
                     on.swing,
