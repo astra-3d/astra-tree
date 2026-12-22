@@ -98,14 +98,16 @@ fn sunlit(p: vec3<f32>, n: vec3<f32>) -> f32 {
     // Away from the surface, or it would shade itself.
     let at = scene.light * vec4(p + n * scene.now.z * 0.0022, 1.);
     let uv = at.xy * vec2(0.5, -0.5) + 0.5;
+    // Ground behind the plant is further than the map reaches, but its shadow is in it.
+    let depth = min(at.z - 0.0012, 0.9999);
     var sum = 0.;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let off = vec2(f32(x), f32(y)) * 1.25 / size;
-            sum += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + off, at.z - 0.0012);
+            sum += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + off, depth);
         }
     }
-    let outside = any(uv < vec2(0.)) || any(uv > vec2(1.)) || at.z > 1.;
+    let outside = any(uv < vec2(0.)) || any(uv > vec2(1.));
     return select(sum / 9., 1., outside);
 }
 

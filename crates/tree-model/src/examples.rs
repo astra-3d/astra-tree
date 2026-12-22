@@ -61,7 +61,7 @@ pub const EXAMPLES: [Example; 10] = [
     },
     Example {
         name: "Game maple",
-        about: "Twigs that are cards at a distance, ready for a game.",
+        about: "Every twig is a card, ready for a game.",
         model: game_maple,
     },
 ];
@@ -309,11 +309,11 @@ fn game_maple() -> Model {
         &mut m,
         ("Twig cards", "Twigs", boughs),
         &[
-            ("interval", 0.2, 0.),
-            ("first", 0.12, 0.),
-            ("length", 0.95, 0.3),
+            ("interval", 0.13, 0.),
+            ("first", 0.1, 0.),
+            ("length", 1.05, 0.3),
         ],
-        &[],
+        &[("cards", "always")],
     );
     from_preset(
         &mut m,
@@ -350,6 +350,16 @@ fn part(
     id
 }
 
+/// Sets what a generator chooses from lists, and its colours.
+fn choose(model: &mut Model, id: GeneratorId, choices: &[(&str, &str)]) {
+    let g = model
+        .generator_mut(id)
+        .expect("examples name their own parts");
+    for (key, name) in choices {
+        g.set_choice(key, name);
+    }
+}
+
 fn oak() -> Model {
     use Kind::{Branch, Leaf};
     let mut m = Model::new("Oak");
@@ -376,12 +386,12 @@ fn oak() -> Model {
         (Branch, "Boughs", trunk),
         "count",
         &[
-            ("count", 15., 0.),
+            ("count", 19., 0.),
             ("first", 0.26, 0.),
             ("angle", 62., 0.2),
             ("length", 6., 0.2),
             ("gravity", -0.16, 0.5),
-            ("gnarl", 34., 0.2),
+            ("gnarl", 28., 0.2),
             ("bends", 5., 0.),
             ("radius", 0., 0.),
             ("radius_share", 0.55, 0.),
@@ -397,12 +407,12 @@ fn oak() -> Model {
         (Branch, "Branches", boughs),
         "interval",
         &[
-            ("interval", 0.42, 0.),
+            ("interval", 0.34, 0.),
             ("first", 0.18, 0.),
             ("angle", 52., 0.25),
             ("length", 2.1, 0.3),
             ("gravity", -0.12, 0.6),
-            ("gnarl", 38., 0.),
+            ("gnarl", 30., 0.),
             ("radius", 0., 0.),
             ("radius_share", 0.55, 0.),
             ("sides", 7., 0.),
@@ -414,7 +424,7 @@ fn oak() -> Model {
         (Branch, "Twigs", branches),
         "interval",
         &[
-            ("interval", 0.2, 0.),
+            ("interval", 0.15, 0.),
             ("first", 0.2, 0.),
             ("angle", 48., 0.3),
             ("length", 0.6, 0.35),
@@ -424,21 +434,26 @@ fn oak() -> Model {
         ],
         &[],
     );
-    part(
+    let leaves = part(
         &mut m,
         (Leaf, "Leaves", twigs),
         "interval",
         &[
-            ("interval", 0.055, 0.),
+            ("interval", 0.05, 0.),
             ("first", 0.15, 0.),
             ("angle", 58., 0.25),
-            ("size", 0.13, 0.25),
+            ("size", 0.16, 0.25),
             ("width", 0.62, 0.15),
             ("sky", 0.55, 0.),
             ("droop", 18., 0.8),
         ],
         &[],
     );
+    choose(&mut m, trunk, &[("color", "#6f5b48")]);
+    choose(&mut m, boughs, &[("color", "#6a5644")]);
+    choose(&mut m, branches, &[("color", "#64503d")]);
+    choose(&mut m, twigs, &[("color", "#5d4a36"), ("cards", "far")]);
+    choose(&mut m, leaves, &[("outline", "oak"), ("color", "#5e8238")]);
     m
 }
 
@@ -467,7 +482,7 @@ fn birch() -> Model {
         (Branch, "Boughs", trunk),
         "interval",
         &[
-            ("interval", 0.34, 0.),
+            ("interval", 0.27, 0.),
             ("first", 0.22, 0.),
             ("angle", 46., 0.2),
             ("length", 3.6, 0.25),
@@ -484,7 +499,7 @@ fn birch() -> Model {
         (Branch, "Hanging twigs", boughs),
         "interval",
         &[
-            ("interval", 0.17, 0.),
+            ("interval", 0.1, 0.),
             ("first", 0.2, 0.),
             ("angle", 48., 0.3),
             ("length", 1.25, 0.35),
@@ -495,21 +510,25 @@ fn birch() -> Model {
         ],
         &[],
     );
-    part(
+    let leaves = part(
         &mut m,
         (Leaf, "Leaves", twigs),
         "interval",
         &[
-            ("interval", 0.06, 0.),
+            ("interval", 0.045, 0.),
             ("first", 0.1, 0.),
             ("angle", 60., 0.3),
-            ("size", 0.065, 0.2),
+            ("size", 0.085, 0.2),
             ("width", 0.75, 0.1),
             ("sky", 0.25, 0.),
             ("droop", 30., 0.6),
         ],
         &[],
     );
+    choose(&mut m, trunk, &[("color", "#d9d5cb")]);
+    choose(&mut m, boughs, &[("color", "#a39a8d")]);
+    choose(&mut m, twigs, &[("color", "#5b4336"), ("cards", "far")]);
+    choose(&mut m, leaves, &[("outline", "drop"), ("color", "#83a548")]);
     m
 }
 
@@ -560,7 +579,7 @@ fn spruce() -> Model {
         (Branch, "Twigs", boughs),
         "interval",
         &[
-            ("interval", 0.13, 0.),
+            ("interval", 0.12, 0.),
             ("together", 2., 0.),
             ("spiral", 14., 0.),
             ("first", 0.12, 0.),
@@ -573,15 +592,15 @@ fn spruce() -> Model {
         ],
         &[("length", &[[0., 0.8], [0.3, 1.], [1., 0.3]])],
     );
-    part(
+    let leaves = part(
         &mut m,
         (Leaf, "Needles", twigs),
         "interval",
         &[
-            ("interval", 0.028, 0.),
+            ("interval", 0.026, 0.),
             ("together", 3., 0.),
             ("angle", 50., 0.2),
-            ("size", 0.055, 0.2),
+            ("size", 0.065, 0.2),
             ("width", 0.16, 0.),
             ("fold", 0., 0.),
             ("droop", 0., 0.),
@@ -589,6 +608,14 @@ fn spruce() -> Model {
             ("stalk", 0., 0.),
         ],
         &[],
+    );
+    choose(&mut m, trunk, &[("color", "#6d5546")]);
+    choose(&mut m, boughs, &[("color", "#69503f")]);
+    choose(&mut m, twigs, &[("color", "#6d543c"), ("cards", "far")]);
+    choose(
+        &mut m,
+        leaves,
+        &[("outline", "needle"), ("color", "#3d5f3a")],
     );
     m
 }
@@ -627,7 +654,7 @@ fn shrub() -> Model {
         ],
         &[("length", &[[0., 1.], [1., 0.45]])],
     );
-    part(
+    let leaves = part(
         &mut m,
         (Leaf, "Leaves", twigs),
         "interval",
@@ -642,6 +669,8 @@ fn shrub() -> Model {
         ],
         &[],
     );
+    choose(&mut m, twigs, &[("cards", "far")]);
+    choose(&mut m, leaves, &[("color", "#6a9440")]);
     m
 }
 

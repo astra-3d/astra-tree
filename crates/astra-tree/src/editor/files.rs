@@ -140,7 +140,9 @@ mod tests {
             .map(|f| f.unwrap().file_name().into_string().unwrap())
             .collect();
         names.sort();
-        assert_eq!(names, ["all.glb", "one.glb", "one.mtl", "one.obj"]);
+        // The twigs of a shrub are cards at this quality, so there is a picture too.
+        let expected = ["all.glb", "one.glb", "one.mtl", "one.obj", "one_cards.png"];
+        assert_eq!(names, expected);
         let empty = Model::new("Empty");
         assert!(export_to(&empty, Quality::Low, Export::Gltf, &folder.join("no.glb")).is_err());
         std::fs::remove_dir_all(&folder).unwrap();
