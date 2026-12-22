@@ -159,7 +159,11 @@ fn closed(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
 }
 @fragment
 fn solid(v: Out) -> @location(0) vec4<f32> {
-    return closed(v, linear(v.color.rgb), v.normal);
+    let uv = vec2(v.uv.x, 1. - v.uv.y);
+    let picture = linear(textureSample(pictures, smooth_sampler, uv).rgb) * look.x;
+    let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
+    let normal = mix(normalize(v.normal), embossed(v, bump, 1.), look.y);
+    return closed(v, linear(v.color.rgb) * mix(vec3(1.), picture, look.y), normal);
 }
 @fragment
 fn bark(v: Out) -> @location(0) vec4<f32> {

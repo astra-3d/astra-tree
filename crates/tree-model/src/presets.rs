@@ -41,7 +41,7 @@ pub fn preset(name: &str) -> Option<&'static Preset> {
 }
 
 /// All presets, from the ground up. Numbers are a key, a value and a variance.
-pub const PRESETS: [Preset; 48] = [
+pub const PRESETS: [Preset; 49] = [
     Preset {
         name: "Trunk",
         about: "One upright stem with a flared foot.",
@@ -483,6 +483,23 @@ pub const PRESETS: [Preset; 48] = [
             ("size", 0.55, 0.25),
             ("flat", 0.7, 0.),
             ("taper", -0.3, 0.),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Leaf plates",
+        about: "Flat layers over the ends of boughs, as in old cedars and bonsai.",
+        kind: Kind::Canopy,
+        choices: &[("color", "#9cc52e"), ("under", "#2f5a1f")],
+        numbers: &[
+            ("start", 0.5, 0.),
+            ("size", 0.45, 0.25),
+            ("flat", 0.8, 0.),
+            ("plate", 0.75, 0.),
+            ("lumps", 0.7, 0.),
+            ("lump_size", 0.8, 0.),
+            ("facet", 0.35, 0.),
         ],
         across: &[],
         along: &[],

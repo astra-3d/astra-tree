@@ -21,6 +21,7 @@ pub struct CanopyMaker {
     all: bool,
     taper: f32,
     flat: f32,
+    plate: f32,
     lumps: f32,
     /// Sizes compared to the thickness.
     lump_size: f32,
@@ -62,6 +63,7 @@ impl CanopyMaker {
             all: g.choice("wraps") == "all",
             taper: g.number("taper"),
             flat: g.number("flat"),
+            plate: g.number("plate"),
             lumps: g.number("lumps"),
             lump_size: g.number("lump_size"),
             // Cells that are larger than the canopy is thick would lose parts of it.
@@ -149,7 +151,14 @@ impl CanopyMaker {
         let (sin, cos) = libm::sincosf(TAU * share(part.key, salt("grid")));
         let there = |p: Vec3| Vec3::new(cos * p.x - sin * p.z, p.y, sin * p.x + cos * p.z);
         let back = |p: Vec3| Vec3::new(cos * p.x + sin * p.z, p.y, cos * p.z - sin * p.x);
-        let wood = self.wood((generators, plant), (host, canopy), there);
+        let mut wood = self.wood((generators, plant), (host, canopy), there);
+        if self.plate > 0. {
+            let ends = wood.iter().flat_map(|s| s.ends);
+            let top = ends.fold(f32::NEG_INFINITY, |top, end| top.max(end.y));
+            for end in wood.iter_mut().flat_map(|s| &mut s.ends) {
+                end.y = top - (top - end.y) * (1. - self.plate);
+            }
+        }
         let Some(first) = wood.first() else { return };
         let more = 1. + self.lumps;
         let (mut low, mut high) = (first.ends[0], first.ends[0]);
@@ -162,11 +171,16 @@ impl CanopyMaker {
         let cell = (canopy.size * self.facet).max((high - low).max_element() / MOST);
         let mut grid = Grid::new(low, high, cell);
         for s in &wood {
-            grid.fill(s, 1. / (1. - 0.9 * self.flat), more);
+            let above = 1. + self.plate;
+            grid.fill(s, [above / (1. - 0.9 * self.flat), above], more);
         }
         let puffs = child(part.key, salt("puffs"));
         let pitch = 1. / (canopy.size * self.lump_size);
         grid.change(|at, v, reach| {
+            // No puff reaches from here to the edge.
+            if v.abs() > self.lumps * reach.min(canopy.size) + 2. * cell {
+                return v;
+            }
             let puff = 1. - 1.6 * nearest(puffs, at * pitch + Vec3::splat(512.));
             v - self.lumps * reach.min(canopy.size) * puff
         });
@@ -278,9 +292,9 @@ impl Grid {
     fn place(&self, at: [usize; 3]) -> Vec3 {
         self.low + Vec3::from(at.map(|v| v as f32)) * self.cell
     }
-    /// Lowers the numbers around a stretch of wood. What is below it counts as `steep` times as
-    /// far away, which makes its underside flat.
-    fn fill(&mut self, wood: &Stretch, steep: f32, more: f32) {
+    /// Lowers the numbers around a stretch of wood. What is below and above it counts as
+    /// `steep` times as far away, which makes it flat there.
+    fn fill(&mut self, wood: &Stretch, steep: [f32; 2], more: f32) {
         let [a, b] = wood.ends;
         let reach = wood.reach[0].max(wood.reach[1]) * more + 2. * self.cell;
         let first = (a.min(b) - Vec3::splat(reach) - self.low) / self.cell;
@@ -295,9 +309,7 @@ impl Grid {
                     let at = self.place([x, y, z]);
                     let t = ((at - a).dot(line) / length).clamp(0., 1.);
                     let mut away = at - (a + line * t);
-                    if away.y < 0. {
-                        away.y *= steep;
-                    }
+                    away.y *= steep[usize::from(away.y > 0.)];
                     let reach = wood.reach[0] + (wood.reach[1] - wood.reach[0]) * t;
                     let i = self.index([x, y, z]);
                     let value = away.length() - reach;

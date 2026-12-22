@@ -5,6 +5,8 @@
 //! gaps open between them.
 use crate::{Mesh, Section, Surface, Vertex};
 use tree_grow::Vec3;
+use tree_grow::chance::{child, salt, share, signed};
+use tree_texture::{FACES, find};
 
 /// Cubes along the longest side of a plant. Larger plants get larger cubes.
 const MOST: f32 = 200.;
@@ -59,9 +61,35 @@ struct Mix {
     wind: [f32; 3],
 }
 
-/// Makes a plant of cubes with edges of `size` metres. `fullness` from 0 to 1 decides how little
-/// is enough to fill one, and `shade` how dark the corners between them are.
-pub fn blocks(mesh: &Mesh, size: f32, fullness: f32, shade: f32) -> Mesh {
+/// How cubes look.
+pub struct Style {
+    /// Length of their edges in metres.
+    pub size: f32,
+    /// How little is enough to fill one, from 0 to 1.
+    pub fullness: f32,
+    /// How many single cubes stand out of the foliage, from 0 to 1.
+    pub ragged: f32,
+    /// How much they differ in colour, from 0 to 1.
+    pub tones: f32,
+    /// How dark the corners between them are.
+    pub shade: f32,
+    /// Whether they have worn edges and grain.
+    pub grain: bool,
+}
+
+/// What a generator makes, for its cubes.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Stuff {
+    Wood,
+    /// Lies flat on wood.
+    Moss,
+    /// Single cubes may stand out of it.
+    Leaves,
+}
+
+/// Makes a plant of cubes, of which `stuff` says for every generator what they are.
+pub fn blocks(mesh: &Mesh, style: &Style, stuff: &[Stuff]) -> Mesh {
+    let Style { size, fullness, .. } = *style;
     let [low, high] = mesh.bounds.map(Vec3::from);
     let size = size.max((high - low).max_element() / MOST);
     // Whole numbers of cubes from the origin, with an empty one all around.
@@ -115,8 +143,42 @@ pub fn blocks(mesh: &Mesh, size: f32, fullness: f32, shade: f32) -> Mesh {
             grid[index(cube.at)] = EMPTY;
         }
     }
+    if style.ragged > 0. {
+        // Beside a cube of foliage, never beside one that was added.
+        for i in 0..cubes.len() {
+            let cube = cubes[i];
+            if cube.area < least || stuff[cube.most.generator as usize] != Stuff::Leaves {
+                continue;
+            }
+            for side in 0..6 {
+                let mut at = cube.at;
+                at[side / 2] = at[side / 2] + 2 * (side % 2) - 1;
+                // One cube has to stay empty all around.
+                if (0..3).any(|k| at[k] == 0 || at[k] + 1 == count[k]) {
+                    continue;
+                }
+                let slot = &mut grid[index(at)];
+                let chance = share(name(first, at), salt("ragged"));
+                if *slot == EMPTY && chance < style.ragged * 0.4 {
+                    *slot = cubes.len() as u32;
+                    cubes.push(Cube { at, ..cube });
+                }
+            }
+        }
+    }
     open(&mut grid, count);
-    build(mesh, &cubes, (&grid, count), (first, size), shade)
+    build(mesh, &cubes, (&grid, count), (first, size), (style, stuff))
+}
+
+/// A name for the cube at a place. It depends on where that is in the world alone.
+fn name(first: Vec3, at: [usize; 3]) -> u64 {
+    let part = |v: usize, from: f32| (v as i64 + from as i64) as u64 & 0xFFFF;
+    let [x, y, z] = [
+        part(at[0], first.x),
+        part(at[1], first.y),
+        part(at[2], first.z),
+    ];
+    child(salt("cube"), x | y << 16 | z << 32)
 }
 
 /// Marks what can be reached from outside, so that hollow trunks get no walls inside.
@@ -144,7 +206,7 @@ fn build(
     cubes: &[Cube],
     (grid, count): (&[u32], [usize; 3]),
     (first, size): (Vec3, f32),
-    shade: f32,
+    (style, stuff): (&Style, &[Stuff]),
 ) -> Mesh {
     let value = |[x, y, z]: [usize; 3]| grid[(z * count[1] + y) * count[0] + x];
     let filled = |at| value(at) < OPEN;
@@ -174,10 +236,23 @@ fn build(
     let mut generators: Vec<u32> = mesh.sections.iter().map(|s| s.generator).collect();
     generators.dedup();
     for generator in generators {
+        let picture = match stuff[generator as usize] {
+            Stuff::Wood => "block wood",
+            Stuff::Moss | Stuff::Leaves => "block leaves",
+        };
         let start = out.indices.len() as u32;
-        let own = (cubes.iter()).filter(|c| c.most.generator == generator && filled(c.at));
+        // Those that were left out are still in the list, maybe with another in their place.
+        let own = (cubes.iter().enumerate())
+            .filter(|(i, c)| c.most.generator == generator && value(c.at) == *i as u32)
+            .map(|(_, c)| c);
         for cube in own {
-            let color = cube.most.color.map(|v| v / cube.most.area);
+            let name = name(first, cube.at);
+            let mut color = cube.most.color.map(|v| v / cube.most.area);
+            let light = 1. + 0.5 * style.tones * signed(name, salt("tone"));
+            let warm = 1. + 0.3 * style.tones * signed(name, salt("warm"));
+            for (c, by) in color.iter_mut().zip([light * warm, light, light / warm]) {
+                *c = (*c * by).min(255.);
+            }
             for side in 0..6 {
                 let (axis, up) = (side / 2, side % 2);
                 let mut front = cube.at;
@@ -188,6 +263,10 @@ fn build(
                 let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                 let mut normal = [0.; 3];
                 normal[axis] = 2. * up as f32 - 1.;
+                // One of the faces in the picture.
+                let pick = share(child(name, side as u64), salt("face"));
+                let pick = (pick * (FACES * FACES) as f32) as usize;
+                let faces = FACES as f32;
                 let mut lights = [0.; 4];
                 let base = out.vertices.len() as u32;
                 for (i, (du, dv)) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
@@ -211,13 +290,24 @@ fn build(
                         (true, true) => 3.,
                         _ => f32::from(u8::from(a) + u8::from(b) + u8::from(beside(true, true))),
                     };
-                    lights[i] = 1. - shade * 0.2 * walls;
+                    lights[i] = 1. - style.shade * 0.2 * walls;
                     let place = Vec3::from(corner.map(|v| v as f32));
                     let [swing, flutter, phase] = wind(corner);
                     out.vertices.push(Vertex {
                         position: ((first + place) * size).to_array(),
                         normal,
-                        uv: [du as f32, dv as f32],
+                        uv: {
+                            // Grain runs up on all four sides.
+                            let (x, y) = if axis == 0 { (dv, du) } else { (du, dv) };
+                            if style.grain {
+                                [
+                                    ((pick % FACES) + x) as f32 / faces,
+                                    ((pick / FACES) + y) as f32 / faces,
+                                ]
+                            } else {
+                                [x as f32, y as f32]
+                            }
+                        },
                         color: [
                             color[0].round() as u8,
                             color[1].round() as u8,
@@ -245,7 +335,7 @@ fn build(
             out.sections.push(Section {
                 generator,
                 surface: Surface::Solid,
-                texture: None,
+                texture: style.grain.then(|| find(picture)).flatten(),
                 indices,
             });
         }

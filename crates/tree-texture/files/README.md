@@ -19,4 +19,6 @@ Made from materials of [ambientCG](https://ambientcg.com) by Lennart Demes, whic
 | long | [LeafSet022](https://ambientcg.com/a/LeafSet022) |
 | spray | [LeafSet019](https://ambientcg.com/a/LeafSet019) |
 
+`block_wood` and `block_leaves`, the faces of cubes, are not photos: `tools/make_block_textures.py` drew them from random numbers. They are CC0 as well.
+
 `tools/prepare_textures.py` cut the leaves out, turned them upright and evened out the colours. The names say what they look like, not which species they are.

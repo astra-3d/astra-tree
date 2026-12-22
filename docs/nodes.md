@@ -42,7 +42,9 @@ One per model, cannot be deleted. **Scale** resizes everything. **Style** is *sm
 
 ### Blocks
 
-Turns the whole plant into cubes that stand on a grid from the ground up, so they fit the grid of a voxel world with the same **Block size**. A cube is filled when there is enough surface in it, which **Fullness** decides, and gets the colour of whatever fills most of it. Hollows inside are left out. Neighbours move together in the wind, so no gaps open. Every face shows 0 to 1 of a texture, for games that put pictures on their blocks.
+Turns the whole plant into cubes that stand on a grid from the ground up, so they fit the grid of a voxel world with the same **Block size**. A cube is filled when there is enough surface in it, which **Fullness** decides, and gets the colour of whatever fills most of it. Hollows inside are left out. Neighbours move together in the wind, so no gaps open. **Ragged leaves** adds single cubes to the edge of the foliage and **Block tones** gives each cube its own shade. **Block faces** are *worn*, with bevelled edges and the grain of wood or leaves from a picture, or *plain*; plain ones show 0 to 1 of a texture, for games that put their own pictures on blocks.
+
+Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: see the example Block oak.
 
 ## Branch
 
@@ -106,11 +108,11 @@ Presets: Leaf cloud, Cone tiers, Fruit.
 
 One closed shape around a branch and all branches on it, for crowns in large plain faces. On a trunk it makes one crown, on boughs one for each. *Wraps* can leave out what grows on the branch, and *Start* keeps the lower trunk and the roots outside.
 
-**Thickness** is how far it reaches from the wood; all its other sizes follow from that. **Taper** makes it pointed, **Flat underside** cuts it off below, and **Puffs** push rounded clumps out of it. **Face size** sets how coarse it is. It has two colours, above and below, and *Light by side* chooses between a change by height and one by the way a face points.
+**Thickness** is how far it reaches from the wood; all its other sizes follow from that. **Plate** gathers it into a flat layer at the top of its twigs, with the wood showing below. **Taper** makes it pointed, **Flat underside** cuts it off below, and **Puffs** push rounded clumps out of it. **Face size** sets how coarse it is. It has two colours, above and below, and *Light by side* chooses between a change by height and one by the way a face points.
 
 The shape is found on a grid of cells: every stretch of wood fills its surroundings, and one corner goes into each cell that the edge crosses. That method is known as surface nets. The skin has no holes at any quality.
 
-Presets: Crown, Bough crowns, Pointed crown. For flat faces, set the Tree to *faceted*.
+Presets: Crown, Bough crowns, Leaf plates, Pointed crown. For flat faces, set the Tree to *faceted*.
 
 ## On the bark
 

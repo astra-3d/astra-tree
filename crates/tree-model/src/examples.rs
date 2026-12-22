@@ -61,7 +61,7 @@ pub const EXAMPLES: [Example; 14] = [
     },
     Example {
         name: "Block oak",
-        about: "The oak once more, made of cubes. Any plant can be: it is a style of the Tree.",
+        about: "An old mossy tree of cubes with plates of leaves. Any plant can be made of them.",
         model: block_oak,
     },
     Example {
@@ -512,13 +512,199 @@ fn chunky() -> Model {
     m
 }
 
+/// Kind, name, the place of what it grows on, and its settings.
+type Row = (
+    Kind,
+    &'static str,
+    usize,
+    &'static [(&'static str, &'static str)],
+    Numbers<'static>,
+);
+/// An old tree with plates of leaves on winding boughs.
+const BLOCK_OAK: [Row; 10] = [
+    (
+        Kind::Branch,
+        "Trunk",
+        0,
+        &[("mode", "count"), ("color", "#9a6a45")],
+        &[
+            ("count", 1., 0.),
+            ("length", 4.6, 0.),
+            ("radius", 0.85, 0.),
+            ("angle", 0., 0.),
+            ("gravity", 0., 0.),
+            ("gnarl", 5., 0.),
+            ("flare", 0.9, 0.),
+            ("ridges", 0.4, 0.),
+            ("sides", 32., 0.),
+        ],
+    ),
+    (
+        Kind::Branch,
+        "Roots",
+        1,
+        &[("mode", "count"), ("color", "#9a6a45")],
+        &[
+            ("count", 12., 0.),
+            ("first", 0.04, 0.),
+            ("last", 0.1, 0.),
+            ("angle", 105., 0.03),
+            ("length", 3., 0.25),
+            ("gravity", 0.04, 0.),
+            ("gnarl", 13., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.36, 0.),
+            ("sides", 14., 0.),
+        ],
+    ),
+    (
+        Kind::Branch,
+        "Boughs",
+        1,
+        &[("mode", "count"), ("color", "#9a6a45")],
+        &[
+            ("count", 8., 0.),
+            ("first", 0.45, 0.),
+            ("last", 0.98, 0.),
+            ("angle", 66., 0.12),
+            ("length", 3.9, 0.15),
+            ("gravity", -0.1, 0.3),
+            ("gnarl", 26., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.55, 0.),
+            ("sides", 14., 0.),
+        ],
+    ),
+    (
+        Kind::Branch,
+        "Branches",
+        3,
+        &[("mode", "count"), ("color", "#9a6a45")],
+        &[
+            ("count", 4., 0.),
+            ("first", 0.45, 0.),
+            ("last", 0.98, 0.),
+            ("angle", 50., 0.2),
+            ("length", 1.6, 0.25),
+            ("gravity", -0.2, 0.),
+            ("gnarl", 22., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.6, 0.),
+            ("sides", 8., 0.),
+        ],
+    ),
+    (
+        Kind::Branch,
+        "Twigs",
+        4,
+        &[("mode", "count"), ("color", "#9a6a45")],
+        &[
+            ("count", 4., 0.),
+            ("first", 0.45, 0.),
+            ("last", 1., 0.),
+            ("angle", 65., 0.2),
+            ("length", 0.75, 0.3),
+            ("gravity", -0.1, 0.),
+            ("gnarl", 22., 0.),
+            ("radius", 0., 0.),
+            ("radius_share", 0.6, 0.),
+            ("sides", 6., 0.),
+        ],
+    ),
+    (
+        Kind::Canopy,
+        "Leaf plates",
+        4,
+        &[("wraps", "all"), ("color", "#9cc52e"), ("under", "#2f5a1f")],
+        &[
+            ("start", 0.6, 0.),
+            ("size", 0.42, 0.25),
+            ("flat", 0.8, 0.),
+            ("plate", 0.75, 0.),
+            ("lumps", 0.7, 0.),
+            ("lump_size", 0.8, 0.),
+            ("facet", 0.25, 0.),
+            ("facing", 0.25, 0.),
+            ("tones", 0.2, 0.),
+        ],
+    ),
+    (
+        Kind::Knot,
+        "Hollow",
+        1,
+        &[("form", "hollow")],
+        &[
+            ("count", 1., 0.),
+            ("first", 0.3, 0.),
+            ("last", 0.3, 0.),
+            ("size", 1., 0.),
+            ("size_share", 0., 0.),
+            ("stretch", 1.4, 0.),
+            ("rise", 0.3, 0.),
+            ("rings", 10., 0.),
+        ],
+    ),
+    (
+        Kind::Shell,
+        "Moss",
+        1,
+        &[("side", "above"), ("color", "#6d8f26")],
+        &[
+            ("thickness", 0.05, 0.),
+            ("patch", 0.5, 0.),
+            ("cover", 0.35, 0.),
+        ],
+    ),
+    (
+        Kind::Shell,
+        "Moss on roots",
+        2,
+        &[("side", "above"), ("color", "#6d8f26")],
+        &[
+            ("thickness", 0.05, 0.),
+            ("patch", 0.5, 0.),
+            ("cover", 0.22, 0.),
+        ],
+    ),
+    (
+        Kind::Shell,
+        "Moss on boughs",
+        3,
+        &[("side", "above"), ("color", "#6d8f26")],
+        &[
+            ("thickness", 0.05, 0.),
+            ("patch", 0.5, 0.),
+            ("cover", 0.25, 0.),
+            ("end", 0.5, 0.),
+        ],
+    ),
+];
+
 fn block_oak() -> Model {
-    let mut m = oak();
-    m.name = "Block oak".into();
-    let root = m.root();
-    let g = m.generator_mut(root).expect("every model has one");
+    let mut m = Model::new("Block oak");
+    m.seed = 8;
+    let mut ids = vec![m.root()];
+    let g = m.generator_mut(ids[0]).expect("every model has one");
     g.set_choice("shading", "blocks");
-    g.set_number("block", 0.25);
+    for (key, value) in [("block", 0.11), ("sway", 0.015), ("ragged", 0.9)] {
+        g.set_number(key, value);
+    }
+    for (kind, name, on, choices, numbers) in BLOCK_OAK {
+        let id = (m.add(kind, name, ids[on])).expect("examples are put together correctly");
+        ids.push(id);
+        let g = m.generator_mut(id).expect("just added");
+        // The hollow is on the side that is seen first.
+        g.seed = if kind == Kind::Knot { 9 } else { 0 };
+        for &(key, name) in choices {
+            g.set_choice(key, name);
+        }
+        for &(key, value, variance) in numbers {
+            g.set_number(key, value);
+            if variance > 0. {
+                g.change(key, |s| s.variance = Some(variance));
+            }
+        }
+    }
     m
 }
 

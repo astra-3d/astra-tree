@@ -2,7 +2,7 @@
 //!
 //! # Owns
 //!
-//! - The files, from ambientCG (CC0); `files/README.md` says which.
+//! - The files, from ambientCG (CC0) or drawn by `tools`; `files/README.md` says which.
 //! - Reading pictures that people bring along ([`shrink`], [`Texture::own`]).
 //! - What a mesh, a viewer and an export have to know about them.
 //!
@@ -30,6 +30,9 @@ use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options:
 pub const SIZE: usize = 1024;
 /// Leaves along each side of a picture of leaves. The stalk of each is at the bottom.
 pub const LEAVES: usize = 2;
+
+/// Faces of cubes along each side of a picture of them.
+pub const FACES: usize = 4;
 
 /// A picture with its normals.
 pub struct Texture {
@@ -115,7 +118,7 @@ macro_rules! texture {
 }
 
 /// All of them.
-pub static ALL: [Texture; 14] = [
+pub static ALL: [Texture; 16] = [
     texture!(
         "furrowed",
         "furrowed",
@@ -151,6 +154,23 @@ pub static ALL: [Texture; 14] = [
     ),
     texture!("long", "long", "png", [0x7C, 0xA6, 0x4C], 0.1855, 0.423),
     texture!("spray", "spray", "png", [0x49, 0x6E, 0x38], 0.2322, 0.398),
+    // Faces of cubes, FACES along each side.
+    texture!(
+        "block wood",
+        "block_wood",
+        "jpg",
+        [0x80, 0x80, 0x80],
+        0.6422,
+        1.
+    ),
+    texture!(
+        "block leaves",
+        "block_leaves",
+        "jpg",
+        [0x80, 0x80, 0x80],
+        0.6036,
+        1.
+    ),
 ];
 
 /// The bundled texture with this name. `None` also for the names that mean no texture.

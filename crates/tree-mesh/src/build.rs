@@ -1,7 +1,7 @@
 use crate::atlas::{Shot, draw};
 use crate::bark::Bark;
 use crate::blob::BlobMaker;
-use crate::blocks::blocks;
+use crate::blocks::{Stuff, Style, blocks};
 use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
 use crate::card::{Picture, billboards, frame};
@@ -54,8 +54,22 @@ fn finished(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) ->
     let shade = root.number("ambient");
     shade::ambient(&mut out, shade);
     let larger = if quality == Quality::Low { 2. } else { 1. };
-    let size = root.number("block") * larger;
-    let mut out = blocks(&out, size, root.number("fullness"), shade);
+    let style = Style {
+        size: root.number("block") * larger,
+        fullness: root.number("fullness"),
+        ragged: root.number("ragged"),
+        tones: root.number("block_tones"),
+        shade,
+        grain: root.choice("faces") == "worn",
+    };
+    let stuff: Vec<Stuff> = (model.generators().iter())
+        .map(|g| match g.kind {
+            Kind::Leaf | Kind::Frond | Kind::Blob | Kind::Canopy => Stuff::Leaves,
+            Kind::Shell => Stuff::Moss,
+            _ => Stuff::Wood,
+        })
+        .collect();
+    let mut out = blocks(&out, &style, &stuff);
     out.bounds = bounds(&out);
     out
 }

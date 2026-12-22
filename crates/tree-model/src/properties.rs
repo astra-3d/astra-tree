@@ -137,6 +137,8 @@ pub const BARKS: &[&str] = &[
 pub const PHOTOS: &[&str] = &[
     "drawn", "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
 ];
+/// Values of `faces` for cubes: with edges and grain, or in one colour.
+pub const CUBES: &[&str] = &["worn", "plain"];
 /// Values of `faces`: whether cards stand still.
 pub const FACES: &[&str] = &["branch", "viewer"];
 /// Values of `form`: the shape of a blob.
@@ -153,7 +155,7 @@ pub const ENDS: &[&str] = &["broken", "all"];
 pub const SHADINGS: &[&str] = &["smooth", "faceted", "blocks"];
 
 /// The ground, and what belongs to the plant as a whole.
-const TREE: [Property; 7] = [
+const TREE: [Property; 10] = [
     Property::number(
         ("Plant", "scale", "Scale"),
         1.0,
@@ -187,6 +189,28 @@ const TREE: [Property; 7] = [
         (0.0, 1.0),
         (2, ""),
         "How little is enough to fill a cube. Lower values leave out thin twigs and single leaves.",
+    )
+    .only("shading", &["blocks"]),
+    Property::number(
+        (LOOK, "ragged", "Ragged leaves"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How many single cubes stand out of the foliage.",
+    )
+    .only("shading", &["blocks"]),
+    Property::of(
+        (LOOK, "faces", "Block faces"),
+        Holds::Choice(CUBES),
+        "Worn edges with the grain of wood and leaves, or one plain colour.",
+    )
+    .only("shading", &["blocks"]),
+    Property::number(
+        (LOOK, "block_tones", "Block tones"),
+        0.35,
+        (0.0, 1.0),
+        (2, ""),
+        "How much cubes differ in colour.",
     )
     .only("shading", &["blocks"]),
     Property::number(
@@ -778,7 +802,7 @@ const BLOB: [Property; 8] = [
 pub const WRAPS: &[&str] = &["all", "branch"];
 
 /// One shape around a branch.
-const CANOPY: [Property; 11] = [
+const CANOPY: [Property; 12] = [
     Property::of(
         (PLACE, "wraps", "Wraps"),
         Holds::Choice(WRAPS),
@@ -829,6 +853,13 @@ const CANOPY: [Property; 11] = [
         (0.0, 1.0),
         (2, ""),
         "How flat it is below. At 0 it is as thick as above.",
+    ),
+    Property::number(
+        (FORM, "plate", "Plate"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "Gathers it into a flat layer at the top of the wood inside, as in old cedars and bonsai.",
     ),
     Property::number(
         (FORM, "lumps", "Puffs"),
@@ -1520,6 +1551,8 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "shading",
     "block",
     "fullness",
+    "ragged",
+    "block_tones",
     "ambient",
     "sway",
     "sides",
@@ -1565,6 +1598,7 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "wraps",
     "taper",
     "flat",
+    "plate",
     "facet",
     "facing",
 ];

@@ -13,6 +13,9 @@ Every setting of every kind of generator. A test writes this file from `crates/t
 | Look | Style | `shading` | smooth | smooth, faceted, blocks |  | Smooth for natural plants, faceted for a low-poly look, blocks for a plant made of cubes. |
 | Look | Block size | `block` | 0.2 m | 0.02 to 2 |  | Edges of the cubes. A plant has at most 200 along its longest side. Only when `shading` is blocks. |
 | Look | Fullness | `fullness` | 0.5 | 0 to 1 |  | How little is enough to fill a cube. Lower values leave out thin twigs and single leaves. Only when `shading` is blocks. |
+| Look | Ragged leaves | `ragged` | 0.3 | 0 to 1 |  | How many single cubes stand out of the foliage. Only when `shading` is blocks. |
+| Look | Block faces | `faces` | worn | worn, plain |  | Worn edges with the grain of wood and leaves, or one plain colour. Only when `shading` is blocks. |
+| Look | Block tones | `block_tones` | 0.35 | 0 to 1 |  | How much cubes differ in colour. Only when `shading` is blocks. |
 | Look | Ambient shade | `ambient` | 0.7 | 0 to 1 |  | Darkens parts deep inside the crown, where little light gets. |
 | Wind | Sway | `sway` | 0.04 | 0 to 0.5 |  | How far the top moves at full wind, as a share of the height. |
 
@@ -168,7 +171,7 @@ In the library: Leaf cloud, Cone tiers, Fruit.
 
 ## Canopy
 
-In the library: Crown, Bough crowns, Pointed crown.
+In the library: Crown, Bough crowns, Leaf plates, Pointed crown.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|
@@ -179,6 +182,7 @@ In the library: Crown, Bough crowns, Pointed crown.
 | Shape | Thickness | `size` | 0.7 m | 0.02 to 10 | ± P | How far it reaches out from the wood inside. |
 | Shape | Taper | `taper` | 0 | -1 to 1 |  | Gets thinner towards its end, or towards its start if it is negative. |
 | Shape | Flat underside | `flat` | 0.3 | 0 to 1 |  | How flat it is below. At 0 it is as thick as above. |
+| Shape | Plate | `plate` | 0 | 0 to 1 |  | Gathers it into a flat layer at the top of the wood inside, as in old cedars and bonsai. |
 | Shape | Puffs | `lumps` | 0.4 | 0 to 1 |  | How far rounded clumps stand out. |
 | Shape | Puff size | `lump_size` | 1.5× | 0.3 to 5 |  | Size of the clumps compared to the thickness. |
 | Segments | Face size | `facet` | 0.5× | 0.1 to 1 |  | Length of the faces at high quality, compared to the thickness. |
@@ -349,7 +353,7 @@ In the library: Own mesh.
 - **Ivy trunk**: A broken trunk with vines that carry leaves.
 - **Low-poly tree**: Forks with faceted leaf clouds.
 - **Chunky tree**: A stout trunk with one crown in large faces, light above and dark below.
-- **Block oak**: The oak once more, made of cubes. Any plant can be: it is a style of the Tree.
+- **Block oak**: An old mossy tree of cubes with plates of leaves. Any plant can be made of them.
 - **Toy pine**: A stylized conifer made of cones.
 - **Game maple**: Every twig is a card, ready for a game.
 - **Old stump**: Torn wood, moss, mushrooms and a hollow, among fallen leaves.
