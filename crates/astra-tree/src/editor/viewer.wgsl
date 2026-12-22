@@ -215,7 +215,9 @@ fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
     let glow = base * mix(vec3(1.), vec3(1.15, 1.2, 0.5), green) * through;
     let shine = pow(max(dot(n, normalize(look + scene.sun.xyz)), 0.), 24.) * 0.06;
     let light = (base * front + glow + shine) * SUN * open * mix(0.45, 1., v.color.a);
-    return shown(marked(light + base * around(n, v.color.a), v.chosen));
+    // Petals are so thin that the sky behind them shines through, in their colour.
+    let behind = base * base * around(-n, v.color.a) * 0.9 * (1. - green);
+    return shown(marked(light + base * around(n, v.color.a) + behind, v.chosen));
 }
 @fragment
 fn leaf(v: Out) -> @location(0) vec4<f32> {

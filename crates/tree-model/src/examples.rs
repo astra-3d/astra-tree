@@ -1077,7 +1077,7 @@ fn sakura() -> Model {
     m.seed = 7;
     let root = m.root();
     let g = m.generator_mut(root).expect("there is always a tree");
-    g.set_number("ambient", 0.55);
+    g.set_number("ambient", 0.35);
     let trunk = grown(
         &mut m,
         (Kind::Branch, "Trunk", root),
@@ -1224,7 +1224,7 @@ fn sakura() -> Model {
             ("interval", 0.06, 0.),
             ("first", 0.2, 0.),
             ("angle", 50., 0.6),
-            ("size", 0.11, 0.25),
+            ("size", 0.12, 0.2),
             ("width", 0.95, 0.1),
             ("droop", 10., 0.8),
             ("sky", 0.35, 0.),

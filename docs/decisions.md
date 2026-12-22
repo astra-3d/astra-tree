@@ -48,3 +48,5 @@
 | 2026-12-23 | Leaves turn halfway towards the camera that takes the picture of a card. | Seen from their edge they were streaks in it. |
 | 2026-12-23 | Blossoms are drawn by a script. | There was no CC0 scan of cherry blossoms with a clean outline. |
 | 2026-12-23 | Blossoms are small crossed cards, half a metre long, and clusters are crossed petals. At Low, cards never cross. | One card of a metre smeared into streaks from the side, and flat clusters looked like paper. From afar one card is enough. |
+| 2026-12-23 | Blossoms are modelled in 3D and rendered with Blender, in place of the drawn ones. Textures of leaves can have any size. | Drawn petals looked fake from close up: flat, blurred and without shade on each other. No CC0 scan was found. |
+| 2026-12-23 | Light of the sky passes through leaves that are not green. | Petals in the shade were grey. |

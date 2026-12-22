@@ -155,9 +155,9 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
         });
         // Of the photo of a leaf, the size that has about as many pixels.
         let photo = photo.map(|t| {
-            let [a, b, c] = corners.map(|v| Vec2::from(v.uv) * tree_texture::SIZE as f32);
+            let [a, b, c] = corners.map(|v| Vec2::from(v.uv) * t.side() as f32);
             let mut ratio = ((b - a).perp_dot(c - a) / area).abs();
-            let (mut level, mut side) = (0, tree_texture::SIZE);
+            let (mut level, mut side) = (0, t.side());
             while ratio > 3. && level + 1 < t.pixels().len() {
                 (ratio, level, side) = (ratio / 4., level + 1, side / 2);
             }
@@ -172,7 +172,12 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
             let flat = |v: Vec2| Vec3::new(v.x, -v.y, 0.).normalize_or_zero();
             let right = flat((e * q.y - f * p.y) / turn);
             let up = flat((f * p.x - e * q.x) / turn);
-            (&t.pixels()[level], side, bright, (t.bumps(), right, up))
+            (
+                &t.pixels()[level],
+                side,
+                bright,
+                (t.bumps(), t.side(), right, up),
+            )
         });
         let from = a.min(b).min(c);
         let to = a.max(b).max(c);
@@ -195,7 +200,7 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
                 let mut color = [0, 1, 2].map(|i| sum(colors.map(|c| c[i])));
                 let mut normal =
                     normals[0] * share[0] + normals[1] * share[1] + normals[2] * share[2];
-                if let Some((pixels, side, bright, (bumps, right, up))) = photo {
+                if let Some((pixels, side, bright, (bumps, whole, right, up))) = photo {
                     let [u, v] = [0, 1].map(|i| sum(corners.map(|c| c.uv[i])));
                     let last = side - 1;
                     let x = ((u * side as f32) as usize).min(last);
@@ -207,9 +212,8 @@ fn picture(shot: &Shot, size: [usize; 2]) -> Vec<Pixel> {
                     for (c, p) in color.iter_mut().zip(pixel) {
                         *c = (*c * f32::from(p) * bright).min(255.);
                     }
-                    let whole = tree_texture::SIZE as f32;
-                    let at = |v: f32| ((v * whole) as usize).min(tree_texture::SIZE - 1);
-                    let bump = bumps[at(1. - v) * tree_texture::SIZE + at(u)];
+                    let at = |v: f32| ((v * whole as f32) as usize).min(whole - 1);
+                    let bump = bumps[at(1. - v) * whole + at(u)];
                     let [x, y] = [bump[0], bump[1]].map(|b| f32::from(b) / 127.5 - 1.);
                     // Leaves that stand on their edge would be black specks from most sides.
                     normal = normal.normalize_or(Vec3::Z) + Vec3::Z * 0.6;

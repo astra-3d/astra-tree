@@ -109,6 +109,9 @@ impl std::fmt::Debug for Photo {
 
 macro_rules! texture {
     ($name:literal, $file:literal, $end:literal, $mean:expr, $level:literal, $wide:literal) => {
+        texture!($name, $file, $end, $mean, $level, $wide, SIZE)
+    };
+    ($name:literal, $file:literal, $end:literal, $mean:expr, $level:literal, $wide:literal, $side:expr) => {
         Texture {
             name: Cow::Borrowed($name),
             leaf: $wide < 1.,
@@ -116,7 +119,7 @@ macro_rules! texture {
             level: $level,
             wide: $wide,
             deep: 0.,
-            side: SIZE,
+            side: $side,
             source: Source::Files {
                 color: include_bytes!(concat!("../files/", $file, ".", $end)),
                 normal: include_bytes!(concat!("../files/", $file, "_normal.jpg")),
@@ -188,9 +191,10 @@ pub static ALL: [Texture; 22] = [
         "blossom",
         "blossom",
         "png",
-        [0xE8, 0xBC, 0xC4],
-        0.6503,
-        0.751
+        [0xE6, 0xC0, 0xC7],
+        0.5300,
+        0.802,
+        2 * SIZE
     ),
     // Faces of cubes, FACES along each side.
     texture!(
@@ -268,7 +272,7 @@ impl Texture {
                 Source::Own { color, .. } => color.clone(),
                 Source::Files { color, .. } => unpack(color),
             }];
-            let mut side = SIZE;
+            let mut side = self.side;
             while side > 8 {
                 let last = &levels[levels.len() - 1];
                 let half = side / 2;
@@ -338,15 +342,18 @@ mod tests {
                 continue;
             }
             let pixels = &t.pixels()[0];
-            assert_eq!(pixels.len(), SIZE * SIZE, "{}", t.name);
+            let side = t.side();
+            assert_eq!(pixels.len(), side * side, "{}", t.name);
             // A leaf in every cell, and nothing at its edges.
-            let half = SIZE / LEAVES;
+            let half = side / LEAVES;
             for cell in 0..LEAVES * LEAVES {
                 let at = |x: usize, y: usize| {
-                    pixels[(cell / LEAVES * half + y) * SIZE + cell % LEAVES * half + x][3]
+                    pixels[(cell / LEAVES * half + y) * side + cell % LEAVES * half + x][3]
                 };
                 let full = (0..half * half).filter(|i| at(i % half, i / half) > 128);
                 assert!(full.count() * 12 > half * half, "{} {cell}", t.name);
+                let last = t.pixels().last().map(Vec::len);
+                assert_eq!(last, Some(64), "{}", t.name);
                 let edge = (0..half)
                     .all(|i| [at(i, 0), at(i, half - 1), at(0, i), at(half - 1, i)] == [0; 4]);
                 assert!(edge, "{} {cell}", t.name);
