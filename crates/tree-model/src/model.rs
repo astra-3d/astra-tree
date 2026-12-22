@@ -1,3 +1,4 @@
+use crate::material::Material;
 use crate::properties::{Holds, Property, parse_color, properties, property};
 use crate::{Curve, MAX_PICTURES, Picture, Shared};
 use serde::{Deserialize, Serialize};
@@ -139,7 +140,7 @@ impl Setting {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
-    fn check(&self, p: &Property) -> Result<(), &'static str> {
+    pub(crate) fn check(&self, p: &Property) -> Result<(), &'static str> {
         match (&self.value, p.holds) {
             (None, _) => {}
             (Some(Value::Number(v)), Holds::Number { range, .. }) => {
@@ -329,10 +330,16 @@ pub struct Model {
     next: u32,
     /// Parents come before their children.
     generators: Vec<Generator>,
+    /// Surfaces that people made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<Material>,
 }
 
 /// More than a model for people needs, and few enough to handle quickly.
 pub const MAX_GENERATORS: usize = 512;
+
+/// Each is painted anew when it changes.
+pub const MAX_MATERIALS: usize = 32;
 
 /// Why a model was not read or changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -343,6 +350,8 @@ pub enum ModelError {
     TooNew(u32),
     /// Generators do not form one tree.
     Hierarchy(&'static str),
+    /// A material is not one that can be painted.
+    Material(&'static str),
     /// A setting of this generator is wrong.
     Setting(String, String, &'static str),
 }
@@ -356,6 +365,7 @@ impl fmt::Display for ModelError {
                 Model::VERSION
             ),
             Self::Hierarchy(why) => write!(f, "the generators do not fit together: {why}"),
+            Self::Material(why) => write!(f, "a material cannot be used: {why}"),
             Self::Setting(name, key, why) => write!(f, "\"{key}\" of \"{name}\" {why}"),
         }
     }
@@ -387,6 +397,7 @@ impl Model {
             seed: 1,
             next: 1,
             generators: vec![tree],
+            materials: Vec::new(),
         }
     }
     /// The one generator of kind [`Kind::Tree`].
@@ -699,6 +710,10 @@ impl Model {
                 }
             }
         }
+        if self.materials.len() > MAX_MATERIALS {
+            return wrong("there are too many materials");
+        }
+        self.materials.iter().try_for_each(Material::check)?;
         self.check_references()
     }
 }

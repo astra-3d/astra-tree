@@ -6,6 +6,7 @@
 //!   differ from their defaults.
 //! - The table of [`properties`](properties::properties) of every [`Kind`]. The editor, the
 //!   file format and the growing of a plant all read this one table.
+//! - [`Material`](material::Material): a surface as nodes and wires.
 //! - [`Curve`], and the file format, which is checked when it is read.
 //!
 //! # Does not own
@@ -25,6 +26,7 @@
 mod curve;
 pub mod examples;
 mod form;
+pub mod material;
 mod model;
 mod picture;
 pub mod presets;
@@ -32,5 +34,7 @@ pub mod properties;
 
 pub use curve::Curve;
 pub use form::{Form, MAX_FORM, Shared};
-pub use model::{Generator, GeneratorId, Kind, MAX_GENERATORS, Model, ModelError, Setting, Value};
+pub use model::{
+    Generator, GeneratorId, Kind, MAX_GENERATORS, MAX_MATERIALS, Model, ModelError, Setting, Value,
+};
 pub use picture::{MAX_PICTURES, Picture};

@@ -51,7 +51,7 @@ pub struct Property {
     pub only: Option<(&'static str, &'static [&'static str])>,
 }
 impl Property {
-    const fn number(
+    pub(crate) const fn number(
         (group, key, label): (&'static str, &'static str, &'static str),
         default: f32,
         range: (f32, f32),
@@ -75,7 +75,7 @@ impl Property {
             only: None,
         }
     }
-    const fn of(
+    pub(crate) const fn of(
         (group, key, label): (&'static str, &'static str, &'static str),
         holds: Holds,
         about: &'static str,
@@ -159,6 +159,20 @@ pub const SECONDS: &[&str] = &[
     "weathered",
     "cherry",
     "pine",
+];
+/// Values of `scan` for materials.
+pub const SCANS: &[&str] = &[
+    "craggy",
+    "weathered",
+    "cherry",
+    "pine",
+    "furrowed",
+    "plated",
+    "scaly",
+    "ridged",
+    "smooth",
+    "patchy",
+    "moss",
 ];
 /// Values of `texture` for shells. The first is none.
 pub const COVERS: &[&str] = &["plain", "own", "moss"];
