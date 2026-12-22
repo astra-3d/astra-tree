@@ -138,7 +138,8 @@ fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
     let look = normalize(scene.eye.xyz - v.position);
     let n = normalize(normal);
     let facing = dot(n, scene.sun.xyz);
-    let open = sunlit(v.position, n * sign(facing));
+    // Thin parts are lit from both sides, so what shades them is looked for towards the sun.
+    let open = sunlit(v.position, scene.sun.xyz * 2.);
     // Light runs around soft crowns, and through leaves that are lit from behind.
     let front = max(facing * 0.8 + 0.2, 0.);
     let through = max(-facing, 0.) * 0.45 + pow(max(dot(-look, scene.sun.xyz), 0.), 4.) * 0.5;

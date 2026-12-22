@@ -280,8 +280,10 @@ mod tests {
                 view["byteLength"].as_u64().unwrap()
             );
         }
-        // The billboard brings its pictures.
-        assert_eq!(json["images"].as_array().unwrap().len(), 2);
+        // Every level with cards brings a picture for their colour and one for their relief.
+        let with_cards = levels.iter().filter(|m| m.atlas.is_some()).count();
+        assert!((1..4).contains(&with_cards));
+        assert_eq!(json["images"].as_array().unwrap().len(), 2 * with_cards);
         let view = &json["bufferViews"][json["images"][0]["bufferView"].as_u64().unwrap() as usize];
         let at = view["byteOffset"].as_u64().unwrap() as usize;
         assert_eq!(&data[at + 1..at + 4], b"PNG");
@@ -290,7 +292,7 @@ mod tests {
     #[test]
     fn one_quality_keeps_its_name() {
         let model = (EXAMPLES[3].model)();
-        let mesh = mesh(&model, &grow(&model, Limits::default()), Quality::Low);
+        let mesh = mesh(&model, &grow(&model, Limits::default()), Quality::High);
         let file = glb(&[&mesh], "Shrub").unwrap();
         let (json, _) = read(&file);
         assert_eq!(json["nodes"][0]["name"], "Shrub");
