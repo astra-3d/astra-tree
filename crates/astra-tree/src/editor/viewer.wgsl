@@ -129,7 +129,7 @@ fn sunlit(p: vec3<f32>, n: vec3<f32>) -> f32 {
 }
 
 const SUN = vec3<f32>(3.1, 2.75, 2.25);
-const SKY = vec3<f32>(0.62, 0.76, 1.);
+const SKY = vec3<f32>(0.72, 0.79, 0.92);
 const EARTH = vec3<f32>(0.26, 0.22, 0.17);
 
 fn around(n: vec3<f32>, open: f32) -> vec3<f32> {

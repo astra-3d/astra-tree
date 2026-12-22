@@ -50,3 +50,6 @@
 | 2026-12-23 | Blossoms are small crossed cards, half a metre long, and clusters are crossed petals. At Low, cards never cross. | One card of a metre smeared into streaks from the side, and flat clusters looked like paper. From afar one card is enough. |
 | 2026-12-23 | Blossoms are modelled in 3D and rendered with Blender, in place of the drawn ones. Textures of leaves can have any size. | Drawn petals looked fake from close up: flat, blurred and without shade on each other. No CC0 scan was found. |
 | 2026-12-23 | Light of the sky passes through leaves that are not green. | Petals in the shade were grey. |
+| 2026-12-23 | Limbs can be drawn: a path with a thickness, in the file. The skeleton of Sakura is. | Chance never gave the few limbs that make a certain tree what it is, however many seeds were tried. |
+| 2026-12-23 | Sakura shows every group of blossoms where it grows at High, and twigs become cards only from Medium on. Groups have two to five large flowers. | Pictures of whole twigs looked like paddles from the side, and round groups of twenty flowers had one outline. |
+| 2026-12-23 | The sun of the viewport stands in front, and its sky is less blue. | Trunks were in their own shade, and pale petals looked lilac. |

@@ -93,7 +93,7 @@ impl Options {
             marks: signal(false),
             wind: signal(false),
             strength: signal(0.5),
-            sun: signal(130.),
+            sun: signal(75.),
             time: signal(0.),
         }
     }

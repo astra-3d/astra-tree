@@ -193,6 +193,10 @@ pub fn grow(model: &Model, limits: Limits) -> Plant {
                     fade: (0..repeat).fold(1., |f, _| f * g.number("shrink")),
                 };
                 match g.kind {
+                    // They have one place, so what a reference repeats grows by chance.
+                    Kind::Branch if repeat == 0 && !g.drawn.is_empty() && job.salt.is_none() => {
+                        draw(&mut plant, g, &stage, &hosts, limits);
+                    }
                     Kind::Vine => climb(&mut plant, g, &stage, &hosts, limits),
                     Kind::Frond => unroll(&mut plant, g, &stage, &hosts, limits),
                     Kind::Shell | Kind::Canopy => cover(&mut plant, g, &stage, &hosts, limits),
@@ -433,6 +437,92 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
             }
         }
     }
+}
+
+/// Makes the limbs that someone drew. Only their paths are given; the settings of the generator
+/// decide about their skin.
+fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let Some(host) = hosts.first() else { return };
+    let Maker::Branch(maker) = Maker::new(g, stage) else {
+        return;
+    };
+    let family = child(host.key, stage.own);
+    let start = plant.parts.len();
+    for (i, limb) in g.drawn.iter().enumerate() {
+        if plant.is_full(limits) {
+            return;
+        }
+        let key = child(family, i as u64);
+        let path = smooth(&limb.points);
+        let parent = limb.on.map(|on| (start + usize::from(on)) as u32);
+        let parent = parent.or(host.part);
+        // It swings with the nearest place on its parent.
+        let (mut place, mut swing, mut phase) = (0., 0., share(key, salt("wind")));
+        if let Some(on) = parent.map(|p| plant.parts[p as usize]) {
+            let spine = plant.spine(&on);
+            let gap = |p: &Point| p.position.distance_squared(path[0].0);
+            let near = (0..spine.len()).min_by(|&a, &b| gap(&spine[a]).total_cmp(&gap(&spine[b])));
+            let near = near.unwrap_or(0);
+            place = near as f32 / (spine.len().max(2) - 1) as f32;
+            if spine[near].swing >= (spine[near].radius * 0.5).min(0.02) {
+                (swing, phase) = (spine[near].swing, on.phase);
+            }
+        }
+        let shape = maker.follow(&mut plant.points, &path, swing);
+        plant.parts.push(Part {
+            generator: stage.index,
+            parent,
+            key,
+            place,
+            phase,
+            shape: Shape::Branch(shape),
+        });
+    }
+}
+
+/// A smooth path through points, with even steps, and the radius along it.
+fn smooth(points: &[[f32; 4]]) -> Vec<(Vec3, f32)> {
+    const FINE: usize = 24;
+    let last = points.len() - 1;
+    let at = |i: usize| glam::Vec4::from(points[i]);
+    let mut fine = vec![at(0)];
+    for i in 0..last {
+        let (a, b) = (at(i), at(i + 1));
+        // The ends go on as they came.
+        let before = if i > 0 { at(i - 1) } else { a * 2. - b };
+        let after = if i + 2 <= last { at(i + 2) } else { b * 2. - a };
+        let (u, v) = ((b - before) * 0.5, (after - a) * 0.5);
+        for k in 1..=FINE {
+            let t = k as f32 / FINE as f32;
+            let (t2, t3) = (t * t, t * t * t);
+            let mut p = a * (2. * t3 - 3. * t2 + 1.)
+                + u * (t3 - 2. * t2 + t)
+                + b * (3. * t2 - 2. * t3)
+                + v * (t3 - t2);
+            // Thickness never swings past what was drawn.
+            p.w = p.w.clamp(a.w.min(b.w), a.w.max(b.w));
+            fine.push(p);
+        }
+    }
+    let mut far = vec![0.];
+    for w in fine.windows(2) {
+        let step = w[0].truncate().distance(w[1].truncate());
+        far.push(far[far.len() - 1] + step);
+    }
+    let length = far[far.len() - 1];
+    let n = steps(length);
+    let mut i = 0;
+    (0..=n)
+        .map(|k| {
+            let d = length * k as f32 / n as f32;
+            while i + 2 < far.len() && far[i + 1] < d {
+                i += 1;
+            }
+            let t = ((d - far[i]) / (far[i + 1] - far[i]).max(1e-9)).clamp(0., 1.);
+            let p = fine[i].lerp(fine[i + 1], t);
+            (p.truncate(), p.w)
+        })
+        .collect()
 }
 
 /// Lets vines wind up their parents.
@@ -783,6 +873,44 @@ fn steps(length: f32) -> usize {
 }
 
 impl BranchMaker<'_> {
+    /// A branch along a path that was drawn, which has two points or more.
+    fn follow(&self, points: &mut Vec<Point>, path: &[(Vec3, f32)], swing: f32) -> Branch {
+        let first = points.len() as u32;
+        let last = path.len() - 1;
+        let step = |i: usize| path[i].0.distance(path[i + 1].0);
+        let length = (0..last).map(step).sum::<f32>().max(1e-3);
+        let radius = path[0].1;
+        let slender = (length / radius / 100.).min(1.);
+        let own_swing = self.swing * length * slender * slender;
+        let mut rotation = Quat::from_rotation_x(-FRAC_PI_2);
+        let mut height = 0.;
+        for (i, &(position, thick)) in path.iter().enumerate() {
+            let ahead = path[(i + 1).min(last)].0 - path[i.saturating_sub(1)].0;
+            let direction = rotation * Vec3::Z;
+            let turn = Quat::from_rotation_arc(direction, ahead.normalize_or(direction));
+            rotation = (turn * rotation).normalize();
+            let foot = libm::expf(-height / self.flare_height);
+            let own = height / length;
+            points.push(Point {
+                position,
+                rotation,
+                radius: thick + radius * self.flare * foot,
+                ridge: self.ridge * foot.sqrt(),
+                swing: swing + own_swing * own * own,
+            });
+            if i < last {
+                height += step(i);
+            }
+        }
+        Branch {
+            first,
+            count: path.len() as u32,
+            length,
+            radius,
+            ridges: self.ridges,
+            broken: false,
+        }
+    }
     fn make(&self, points: &mut Vec<Point>, seat: &Seat, host: &Host) -> Branch {
         let (key, within) = (seat.key, seat.within);
         let full = (self.length.at(key, within) * self.fade + self.length_share * host.length)
@@ -991,7 +1119,7 @@ mod tests {
     use super::*;
     use tree_model::examples::EXAMPLES;
     use tree_model::properties::{Holds, OF_THE_SURFACE, properties};
-    use tree_model::{GeneratorId, Setting, Value};
+    use tree_model::{GeneratorId, Limb, Setting, Value};
 
     fn plant(model: &Model) -> Plant {
         grow(model, Limits::default())
@@ -1052,6 +1180,46 @@ mod tests {
                 assert!(twist.abs() < 1e-3, "{twist}");
             }
         }
+    }
+
+    #[test]
+    fn drawn_limbs_go_where_they_were_drawn() {
+        let (mut m, [trunk, twig, _]) = example();
+        let points = vec![[0., 2., 0., 0.2], [1., 3., 0.5, 0.15], [3., 3.2, 0., 0.02]];
+        let on = vec![[1., 3., 0.5, 0.1], [1.2, 4., 1., 0.05]];
+        m.generator_mut(twig).unwrap().drawn = vec![
+            Limb {
+                on: None,
+                points: points.clone(),
+            },
+            Limb {
+                on: Some(0),
+                points: on,
+            },
+        ];
+        let p = plant(&m);
+        let twigs: Vec<usize> = (0..p.parts.len())
+            .filter(|&i| p.parts[i].generator == 2)
+            .collect();
+        assert_eq!(twigs.len(), 2);
+        assert_eq!(p.parts[twigs[0]].parent, Some(0));
+        assert_eq!(p.parts[twigs[1]].parent, Some(twigs[0] as u32));
+        let spine = p.spine(&p.parts[twigs[0]]);
+        for [x, y, z, r] in points {
+            let near = |q: &&Point| q.position.distance(Vec3::new(x, y, z)) < 0.1;
+            let q = spine.iter().find(near).expect("it passes here");
+            assert!((q.radius - r).abs() < 0.03);
+        }
+        // Leaves grow on them as on any other.
+        assert_eq!(p.parts.len(), 1 + 2 + 14);
+        // On the ground too.
+        m.generator_mut(trunk).unwrap().drawn = vec![Limb {
+            on: None,
+            points: vec![[0., 0., 0., 0.3], [0.5, 5., 0., 0.1]],
+        }];
+        let p = plant(&m);
+        let tip = p.spine(&p.parts[0]).last().unwrap().position;
+        assert!(tip.distance(Vec3::new(0.5, 5., 0.)) < 1e-3);
     }
 
     /// Some of everything, in which every property has something to act on.
@@ -1438,6 +1606,6 @@ mod tests {
         ("Game maple", 8998821161025103001),
         ("Old stump", 17225933548268360229),
         ("Sunflower", 12910399767890563192),
-        ("Sakura", 5279494674949218909),
+        ("Sakura", 4384797697995159422),
     ];
 }

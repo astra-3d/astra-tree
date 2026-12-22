@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector, noise
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 OUT = Path(ARGS[0])
 SIDE, SAMPLES, CELLS = (int(ARGS[i]) if len(ARGS) > i else d for i, d in ((1, 1024), (2, 24), (3, 4)))
-WIDE = 11.0
+WIDE = 8.0
 
 
 def linear(text):
@@ -140,7 +140,7 @@ class Maker:
         curl, cup, twist = r.uniform(-0.35, 0.3), r.uniform(0.25, 0.6), r.uniform(-0.16, 0.16)
         wavy, off = r.uniform(0.05, 0.12), Vector((r.uniform(0, 99), r.uniform(0, 99), 0))
         notch, bent = r.uniform(0.05, 0.11), r.uniform(-0.12, 0.12)
-        white, rim, foot = Vector(linear("#fdeef1")), Vector(linear("#f7bccb")), Vector(linear("#cf4f77"))
+        white, rim, foot = Vector(linear("#fdeef1")), Vector(linear("#f7bccb")), Vector(linear("#c23a63"))
         turn = frame @ Matrix.Rotation(k * tau / 5 + r.uniform(-0.09, 0.09), 4, "Z")
         rows, uvs, tones = [], [], []
         N, M = 26, 22
@@ -166,7 +166,7 @@ class Maker:
                 near = max(0, 1 - t / 0.42) ** 1.7
                 edge = max(0, (t - 0.45) / 0.55) ** 1.6 * 0.8 + abs(q) ** 4 * 0.25
                 c = white.lerp(rim, min(1, edge * pink))
-                tone.append(c.lerp(foot, near * 0.85))
+                tone.append(c.lerp(foot, near * 0.75))
             rows.append(row), uvs.append(uv), tones.append(tone)
         self.sheet(rows, 0, uvs, tones)
 
@@ -207,34 +207,46 @@ class Maker:
     def stalk(self, a, b, slack):
         mid = a.lerp(b, 0.5) + slack
         points = [(a.lerp(mid, t)).lerp(mid.lerp(b, t), t) for t in (i / 9 for i in range(10))]
-        self.tube(points, [0.034 - 0.008 * i / 9 for i in range(10)], 7)
+        self.tube(points, [0.04 - 0.01 * i / 9 for i in range(10)], 7)
 
 
-def cluster(seed):
-    """Flowers on stalks around a common foot at the lower edge, turned to all sides."""
+def cluster(seed, count, buds):
+    """A few large flowers, loosely beside each other, with buds between them. No two groups have
+    the same outline, or a tree of them looks like one of paddles."""
     m = Maker(seed)
     r = m.r
-    foot = Vector((0, 0, -WIDE / 2 + 0.3))
-    middle = Vector((0, 0, -0.55))
+    foot = Vector((0, 0.3, -WIDE / 2 + 0.3))
     placed = []
-    for _ in range(4000):
-        if len(placed) == 22:
+    for _ in range(9000):
+        if len(placed) == count:
             break
-        way = Vector((r.gauss(0, 1), r.gauss(-0.35, 0.8), r.gauss(0.15, 1))).normalized()
-        at = middle + Vector((way.x * 3.2, way.y * 2.4, way.z * 3.9)) * r.uniform(0.55, 1.0)
-        if at.y > 1.6 or at.z < 2.0 - WIDE / 2 or any((at - p).length < 1.55 for p, _ in placed):
+        at = Vector((r.uniform(-1.95, 1.95), r.uniform(-1.1, 0.9), r.uniform(-1.8, 1.95)))
+        if any((at - p).length < 2.15 for p in placed):
             continue
-        placed.append((at, way))
-    for at, way in placed:
-        face = (way + Vector((0, -0.75, 0.1)) + Vector((r.uniform(-0.3, 0.3), 0, r.uniform(-0.3, 0.3)))).normalized()
-        m.flower(at, face, r.uniform(1.4, 1.65), r.choice((0.22, 0.32, 0.45, 0.8)))
+        # They hold together.
+        if placed and min((at - p).length for p in placed) > 2.7:
+            continue
+        placed.append(at)
+    for at in placed:
+        out = Vector((at.x * 0.28, 0, at.z * 0.2))
+        face = (out + Vector((r.uniform(-0.45, 0.45), -1, r.uniform(-0.2, 0.5)))).normalized()
+        m.flower(at, face, r.uniform(1.6, 1.95), r.choice((0.16, 0.26, 0.4, 0.7)))
         end = at - face * 0.6
-        m.stalk(foot, end, Vector((end.x * 0.3, 0.9, -0.3)))
-    for side in (-1, 1, r.choice((-0.5, 0.5))):
-        at = Vector((side * r.uniform(3.3, 4.2), r.uniform(-0.6, 0.6), r.uniform(1.6, 4.0)))
+        m.stalk(foot, end, Vector((end.x * 0.3, 0.7, -0.2)))
+    others = []
+    for _ in range(buds):
+        # Beside the flowers, not in front of one.
+        for _ in range(400):
+            at = Vector((r.uniform(-3.3, 3.3), 1.6, r.uniform(-0.5, 3.2)))
+            gaps = [Vector((at.x - p.x, at.z - p.z)).length for p in placed + others]
+            if min(gaps) > 2.05:
+                break
+        else:
+            continue
+        others.append(at)
         way = (at - foot).normalized()
-        m.bud(at, way, r.uniform(0.36, 0.5))
-        m.stalk(foot, at - way * 0.44, Vector((side * 0.5, 0, 0.3)))
+        m.bud(at, way, r.uniform(0.42, 0.6))
+        m.stalk(foot, at - way * 0.44, Vector((at.x * 0.18, 0, 0.3)))
     return m.mesh
 
 
@@ -262,9 +274,9 @@ def scene():
     s.world = bpy.data.worlds.new("sky")
     s.world.use_nodes = True
     s.world.node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1)
-    s.world.node_tree.nodes["Background"].inputs[1].default_value = 0.72
+    s.world.node_tree.nodes["Background"].inputs[1].default_value = 0.5
     light = bpy.data.objects.new("soft", bpy.data.lights.new("soft", "AREA"))
-    light.data.energy, light.data.size = 5200, 14
+    light.data.energy, light.data.size = 3600, 14
     light.location = (-5, -14, 14)
     light.rotation_euler = (-Vector(light.location)).to_track_quat("-Z", "Y").to_euler()
     s.collection.objects.link(light)
@@ -299,7 +311,7 @@ s = scene()
 materials = [
     material("petal", thin(petal_color, 0.42)),
     material("calyx", thin(plain("#7c2736"), 0.1)),
-    material("heart", thin(plain("#9c2f45"), 0.1)),
+    material("heart", thin(plain("#7d1730"), 0.1)),
     material("filament", thin(plain("#f7d3dc"), 0.35)),
     material("anther", thin(plain("#d8a03c"), 0.1, 0.8)),
     material("pistil", thin(plain("#c9c56a"), 0.2)),
@@ -307,9 +319,11 @@ materials = [
     material("stalk", thin(plain("#8a5a4a"), 0.15)),
 ]
 facing = normals()
+# Flowers and buds of each group.
+GROUPS = [(4, 1), (3, 2), (5, 1), (2, 2)]
 for i in range(CELLS):
     data = bpy.data.meshes.new("cluster")
-    cluster(11 + i).to_mesh(data)
+    cluster(31 + i, *GROUPS[i]).to_mesh(data)
     for m in materials:
         data.materials.append(m)
     thing = bpy.data.objects.new("cluster", data)

@@ -268,6 +268,15 @@ impl Document {
         });
         Ok(())
     }
+    /// Lets the limbs of a generator grow by chance, in place of those that were drawn.
+    pub fn forget_drawn(self, id: GeneratorId) {
+        self.step(|m| {
+            if let Some(g) = m.generator_mut(id) {
+                g.drawn.clear();
+            }
+            Ok(())
+        });
+    }
     /// What a reference could repeat.
     pub fn targets(self, id: GeneratorId) -> Vec<(GeneratorId, String)> {
         let mut model = (*self.model.get_untracked()).clone();

@@ -6,7 +6,7 @@ An open-source editor for trees and plants, for games and film. You connect a fe
 
 It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework in pure Rust, and is the sister of [Astra Terrain](https://github.com/astra-3d/astra-terrain).
 
-![An old cherry in blossom, 27,954 triangles](docs/images/sakura.png)
+![An old cherry in blossom, 36,478 triangles](docs/images/sakura.png)
 
 ![Example plants, from realistic to low-poly](docs/images/examples.png)
 

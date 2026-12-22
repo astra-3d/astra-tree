@@ -1,6 +1,6 @@
 use crate::material::Material;
 use crate::properties::{Holds, Property, parse_color, properties, property};
-use crate::{Curve, MAX_PICTURES, Picture, Shared};
+use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -195,6 +195,10 @@ pub struct Generator {
     /// What it shows where `texture` is `own`. Bark for branches, a leaf for leaves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
+    /// For a [`Kind::Branch`], limbs that were drawn. If there are any, they take the place of
+    /// those that would grow by chance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawn: Vec<Limb>,
     /// Another seed makes other parts in the same style.
     #[serde(default)]
     pub seed: u32,
@@ -386,6 +390,7 @@ impl Model {
             target: None,
             form: None,
             picture: None,
+            drawn: Vec::new(),
             seed: 0,
             hidden: false,
             at: [0.; 2],
@@ -445,6 +450,7 @@ impl Model {
             target: None,
             form: None,
             picture: None,
+            drawn: Vec::new(),
             seed: id.0,
             hidden: false,
             at,
@@ -694,6 +700,10 @@ impl Model {
             if g.form.is_some() && g.kind != Kind::Mesh {
                 return wrong("something else has a mesh of its own");
             }
+            if !g.drawn.is_empty() && g.kind != Kind::Branch {
+                return wrong("something else has drawn limbs");
+            }
+            Limb::check(&g.drawn).or_else(wrong)?;
             if let Some(picture) = &g.picture
                 && (g.takes_picture() != Some(picture.is_leaf()) || picture.photo().is_err())
             {
@@ -754,6 +764,32 @@ mod tests {
             "\"kind\": \"reference\", \"target\": 99",
         );
         assert!(Model::from_json(&text).is_err());
+    }
+
+    #[test]
+    fn drawn_limbs_are_kept_and_checked() {
+        let (mut m, [trunk, _, leaf]) = sample();
+        let limb = |on, x: f32| Limb {
+            on,
+            points: vec![[0., 0., 0., 0.2], [x, 2., 0., 0.1]],
+        };
+        m.generator_mut(trunk).unwrap().drawn = vec![limb(None, 1.), limb(Some(0), 2.)];
+        assert_eq!(Model::from_json(&m.to_json()).unwrap(), m);
+        for bad in [
+            vec![limb(Some(0), 1.)],
+            vec![limb(None, 1e6)],
+            vec![Limb {
+                on: None,
+                points: vec![[0., 0., 0., 0.2]; 2],
+            }],
+            vec![limb(None, 1.); crate::MAX_LIMBS + 1],
+        ] {
+            let mut m = m.clone();
+            m.generator_mut(trunk).unwrap().drawn = bad;
+            assert!(Model::from_json(&m.to_json()).is_err());
+        }
+        m.generator_mut(leaf).unwrap().drawn = vec![limb(None, 1.)];
+        assert!(Model::from_json(&m.to_json()).is_err(), "leaves have none");
     }
 
     fn sample() -> (Model, [GeneratorId; 3]) {
