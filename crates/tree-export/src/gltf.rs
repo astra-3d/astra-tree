@@ -220,7 +220,7 @@ impl File {
             (&of.texture, of.picture(), of.normals())
         {
             let sampler = usize::from(!t.leaf);
-            let color = png(tree_texture::SIZE as u32, &pixels);
+            let color = png(t.side() as u32, &pixels);
             let color = self.texture(&format!("{name} colour"), (PNG, &color), sampler);
             let kind = if end == "png" { PNG } else { "image/jpeg" };
             let normal = (kind, &*normal);

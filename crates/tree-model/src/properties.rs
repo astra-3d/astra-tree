@@ -123,6 +123,8 @@ pub const CROWNS: &[&str] = &[
 ];
 /// Values of `cards`: whether a branch with all that is on it becomes a picture.
 pub const CARDS: &[&str] = &["never", "far", "games", "always"];
+/// Values of `body`: how a trunk is made.
+pub const BODIES: &[&str] = &["round", "sculpted"];
 /// Values of `outline`: the shape of a leaf.
 pub const OUTLINES: &[&str] = &["oval", "lance", "drop", "heart", "oak", "maple", "needle"];
 /// Values of `style`: what a leaf is made of, from the finest to the cheapest.
@@ -317,7 +319,7 @@ const ANGLE: [Property; 1] = [Property::number(
 .across()];
 
 /// Trunks, boughs, twigs and roots.
-const BRANCH: [Property; 28] = [
+const BRANCH: [Property; 33] = [
     Property::number(
         (PLACE, "repeat", "Repeat"),
         0.0,
@@ -456,6 +458,43 @@ const BRANCH: [Property; 28] = [
         (0, ""),
         "Number of ridges around the base.",
     ),
+    Property::of(
+        (SKIN, "body", "Body"),
+        Holds::Choice(BODIES),
+        "Round with a texture that repeats, or sculpted: roots, knots and moss become one piece with the trunk, with a picture of its own. Only for what grows from the ground, up to three of each.",
+    ),
+    Property::number(
+        (SKIN, "reach", "Root reach"),
+        1.0,
+        (0.0, 10.0),
+        (2, " m"),
+        "How far roots run out from the trunk before they go under. The ridge count says how many there are.",
+    )
+    .only("body", &["sculpted"]),
+    Property::number(
+        (SKIN, "root_height", "Root height"),
+        0.7,
+        (0.0, 5.0),
+        (2, " m"),
+        "How high up the trunk roots begin.",
+    )
+    .only("body", &["sculpted"]),
+    Property::number(
+        (SKIN, "uneven", "Uneven"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "How far the trunk is from round.",
+    )
+    .only("body", &["sculpted"]),
+    Property::number(
+        (SKIN, "dirt", "Dirt"),
+        0.6,
+        (0.0, 1.0),
+        (2, ""),
+        "Earth on the foot of the trunk, first in its cracks.",
+    )
+    .only("body", &["sculpted"]),
     Property::number(
         (SKIN, "blend", "Blend"),
         1.0,
@@ -1582,6 +1621,11 @@ pub const OF_THE_SURFACE: &[&str] = &[
     "detail",
     "tiling",
     "blend",
+    "body",
+    "reach",
+    "root_height",
+    "uneven",
+    "dirt",
     "cards",
     "pictures",
     "planes",

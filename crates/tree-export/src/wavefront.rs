@@ -62,12 +62,14 @@ pub fn obj(mesh: &Mesh, name: &str, stem: &str) -> Vec<(String, Vec<u8>)> {
         let [r, g, b] = sum.map(|s| (s / count as f32).min(1.));
         writeln!(described, "newmtl {name}\nKd {r:.4} {g:.4} {b:.4}").expect(line);
         let mut color = None;
-        if let (Some((end, normals)), Some(pixels)) = (of.normals(), of.picture()) {
+        if let (Some(texture), Some((end, normals)), Some(pixels)) =
+            (&of.texture, of.normals(), of.picture())
+        {
             let file = format!("{stem}_{}", of.file);
             let normal = format!("{file}_normal.{end}");
             writeln!(described, "map_Bump -bm 1 {normal}").expect(line);
             let file = format!("{file}.png");
-            pictures.push((file.clone(), png(tree_texture::SIZE as u32, &pixels)));
+            pictures.push((file.clone(), png(texture.side() as u32, &pixels)));
             pictures.push((normal, normals.into_owned()));
             color = Some(file);
         } else if let (Surface::Card, Some(atlas)) = (of.surface, &mesh.atlas) {

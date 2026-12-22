@@ -3,6 +3,7 @@
 //! At a low quality a round trunk has few sides, so what follows the ideal circle would float
 //! above some places and vanish under others. Everything here asks for the triangles instead.
 use crate::bark::{Bark, around};
+use crate::sculpt::Form;
 use crate::{Mesh, Vertex};
 use std::f32::consts::TAU;
 use tree_grow::{Branch, Point, Vec3};
@@ -17,6 +18,8 @@ pub struct Skin {
     tiling: f32,
     /// How long a picture of bark is that goes once around the base.
     square: f32,
+    /// What a sculpted trunk has instead of rings.
+    form: Option<Form>,
 }
 /// A place on bark.
 #[derive(Clone, Copy)]
@@ -46,7 +49,13 @@ impl Skin {
             ridges: branch.ridges,
             tiling: bark.tiling,
             square: TAU * branch.radius / bark.shape,
+            form: None,
         }
+    }
+    /// The skin of a sculpted trunk.
+    pub fn on(mut self, form: Form) -> Self {
+        self.form = Some(form);
+        self
     }
     /// How much bark repeats over a length of one radius of the tip.
     pub fn turns(&self) -> f32 {
@@ -79,6 +88,10 @@ impl Skin {
         let position = on(&a).lerp(on(&b), t);
         let middle = a.position.lerp(b.position, t);
         let along = (b.position - a.position).normalize_or(a.rotation * Vec3::Z);
+        let position = match &self.form {
+            Some(form) => form.at(angle, place * self.length).0,
+            None => position,
+        };
         let away = position - middle;
         let away = away - along * away.dot(along);
         Spot {

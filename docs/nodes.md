@@ -65,6 +65,8 @@ Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: s
 
 **The joint.** A branch starts inside its parent. Near the joint its normals change into those of the parent, so light runs across the seam (*Blend*). It is a shading trick and costs no triangles; from very near one can still see the edge. Real welding is planned.
 
+**Body** *sculpted* makes a trunk from one piece. *Ridge count* roots run out of it by *Root reach*, and knots and shells on it are no meshes of their own but part of its form and its one picture, in which moss sits in the cracks and *Dirt* at the foot. It is for what grows from the ground, up to three of each generator. Vines still follow the round trunk.
+
 **Cards** turn the branch with all that grows on it into a picture: *never*, *far* (Medium and below), *games* (High and below, while Cinematic has every leaf) or *always*. **Fold** bends both halves of a card down along its branch, so that it is never seen as a line. *Pictures* is how many different ones there are, *Planes* how many cross in each. **Faces** *viewer* makes cards that a shader turns to the camera ([wind.md](wind.md#cards-that-face-the-viewer)). See [architecture.md](architecture.md#meshes).
 
 **Texture** gives it one of six barks from photos; *Bark tiling* says how often it repeats around the base, and *Tint* how much of your own colour it gets. Thick trunks need 2 or more, or the furrows look too large. *Plain* has only the colour, which suits low-poly plants. *Own* takes a picture of yours.

@@ -426,6 +426,25 @@ fn cells(leaf: &Raw) -> (Vec<[u8; 4]>, f32) {
 }
 
 impl Texture {
+    /// Bark that a program painted, in rows from the top: colours divided by their `mean`, which
+    /// is as bright as `level` in them, and normals. It covers what it is for only once.
+    pub fn made(
+        name: &'static str,
+        side: usize,
+        (color, normal): (Vec<[u8; 4]>, Vec<[u8; 4]>),
+        (mean, level): ([u8; 3], f32),
+    ) -> Self {
+        Self {
+            name: name.into(),
+            leaf: false,
+            mean,
+            level,
+            wide: 1.,
+            side,
+            source: Source::Own { color, normal },
+            pixels: OnceLock::new(),
+        }
+    }
     /// Makes a texture from what [`shrink`] gave. Bark covers all of the picture and repeats;
     /// a leaf stands upright on its stalk.
     pub fn own(name: &str, leaf: bool, file: &[u8]) -> Result<Self, String> {
@@ -458,6 +477,7 @@ impl Texture {
             mean,
             level,
             wide,
+            side: SIZE,
             source: Source::Own { color, normal },
             pixels: OnceLock::new(),
         })

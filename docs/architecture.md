@@ -134,7 +134,7 @@ Measured with `cargo run --release -p tree-mesh --example timing` on an Apple M4
 
 | Plant | Parts | Grow | Cinematic | High | Medium | Low | Billboard |
 |---|---|---|---|---|---|---|---|
-| Oak (2026-12-23) | 96 437 | 16.2 ms | 3 337 k, 95 ms | 30 902, 215 ms | 15 295, 59 ms | 7 370, 19 ms | 16, 379 ms |
+| Oak (2026-12-23) | 96 419 | 16.4 ms | 3 506 k, 381 ms | 33 572, 491 ms | 15 531, 155 ms | 7 086, 72 ms | 16, 462 ms |
 | Spruce | 292 580 | 26 ms | 2.50 M, 99 ms | 839 k, 48 ms | 16 611, 41 ms | 14 088, 14 ms | 16, 238 ms |
 | Game maple | 7 628 | 0.8 ms | 10 865, 223 ms | 5 280, 214 ms | 2 563, 55 ms | 1 322, 16 ms | 16, 116 ms |
 | Low-poly tree | 25 | under 0.1 ms | 6 499, 1.2 ms | 1 624, 0.9 ms | 476, 0.8 ms | 385, 0.7 ms | 16, 69 ms |

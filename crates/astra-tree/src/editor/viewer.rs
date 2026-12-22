@@ -413,8 +413,8 @@ fn pictures(
             [1., 1.],
         ),
         Shown::Texture(t) => (
-            picture(gpu, tree_texture::SIZE as u32, &t.color_pixels()),
-            picture(gpu, tree_texture::SIZE as u32, &t.normal_pixels()),
+            picture(gpu, t.side() as u32, &t.color_pixels()),
+            picture(gpu, t.side() as u32, &t.normal_pixels()),
             [1. / t.level, 1.],
         ),
         Shown::Nothing => (

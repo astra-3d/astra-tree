@@ -53,6 +53,11 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Skin | Flare height | `flare_height` | 0.4 m | 0.01 to 5 |  | How high the wider base reaches. |
 | Skin | Ridges | `ridges` | 0 | 0 to 1 |  | Depth of the ridges that run up from the roots, strongest in the flare. |
 | Skin | Ridge count | `ridge_count` | 5 | 2 to 16 |  | Number of ridges around the base. |
+| Skin | Body | `body` | round | round, sculpted |  | Round with a texture that repeats, or sculpted: roots, knots and moss become one piece with the trunk, with a picture of its own. Only for what grows from the ground, up to three of each. |
+| Skin | Root reach | `reach` | 1 m | 0 to 10 |  | How far roots run out from the trunk before they go under. The ridge count says how many there are. Only when `body` is sculpted. |
+| Skin | Root height | `root_height` | 0.7 m | 0 to 5 |  | How high up the trunk roots begin. Only when `body` is sculpted. |
+| Skin | Uneven | `uneven` | 0.5 | 0 to 1 |  | How far the trunk is from round. Only when `body` is sculpted. |
+| Skin | Dirt | `dirt` | 0.6 | 0 to 1 |  | Earth on the foot of the trunk, first in its cracks. Only when `body` is sculpted. |
 | Skin | Blend | `blend` | 1× | 0 to 6 |  | Hides the seam at the parent by shading both alike, up to this many radii away. |
 | Segments | Sides | `sides` | 8 | 3 to 64 |  | Sides of the cross-section at high quality. |
 | Segments | Detail | `detail` | 1× | 0.1 to 8 |  | Length segments: a higher value follows bends more closely. |
@@ -347,7 +352,7 @@ In the library: Own mesh.
 
 ## Examples
 
-- **Oak**: An old tree with moss on its roots. Every leaf at Cinematic, 30,000 triangles for games at High.
+- **Oak**: An old tree, sculpted with its roots, knots and moss. Every leaf at Cinematic, 30,000 triangles for games at High.
 - **Birch**: A slender trunk with hanging twigs.
 - **Spruce**: Whorls of boughs that become shorter towards the top.
 - **Shrub**: Many stems from one place.

@@ -26,6 +26,7 @@ mod leaf;
 mod noise;
 mod own;
 mod paint;
+mod sculpt;
 mod shade;
 mod shell;
 mod skin;

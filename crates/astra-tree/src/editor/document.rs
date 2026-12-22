@@ -631,7 +631,7 @@ mod tests {
         std::fs::copy(photo, &bark).unwrap();
         let d = oak();
         let before = d.model.get();
-        // All but the tree itself and its burls, which have the bark of the trunk.
+        // All but the tree itself and its knots, which have the bark of the trunk.
         let takes = before
             .generators()
             .iter()
@@ -667,9 +667,9 @@ mod tests {
         let bough = GeneratorId(ids[3] as u32);
         d.apply(Edit::Move([ids[1]].into(), Vec2::new(5., 5.)));
         d.apply(Edit::Duplicate([ids[3], ids[4]].into()));
-        assert_eq!(count(d), 12 + 6, "a bough with all that is on it, once");
+        assert_eq!(count(d), 10 + 6, "a bough with all that is on it, once");
         d.apply(Edit::Delete([ids[3]].into()));
-        assert_eq!(count(d), 12);
+        assert_eq!(count(d), 10);
         d.select(GeneratorId(ids[1] as u32));
         d.add(preset("Trunk"), None);
         d.reseed(None);

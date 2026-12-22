@@ -26,7 +26,7 @@ use std::sync::{Arc, OnceLock};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 
-/// Pixels along each side of every picture.
+/// Pixels along each side of the pictures that come with the program or from people.
 pub const SIZE: usize = 1024;
 /// Leaves along each side of a picture of leaves. The stalk of each is at the bottom.
 pub const LEAVES: usize = 2;
@@ -46,6 +46,7 @@ pub struct Texture {
     pub level: f32,
     /// Width compared to the height, of a leaf or of a picture of bark.
     pub wide: f32,
+    side: usize,
     source: Source,
     pixels: OnceLock<Vec<Vec<[u8; 4]>>>,
 }
@@ -108,6 +109,7 @@ macro_rules! texture {
             mean: $mean,
             level: $level,
             wide: $wide,
+            side: SIZE,
             source: Source::Files {
                 color: include_bytes!(concat!("../files/", $file, ".", $end)),
                 normal: include_bytes!(concat!("../files/", $file, "_normal.jpg")),
@@ -180,6 +182,10 @@ pub fn find(name: &str) -> Option<Photo> {
 }
 
 impl Texture {
+    /// Pixels along each side of its pictures.
+    pub fn side(&self) -> usize {
+        self.side
+    }
     /// Its colours in sRGB, in rows from the top.
     pub fn color_pixels(&self) -> Vec<[u8; 4]> {
         match (&self.source, self.pixels().first()) {

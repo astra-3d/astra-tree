@@ -40,3 +40,4 @@
 | 2026-12-23 | The Oak is one model for games and films: cards from High down, every leaf at Cinematic. | A studio needs both of the same tree, and 20,000 to 40,000 triangles is what one near the camera may cost. |
 | 2026-12-23 | Moss grows in patches that thin out towards its ends; snow stays even. | Moss that followed the side of a trunk alone was a board with straight edges. |
 | 2026-12-23 | Layers of bark are mixed here and baked into plain textures on export. Engines add only light, wind, wetness and snow. | Only this program knows where roots, forks and shaded sides are, and a plain texture works in every engine. |
+| 2026-12-23 | Trunks can be sculpted: the distance of the bark from the middle is one function of angle and height, with roots and knots in it, and all layers are mixed into one picture of 2048 pixels. | Tubes stuck into each other and moss as a sheet of its own never looked like one tree. A picture for each trunk works in every engine. |

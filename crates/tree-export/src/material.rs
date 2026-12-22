@@ -84,7 +84,7 @@ impl Material {
         Some(match texture.normal_file() {
             Some(file) => ("jpg", file.into()),
             None => {
-                let size = tree_texture::SIZE as u32;
+                let size = texture.side() as u32;
                 ("png", png(size, &texture.normal_pixels()).into())
             }
         })

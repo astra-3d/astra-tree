@@ -16,7 +16,7 @@ pub struct Example {
 pub const EXAMPLES: [Example; 14] = [
     Example {
         name: "Oak",
-        about: "An old tree with moss on its roots. Every leaf at Cinematic, 30,000 triangles for games at High.",
+        about: "An old tree, sculpted with its roots, knots and moss. Every leaf at Cinematic, 30,000 triangles for games at High.",
         model: oak,
     },
     Example {
@@ -846,39 +846,37 @@ fn oak() -> Model {
             ("gravity", -0.3, 0.),
             ("gnarl", 7., 0.),
             ("bends", 4., 0.),
-            ("flare", 1., 0.),
-            ("flare_height", 0.8, 0.),
-            ("ridges", 0.6, 0.),
+            ("flare", 0.3, 0.),
+            ("flare_height", 1.1, 0.),
+            ("ridges", 0.7, 0.),
             ("ridge_count", 7., 0.),
             ("sides", 32., 0.),
             ("tiling", 3., 0.),
             ("tint", 0.45, 0.),
+            ("reach", 1.5, 0.),
+            ("root_height", 1.15, 0.),
+            ("uneven", 0.6, 0.),
+            ("dirt", 0.6, 0.),
         ],
-        &[("color", "#7a6750"), ("texture", "furrowed")],
+        &[
+            ("color", "#8c7355"),
+            ("texture", "furrowed"),
+            ("body", "sculpted"),
+        ],
         &[],
     );
-    let roots = grown(
+    grown(
         &mut m,
-        (Kind::Branch, "Roots", trunk),
+        (Kind::Knot, "Knots", trunk),
         &[
-            ("count", 10., 0.),
-            ("first", 0.02, 0.),
-            ("last", 0.055, 0.),
-            ("angle", 101., 0.02),
-            ("length", 3., 0.2),
-            ("gravity", 0.38, 0.2),
-            ("gnarl", 9., 0.),
-            ("radius", 0., 0.),
-            ("radius_share", 0.3, 0.),
-            ("sides", 9., 0.),
-            ("detail", 0.8, 0.),
-            ("tint", 0.45, 0.),
+            ("count", 5., 0.),
+            ("first", 0.2, 0.),
+            ("last", 0.52, 0.),
+            ("size", 0.42, 0.35),
+            ("rise", 0.2, 0.),
+            ("stretch", 1.15, 0.2),
         ],
-        &[
-            ("color", "#75634c"),
-            ("texture", "furrowed"),
-            ("mode", "count"),
-        ],
+        &[("form", "burl"), ("mode", "count")],
         &[],
     );
     let boughs = grown(
@@ -998,44 +996,17 @@ fn oak() -> Model {
     );
     grown(
         &mut m,
-        (Kind::Knot, "Burls", trunk),
-        &[
-            ("count", 3., 0.),
-            ("first", 0.16, 0.),
-            ("last", 0.34, 0.),
-            ("size", 0.26, 0.3),
-            ("rise", 0.4, 0.),
-        ],
-        &[("form", "burl"), ("mode", "count")],
-        &[],
-    );
-    grown(
-        &mut m,
         (Kind::Shell, "Moss on trunk", trunk),
         &[
-            ("tint", 0.5, 0.),
-            ("thickness", 0.018, 0.),
+            ("tint", 0.6, 0.),
+            ("thickness", 0.03, 0.),
             ("detail", 0.8, 0.),
             ("lumps", 0.8, 0.),
-            ("cover", 0.34, 0.),
-            ("end", 0.36, 0.),
-            ("patch", 0.3, 0.),
+            ("cover", 0.5, 0.),
+            ("end", 0.42, 0.),
+            ("patch", 0.35, 0.),
         ],
-        &[("side", "north"), ("texture", "moss"), ("color", "#64722a")],
-        &[],
-    );
-    grown(
-        &mut m,
-        (Kind::Shell, "Moss on roots", roots),
-        &[
-            ("tint", 0.5, 0.),
-            ("thickness", 0.018, 0.),
-            ("detail", 0.8, 0.),
-            ("lumps", 0.8, 0.),
-            ("cover", 0.36, 0.),
-            ("patch", 0.26, 0.),
-        ],
-        &[("side", "above"), ("texture", "moss"), ("color", "#64722a")],
+        &[("side", "north"), ("texture", "moss"), ("color", "#69762b")],
         &[],
     );
     grown(

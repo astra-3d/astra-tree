@@ -20,7 +20,7 @@ pub struct ShellMaker {
     cover: f32,
     /// The side it prefers.
     towards: Option<Vec3>,
-    patch: f32,
+    pub patch: f32,
     /// Moss, and not snow or lichen in one colour.
     grows: bool,
     lumps: f32,
@@ -47,10 +47,14 @@ impl ShellMaker {
         }
     }
 
+    /// How far it stands off the bark.
+    pub fn thickness(&self) -> f32 {
+        self.thickness
+    }
     /// How far inside the cover a place with this direction is: 1 and more is fully covered,
     /// and less than 0 is bare.
     /// `inside` is how far it is from the ends of the shell, in patches.
-    fn mask(&self, key: u64, at: Vec3, out: Vec3, inside: f32) -> f32 {
+    pub fn mask(&self, key: u64, at: Vec3, out: Vec3, inside: f32) -> f32 {
         let place = at / self.patch + Vec3::splat(512.);
         let small = noise(key, place * 2.7 + Vec3::splat(64.));
         let chance = (0.5 + 0.8 * noise(key, place) + 0.35 * small).clamp(0., 1.);

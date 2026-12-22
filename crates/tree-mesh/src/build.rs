@@ -10,6 +10,7 @@ use crate::knot::KnotMaker;
 use crate::leaf::{FrondMaker, LeafMaker};
 use crate::own::OwnMaker;
 use crate::paint::Paint;
+use crate::sculpt::{Form, Layer, paint};
 use crate::shell::ShellMaker;
 use crate::skin::Skin;
 use crate::{Mesh, Quality, Section, Surface, shade};
@@ -176,6 +177,8 @@ struct Builder<'a> {
     wood: Mesh,
     /// The share of parts that stay, and how much larger that makes them.
     keep: (f32, f32),
+    /// Sculpted trunks, which have a picture each.
+    bodies: Vec<(Mesh, Photo)>,
 }
 impl<'a> Builder<'a> {
     fn new(generators: &'a [Generator], index: u32, quality: Quality) -> Self {
@@ -207,6 +210,7 @@ impl<'a> Builder<'a> {
             maker,
             wood: Mesh::default(),
             keep: (share, 1. / share.sqrt()),
+            bodies: Vec::new(),
         }
     }
     fn keeps(&self, part: &Part) -> bool {
@@ -223,11 +227,60 @@ impl<'a> Builder<'a> {
             return;
         };
         let g = &self.generators[on.generator as usize];
+        let mut skin = Skin::new(&Bark::new(g, self.quality), &branch, plant.spine(on));
+        if sculpted(self.generators, plant, index as usize) {
+            skin = skin.on(self.form(plant, index as usize, &branch));
+        }
         self.under = Some(Under {
             part: index,
-            skin: Skin::new(&Bark::new(g, self.quality), &branch, plant.spine(on)),
+            skin,
             color: Paint::new(g).tint(on.key),
         });
+    }
+    /// The form of a sculpted trunk, with its knots.
+    fn form(&self, plant: &Plant, index: usize, branch: &tree_grow::Branch) -> Form {
+        let part = &plant.parts[index];
+        let g = &self.generators[part.generator as usize];
+        let mut form = Form::new(g, part.key, branch, plant.spine(part));
+        for on in plant
+            .parts
+            .iter()
+            .filter(|p| p.parent == Some(index as u32))
+        {
+            if let Shape::Knot(mark) = &on.shape {
+                let knot = &self.generators[on.generator as usize];
+                form.add_knot(knot, on.key, on.place, mark);
+            }
+        }
+        form
+    }
+    /// Makes a trunk of one piece from a branch and what lies on it.
+    fn sculpt(&mut self, plant: &Plant, index: usize, branch: &tree_grow::Branch) {
+        let part = &plant.parts[index];
+        let form = self.form(plant, index, branch);
+        let on = plant
+            .parts
+            .iter()
+            .filter(|p| p.parent == Some(index as u32));
+        let layers: Vec<Layer> = on
+            .filter_map(|p| {
+                let Shape::Shell(range) = p.shape else {
+                    return None;
+                };
+                let g = &self.generators[p.generator as usize];
+                Some(Layer {
+                    shell: ShellMaker::new(g, self.quality),
+                    key: p.key,
+                    range,
+                    color: Paint::new(g).tint(p.key),
+                    photo: g.texture(),
+                })
+            })
+            .collect();
+        let color = self.paint.tint(part.key);
+        let photo = paint(&form, self.generator, &layers, color, self.quality);
+        let mesh = form.mesh(self.quality, part.phase, photo.mean);
+        self.bodies.push((mesh, Photo::Own(photo.into())));
     }
     /// Moves the bare wood of all parts so far behind what is there. Returns its triangles.
     fn add_wood(&mut self, out: &mut Mesh) -> std::ops::Range<u32> {
@@ -239,7 +292,18 @@ impl<'a> Builder<'a> {
         start..out.indices.len() as u32
     }
     /// Adds a part. The end of an `open` branch is closed by another part.
-    fn add(&mut self, out: &mut Mesh, plant: &Plant, part: &Part, open: bool) {
+    fn add(&mut self, out: &mut Mesh, plant: &Plant, index: usize, open: bool) {
+        let part = &plant.parts[index];
+        if let (Shape::Branch(branch), true) = (part.shape, sculpted(self.generators, plant, index))
+        {
+            return self.sculpt(plant, index, &branch);
+        }
+        // What the trunk has in itself already.
+        if matches!(self.generator.kind, Kind::Knot | Kind::Shell)
+            && (part.parent).is_some_and(|on| sculpted(self.generators, plant, on as usize))
+        {
+            return;
+        }
         let keeps = self.keeps(part);
         if self.generator.kind.sits_on_bark() {
             self.look_under(plant, part);
@@ -307,6 +371,19 @@ impl<'a> Builder<'a> {
             _ => {}
         }
     }
+}
+
+/// Whether a part is a trunk of one piece.
+fn sculpted(generators: &[Generator], plant: &Plant, index: usize) -> bool {
+    /// More of a kind would take much time and many pictures.
+    const MOST: usize = 3;
+    let part = &plant.parts[index];
+    let g = &generators[part.generator as usize];
+    let earlier = index.checked_sub(MOST).map(|i| plant.parts[i].generator);
+    part.parent.is_none()
+        && g.kind == Kind::Branch
+        && Form::wanted(g)
+        && earlier != Some(part.generator)
 }
 
 /// What parts are made of when they are no cards.
@@ -436,7 +513,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 break;
             }
             if owner == NONE {
-                builder.add(&mut out, plant, part, open.contains(&(i as u32)));
+                builder.add(&mut out, plant, i, open.contains(&(i as u32)));
             } else if let (true, Some(pictures), Some(card)) =
                 (owner as usize == i, pictures, cards[index as usize])
             {
@@ -477,6 +554,18 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 surface: Surface::Solid,
                 texture: None,
                 indices,
+            });
+        }
+        for (body, photo) in builder.bodies {
+            let first = out.vertices.len() as u32;
+            let start = out.indices.len() as u32;
+            out.vertices.extend(body.vertices);
+            out.indices.extend(body.indices.iter().map(|i| first + i));
+            out.sections.push(Section {
+                generator: index,
+                surface: Surface::Bark,
+                texture: Some(photo),
+                indices: start..out.indices.len() as u32,
             });
         }
     }
@@ -534,7 +623,7 @@ fn photograph(
             continue;
         };
         let start = shot.mesh.indices.len() as u32;
-        builder.add(&mut shot.mesh, plant, part, open.contains(&(i as u32)));
+        builder.add(&mut shot.mesh, plant, i, open.contains(&(i as u32)));
         let surface = surface(builder.generator);
         let texture = texture(model.generators(), builder.generator);
         let end = shot.mesh.indices.len() as u32;
@@ -749,6 +838,11 @@ mod tests {
                 if ["blend", "pictures"].contains(&p.key)
                     && base.generator(id).unwrap().parent == Some(base.root())
                 {
+                    continue;
+                }
+                // Only what grows from the ground is sculpted.
+                let body = p.key == "body" || p.only.is_some_and(|o| o.0 == "body");
+                if body && base.generator(id).unwrap().parent != Some(base.root()) {
                     continue;
                 }
                 let mut m = base.clone();
