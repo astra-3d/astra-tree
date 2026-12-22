@@ -1,0 +1,153 @@
+//! The skin of branches: rings around their points.
+use crate::paint::Paint;
+use crate::{Mesh, Quality, Vertex};
+use std::f32::consts::TAU;
+use tree_grow::{Branch, Part, Point, Vec3};
+use tree_model::Generator;
+
+/// The settings of a generator for its bark.
+pub struct Bark {
+    sides: usize,
+    slack: f32,
+    tiling: f32,
+    blend: f32,
+}
+impl Bark {
+    pub fn new(g: &Generator, quality: Quality) -> Self {
+        let sides = (g.number("sides") * quality.sides()).round() as usize;
+        Self {
+            sides: sides.max(3),
+            slack: quality.slack() / g.number("detail").max(0.1),
+            // A whole number of times, or there is a seam.
+            tiling: g.number("tiling").round().max(1.),
+            blend: g.number("blend"),
+        }
+    }
+
+    /// Leaves out points that lie on the line between others, or nearly so (Douglas and
+    /// Peucker). What counts is how far the surface would move.
+    pub fn simplify(&self, branch: &Branch, spine: &[Point], keep: &mut Vec<usize>) {
+        let tolerance = (0.06 * branch.radius + 0.0012 * branch.length) * self.slack;
+        keep.clear();
+        keep.push(0);
+        let mut open = vec![(0, spine.len() - 1)];
+        while let Some((a, b)) = open.pop() {
+            let mut worst = (0., 0);
+            for i in a + 1..b {
+                let t = (i - a) as f32 / (b - a) as f32;
+                let middle = spine[a].position.lerp(spine[b].position, t);
+                let radius = spine[a].radius + (spine[b].radius - spine[a].radius) * t;
+                let off = spine[i].position.distance(middle) + (spine[i].radius - radius).abs();
+                if off > worst.0 {
+                    worst = (off, i);
+                }
+            }
+            if worst.0 > tolerance {
+                // The first half is looked at first, so `keep` stays in order.
+                open.push((worst.1, b));
+                open.push((a, worst.1));
+            } else {
+                keep.push(b);
+            }
+        }
+    }
+
+    /// Adds a branch. `on` is its parent at the place where it grows, and `keep` the points
+    /// that `simplify` chose.
+    pub fn add(
+        &self,
+        out: &mut Mesh,
+        paint: &Paint,
+        (part, branch): (&Part, &Branch),
+        (spine, keep): (&[Point], &[usize]),
+        on: Option<Point>,
+    ) {
+        let sides = self.sides;
+        let color = paint.tint(part.key);
+        // Close to the parent, normals become those of the parent, which hides the seam.
+        let reach = self.blend * branch.radius;
+        let joint = on.filter(|_| reach > 0.).map(|on| {
+            let axis = on.rotation * Vec3::Z;
+            move |place: Vec3, normal: Vec3| {
+                let off = place - on.position;
+                let out = off - axis * off.dot(axis);
+                let gap = (out.length() - on.radius) / reach;
+                let share = (1. - gap).clamp(0., 1.);
+                normal.lerp(out.normalize_or(normal), share * share)
+            }
+        });
+        let around = TAU * branch.radius;
+        let step = branch.length / (spine.len() - 1) as f32;
+        let first = out.vertices.len() as u32;
+        for (ring, &i) in keep.iter().enumerate() {
+            let p = &spine[i];
+            // How much thinner it becomes tilts the normals towards the tip.
+            let (a, b) = (
+                keep[ring.saturating_sub(1)],
+                keep[(ring + 1).min(keep.len() - 1)],
+            );
+            let slope = (spine[a].radius - spine[b].radius) / ((b - a).max(1) as f32 * step);
+            let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| p.rotation * v);
+            // Bark that is as wide as it is high at the base.
+            let v = i as f32 * step / around * self.tiling;
+            for side in 0..=sides {
+                let u = side as f32 / sides as f32;
+                // The last corner is the first one again, with the other end of the bark.
+                let angle = if side == sides { 0. } else { u * TAU };
+                let (sin, cos) = libm::sincosf(angle);
+                let wave = angle * branch.ridges as f32;
+                let (ridge_sin, ridge_cos) = libm::sincosf(wave);
+                let radius = p.radius * (1. - p.ridge * (0.5 - 0.5 * ridge_cos));
+                // How much the radius changes around the branch turns the normals sideways.
+                let turn = -p.radius * p.ridge * 0.5 * ridge_sin * branch.ridges as f32;
+                let out_from = x * cos + y * sin;
+                let sideways = y * cos - x * sin;
+                let normal = out_from * radius - sideways * turn + z * (slope * radius);
+                let place = p.position + out_from * radius;
+                let mut normal = normal.normalize_or(out_from);
+                if let Some(joint) = &joint {
+                    normal = joint(place, normal).normalize_or(out_from);
+                }
+                out.vertices.push(Vertex {
+                    position: place.to_array(),
+                    normal: normal.to_array(),
+                    uv: [u * self.tiling, v],
+                    color,
+                    wind: [0., p.swing, 0., part.phase],
+                });
+            }
+        }
+        let row = sides as u32 + 1;
+        for ring in 0..keep.len() as u32 - 1 {
+            for side in 0..sides as u32 {
+                let a = first + ring * row + side;
+                let (b, c, d) = (a + 1, a + row, a + row + 1);
+                out.indices.extend([a, b, d, a, d, c]);
+            }
+        }
+        let end = if branch.broken { paint.wood() } else { color };
+        self.close(out, spine[spine.len() - 1], end);
+    }
+
+    /// Closes the end of a branch, whose last ring was just added.
+    fn close(&self, out: &mut Mesh, tip: Point, color: [u8; 4]) {
+        let sides = self.sides as u32;
+        let ring = out.vertices.len() - (self.sides + 1);
+        let normal = (tip.rotation * Vec3::Z).to_array();
+        let first = out.vertices.len() as u32;
+        // Corners of its own, as its normals are others.
+        for i in 0..self.sides {
+            let on = out.vertices[ring + i];
+            let (sin, cos) = libm::sincosf(i as f32 / sides as f32 * TAU);
+            out.vertices.push(Vertex {
+                normal,
+                uv: [0.5 + 0.5 * cos, 0.5 + 0.5 * sin],
+                color,
+                ..on
+            });
+        }
+        for i in 1..sides - 1 {
+            out.indices.extend([first, first + i, first + i + 1]);
+        }
+    }
+}

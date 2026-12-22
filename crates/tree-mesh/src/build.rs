@@ -1,0 +1,579 @@
+use crate::atlas::{Shot, draw};
+use crate::bark::Bark;
+use crate::blob::BlobMaker;
+use crate::card::{Picture, billboards, frame};
+use crate::leaf::{FrondMaker, LeafMaker};
+use crate::paint::Paint;
+use crate::{Mesh, Quality, Section, Surface, shade};
+use std::collections::BTreeMap;
+use tree_grow::chance::{salt, share};
+use tree_grow::{Part, Plant, Shape, Vec3};
+use tree_model::{Generator, Kind, Model};
+
+/// Where a mesh stops growing: more than twenty times a tree for a game, in 650 MB.
+pub const MAX_VERTICES: usize = 12_000_000;
+
+/// How dark pictures of cards become inside, whatever the plant asks for.
+const PICTURE_SHADE: f32 = 0.5;
+
+/// Builds the surface of `plant`, which was grown from `model`.
+pub fn mesh(model: &Model, plant: &Plant, quality: Quality) -> Mesh {
+    let root = &model.generators()[0];
+    let mut out = if quality == Quality::Billboard {
+        billboard(model, plant)
+    } else {
+        let mut out = build(model, plant, quality, true);
+        finish(&mut out, model);
+        out
+    };
+    shade::sway(&mut out, root.number("sway"));
+    out
+}
+
+/// Shading that depends on the plant as a whole.
+fn finish(out: &mut Mesh, model: &Model) {
+    let root = &model.generators()[0];
+    if root.choice("shading") == "faceted" {
+        shade::facet(out);
+    } else {
+        let [low, high] = out.bounds.map(Vec3::from);
+        // Below the middle, so that most of a crown is lit from above.
+        let middle = low + (high - low) * Vec3::new(0.5, 0.4, 0.5);
+        for i in 0..out.sections.len() {
+            let g = &model.generators()[out.sections[i].generator as usize];
+            shade::soften(out, middle, i, g.number("soft"));
+        }
+    }
+    shade::ambient(out, root.number("ambient"));
+}
+
+fn billboard(model: &Model, plant: &Plant) -> Mesh {
+    let mut whole = build(model, plant, Quality::Billboard, false);
+    if whole.indices.is_empty() {
+        return whole;
+    }
+    finish(&mut whole, model);
+    let front = Shot {
+        mesh: whole,
+        frame: [Vec3::X, Vec3::Y, Vec3::Z],
+        origin: Vec3::ZERO,
+    };
+    let side = Shot {
+        mesh: front.mesh.clone(),
+        frame: [-Vec3::Z, Vec3::Y, Vec3::X],
+        origin: Vec3::ZERO,
+    };
+    let shots = [front, side];
+    let (atlas, cells) = draw(&shots, Quality::Billboard.atlas());
+    let mut out = billboards(&shots, &cells);
+    out.sections = vec![Section {
+        generator: 0,
+        surface: Surface::Card,
+        indices: 0..out.indices.len() as u32,
+    }];
+    out.atlas = Some(atlas);
+    out.cut = shots[0].mesh.cut;
+    out.bounds = bounds(&out);
+    out
+}
+
+/// What makes the parts of one generator.
+enum Maker {
+    Bark(Bark, Vec<usize>),
+    Leaf(LeafMaker),
+    Frond(FrondMaker),
+    Blob(BlobMaker),
+}
+struct Builder<'a> {
+    generator: &'a Generator,
+    paint: Paint,
+    maker: Maker,
+    /// The share of parts that stay, and how much larger that makes them.
+    keep: (f32, f32),
+}
+impl<'a> Builder<'a> {
+    fn new(generator: &'a Generator, quality: Quality) -> Self {
+        let g = generator;
+        let maker = match g.kind {
+            Kind::Leaf => Maker::Leaf(LeafMaker::new(g, quality)),
+            Kind::Frond => Maker::Frond(FrondMaker::new(g, quality)),
+            Kind::Blob => Maker::Blob(BlobMaker::new(g, quality)),
+            _ => Maker::Bark(Bark::new(g, quality), Vec::new()),
+        };
+        let share = if g.kind == Kind::Leaf {
+            quality.leaves()
+        } else {
+            1.
+        };
+        Self {
+            generator,
+            paint: Paint::new(g),
+            maker,
+            keep: (share, 1. / share.sqrt()),
+        }
+    }
+    fn keeps(&self, part: &Part) -> bool {
+        share(part.key, salt("keep")) < self.keep.0
+    }
+    fn add(&mut self, out: &mut Mesh, plant: &Plant, part: &Part) {
+        let keeps = self.keeps(part);
+        match (&mut self.maker, part.shape) {
+            (Maker::Bark(bark, keep), Shape::Branch(branch)) => {
+                let spine = plant.spine(part);
+                bark.simplify(&branch, spine, keep);
+                let parent = part.parent.map(|p| &plant.parts[p as usize]);
+                // Vines lie on their parents and keep their own shading.
+                let on = parent.filter(|_| self.generator.kind == Kind::Branch);
+                let on = on.and_then(|p| plant.sample(p, part.place));
+                bark.add(out, &self.paint, (part, &branch), (spine, keep), on);
+            }
+            (Maker::Leaf(maker), Shape::Leaf(leaf)) => {
+                if keeps {
+                    maker.add(out, &self.paint, part, &leaf, self.keep.1);
+                }
+            }
+            (Maker::Frond(maker), Shape::Frond(frond)) => {
+                maker.add(out, &self.paint, plant, part, &frond);
+            }
+            (Maker::Blob(maker), Shape::Blob(blob)) => {
+                maker.add(out, &self.paint, part, &blob);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How the parts of a generator become cards, if they do.
+#[derive(Clone, Copy)]
+struct Cards {
+    pictures: usize,
+    planes: usize,
+}
+impl Cards {
+    fn of(g: &Generator, quality: Quality) -> Option<Self> {
+        match g.kind {
+            Kind::Branch => {
+                let cards = g.choice("cards");
+                (cards == "always" || cards == "far" && quality <= Quality::Medium).then(|| Self {
+                    pictures: g.number("pictures") as usize,
+                    planes: g.number("planes") as usize,
+                })
+            }
+            Kind::Leaf => match g.choice("style") {
+                "card" => Some(1),
+                "crossed" => Some(2),
+                _ => None,
+            }
+            .map(|planes| Self {
+                pictures: 1,
+                planes,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// No part.
+const NONE: u32 = u32::MAX;
+
+fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Mesh {
+    let generators = model.generators();
+    let cards: Vec<Option<Cards>> = (generators.iter())
+        .map(|g| Cards::of(g, quality).filter(|_| with_cards))
+        .collect();
+    // The part whose picture shows a part: itself or something it grows on.
+    let mut owners = vec![NONE; if with_cards { plant.parts.len() } else { 0 }];
+    let mut members: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for (i, part) in plant.parts.iter().enumerate().take(owners.len()) {
+        let above = part.parent.map_or(NONE, |p| owners[p as usize]);
+        owners[i] = if above != NONE {
+            above
+        } else if cards[part.generator as usize].is_some() {
+            members.entry(part.generator).or_default().push(i as u32);
+            i as u32
+        } else {
+            NONE
+        };
+    }
+    let (atlas, pictures) = photograph(model, plant, &owners, &members, &cards, quality);
+
+    let mut out = Mesh {
+        atlas,
+        ..Mesh::default()
+    };
+    let mut at = 0;
+    // Parts are in the order of their generators.
+    for parts in plant.parts.chunk_by(|a, b| a.generator == b.generator) {
+        let index = parts[0].generator;
+        let generator = &generators[index as usize];
+        let mut builder = Builder::new(generator, quality);
+        let pictures = pictures.get(&index);
+        let start = out.indices.len() as u32;
+        for (i, part) in parts.iter().enumerate() {
+            let owner = owners.get(at + i).copied().unwrap_or(NONE);
+            if out.vertices.len() > MAX_VERTICES {
+                out.cut = true;
+                break;
+            }
+            if owner == NONE {
+                builder.add(&mut out, plant, part);
+            } else if let (true, Some(pictures), Some(card)) =
+                (owner as usize == at + i, pictures, cards[index as usize])
+            {
+                if !builder.keeps(part) {
+                    continue;
+                }
+                let pick = (share(part.key, salt("picture")) * pictures.len() as f32) as usize;
+                let flutter = match generator.kind {
+                    Kind::Leaf => generator.number("flutter"),
+                    // Of the leaves in the picture, which are small beside it.
+                    _ => 0.02,
+                };
+                let how = (card.planes, builder.keep.1, flutter);
+                pictures[pick].add(&mut out, &builder.paint, plant, part, how);
+            }
+        }
+        at += parts.len();
+        let indices = start..out.indices.len() as u32;
+        if !indices.is_empty() {
+            out.sections.push(Section {
+                generator: index,
+                surface: match generator.kind {
+                    _ if pictures.is_some() => Surface::Card,
+                    kind if kind.carries() => Surface::Bark,
+                    _ => Surface::Leaf,
+                },
+                indices,
+            });
+        }
+    }
+    out.bounds = bounds(&out);
+    out
+}
+
+/// Draws the pictures of all generators that become cards.
+fn photograph(
+    model: &Model,
+    plant: &Plant,
+    owners: &[u32],
+    members: &BTreeMap<u32, Vec<u32>>,
+    cards: &[Option<Cards>],
+    quality: Quality,
+) -> (Option<crate::Atlas>, BTreeMap<u32, Vec<Picture>>) {
+    // Evenly from all parts, as those at the top and at the bottom differ.
+    let mut shots: BTreeMap<u32, Shot> = BTreeMap::new();
+    for (generator, parts) in members {
+        let wanted = cards[*generator as usize].map_or(1, |c| c.pictures);
+        let count = wanted.min(parts.len());
+        for i in 0..count {
+            let part = parts[(2 * i + 1) * parts.len() / (2 * count)];
+            let (origin, frame) = frame(plant, &plant.parts[part as usize]);
+            let mesh = Mesh::default();
+            shots.insert(
+                part,
+                Shot {
+                    mesh,
+                    frame,
+                    origin,
+                },
+            );
+        }
+    }
+    if shots.is_empty() {
+        return (None, BTreeMap::new());
+    }
+    // Pictures show everything, whatever the quality is.
+    let fine = if quality == Quality::Cinematic {
+        quality
+    } else {
+        Quality::High
+    };
+    let mut builder: Option<(u32, Builder<'_>)> = None;
+    for (part, owner) in plant.parts.iter().zip(owners) {
+        let Some(shot) = shots.get_mut(owner) else {
+            continue;
+        };
+        let index = part.generator;
+        if builder.as_ref().is_none_or(|b| b.0 != index) {
+            let generator = &model.generators()[index as usize];
+            builder = Some((index, Builder::new(generator, fine)));
+        }
+        let Some((_, builder)) = &mut builder else {
+            continue;
+        };
+        let start = shot.mesh.indices.len() as u32;
+        builder.add(&mut shot.mesh, plant, part);
+        let surface = if builder.generator.kind.carries() {
+            Surface::Bark
+        } else {
+            Surface::Leaf
+        };
+        let end = shot.mesh.indices.len() as u32;
+        match shot.mesh.sections.last_mut() {
+            Some(last) if last.generator == index => last.indices.end = end,
+            _ => shot.mesh.sections.push(Section {
+                generator: index,
+                surface,
+                indices: start..end,
+            }),
+        }
+    }
+    for shot in shots.values_mut() {
+        shot.mesh.bounds = bounds(&shot.mesh);
+        shade::ambient(&mut shot.mesh, PICTURE_SHADE);
+    }
+    let (parts, shots): (Vec<u32>, Vec<Shot>) = shots.into_iter().unzip();
+    let (atlas, cells) = draw(&shots, quality.atlas());
+    let mut pictures: BTreeMap<u32, Vec<Picture>> = BTreeMap::new();
+    for ((part, shot), cell) in parts.iter().zip(&shots).zip(cells) {
+        let part = &plant.parts[*part as usize];
+        pictures
+            .entry(part.generator)
+            .or_default()
+            .push(Picture::new(shot, part, cell));
+    }
+    (Some(atlas), pictures)
+}
+
+fn bounds(mesh: &Mesh) -> [[f32; 3]; 2] {
+    let Some(first) = mesh.vertices.first() else {
+        return [[0.; 3]; 2];
+    };
+    let first = Vec3::from(first.position);
+    let [low, high] = mesh.vertices.iter().fold([first; 2], |[low, high], v| {
+        let p = Vec3::from(v.position);
+        [low.min(p), high.max(p)]
+    });
+    [low.to_array(), high.to_array()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use tree_grow::{Limits, grow};
+    use tree_model::examples::EXAMPLES;
+    use tree_model::properties::{Holds, OF_THE_SURFACE, properties};
+    use tree_model::{Curve, Setting, Value};
+
+    fn trunk(change: impl FnOnce(&mut Generator)) -> (Model, Plant) {
+        let mut m = Model::new("Test");
+        let id = m.add(Kind::Branch, "Trunk", m.root()).unwrap();
+        change(m.generator_mut(id).unwrap());
+        let plant = grow(&m, Limits::default());
+        (m, plant)
+    }
+    fn corners(mesh: &Mesh, triangle: &[u32]) -> [Vec3; 3] {
+        std::array::from_fn(|i| Vec3::from(mesh.vertices[triangle[i] as usize].position))
+    }
+
+    #[test]
+    fn examples_are_sound_at_every_quality() {
+        for example in &EXAMPLES {
+            let model = (example.model)();
+            let plant = grow(&model, Limits::default());
+            let mut last = 0;
+            for quality in Quality::ALL {
+                let m = mesh(&model, &plant, quality);
+                assert!(m.triangles() > last, "{} {quality:?}", example.name);
+                last = m.triangles();
+                assert!(!m.cut);
+                let cards = m.sections.iter().any(|s| s.surface == Surface::Card);
+                assert_eq!(cards, m.atlas.is_some());
+                assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
+                assert_eq!(m.sections.first().unwrap().indices.start, 0);
+                assert_eq!(
+                    m.sections.last().unwrap().indices.end as usize,
+                    m.indices.len()
+                );
+                assert!(
+                    m.sections
+                        .windows(2)
+                        .all(|s| s[0].indices.end == s[1].indices.start)
+                );
+                for v in &m.vertices {
+                    let n = Vec3::from(v.normal);
+                    assert!((n.length() - 1.).abs() < 1e-3 && Vec3::from(v.position).is_finite());
+                }
+            }
+        }
+    }
+
+    /// Triangles face the same way as their normals.
+    #[test]
+    fn surfaces_face_outwards() {
+        let (model, plant) = trunk(|g| {
+            g.set_number("gnarl", 60.);
+            g.set_number("radius", 0.2);
+        });
+        let m = mesh(&model, &plant, Quality::High);
+        for t in m.indices.chunks(3) {
+            let [a, b, c] = corners(&m, t);
+            let face = (b - a).cross(c - a);
+            let normal: Vec3 = t
+                .iter()
+                .map(|&i| Vec3::from(m.vertices[i as usize].normal))
+                .sum();
+            assert!(face.dot(normal) > 0.);
+        }
+    }
+
+    /// Every edge has a triangle on both sides, but for the open base inside the parent.
+    #[test]
+    fn bark_is_closed() {
+        let (model, plant) = trunk(|_| {});
+        let m = mesh(&model, &plant, Quality::High);
+        let place = |i: u32| m.vertices[i as usize].position.map(f32::to_bits);
+        let mut edges = HashMap::new();
+        for t in m.indices.chunks(3) {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                *edges.entry((place(a), place(b))).or_insert(0) += 1;
+            }
+        }
+        let open = edges
+            .keys()
+            .filter(|(a, b)| !edges.contains_key(&(*b, *a)))
+            .count();
+        assert_eq!(open, 8, "only the ring at the base");
+    }
+
+    /// A trunk with some of everything on it.
+    fn zoo() -> Model {
+        let mut m = Model::new("Zoo");
+        let trunk = m.add(Kind::Branch, "Trunk", m.root()).unwrap();
+        m.generator_mut(trunk).unwrap().set_number("radius", 0.2);
+        let twig = m.add(Kind::Branch, "Twigs", trunk).unwrap();
+        m.generator_mut(twig).unwrap().set_number("count", 6.);
+        for (kind, on) in [
+            (Kind::Vine, trunk),
+            (Kind::Frond, twig),
+            (Kind::Leaf, twig),
+            (Kind::Blob, twig),
+        ] {
+            let id = m.add(kind, "", on).unwrap();
+            m.generator_mut(id).unwrap().set_number("count", 5.);
+        }
+        m
+    }
+
+    /// The settings that growing leaves to the mesh do something here.
+    #[test]
+    fn every_setting_of_the_surface_changes_it() {
+        const NEEDS: [(&str, &str, f32); 1] = [("across", "curl_in", 90.)];
+        let base = zoo();
+        for id in base.generators().iter().map(|g| g.id) {
+            let kind = base.generator(id).unwrap().kind;
+            let of_mesh =
+                |key| OF_THE_SURFACE.contains(&key) || kind == Kind::Frond && key == "fold";
+            for p in properties(kind).filter(|p| of_mesh(p.key)) {
+                // The ground is no bark to blend with, and one trunk needs one picture.
+                if ["blend", "pictures"].contains(&p.key)
+                    && base.generator(id).unwrap().parent == Some(base.root())
+                {
+                    continue;
+                }
+                let mut m = base.clone();
+                let g = m.generator_mut(id).unwrap();
+                if let Some((key, choices)) = p.only {
+                    g.set_choice(key, choices[choices.len() - 1]);
+                }
+                if let Some((_, key, value)) = NEEDS.iter().find(|n| n.0 == p.key) {
+                    g.set_number(key, *value);
+                }
+                let plant = grow(&m, Limits::default());
+                let before = mesh(&m, &plant, Quality::High);
+                let other = match p.holds {
+                    Holds::Number { default, range, .. } => {
+                        let up = f32::midpoint(default, range.1).ceil().min(range.1);
+                        Value::Number(if up == default { range.0 } else { up })
+                    }
+                    Holds::Choice(names) => Value::Text(names[names.len() - 1].into()),
+                    Holds::Color(_) => Value::Text("#123456".into()),
+                };
+                let mut changed = m.clone();
+                (changed.generator_mut(id).unwrap())
+                    .change(p.key, |s: &mut Setting| s.value = Some(other));
+                assert_eq!(grow(&changed, Limits::default()), plant, "{}", p.key);
+                let same = mesh(&changed, &plant, Quality::High) == before;
+                assert!(!same, "{} on {kind:?} does nothing", p.key);
+            }
+        }
+        let mut m = base.clone();
+        let frond = m
+            .generators()
+            .iter()
+            .find(|g| g.kind == Kind::Frond)
+            .unwrap()
+            .id;
+        let plant = grow(&m, Limits::default());
+        let before = mesh(&m, &plant, Quality::High);
+        (m.generator_mut(frond).unwrap()).change("width", |s| s.along = Some(Curve::flat(1.)));
+        assert!(mesh(&m, &plant, Quality::High) != before);
+    }
+
+    /// A card covers the same place as the branch in its picture.
+    #[test]
+    fn cards_show_what_they_replace() {
+        let mut m = zoo();
+        let twig = m.generators()[2].id;
+        let plant = grow(&m, Limits::default());
+        let full = mesh(&m, &plant, Quality::High);
+        let g = m.generator_mut(twig).unwrap();
+        g.set_choice("cards", "always");
+        g.set_number("pictures", 6.);
+        let cards = mesh(&m, &plant, Quality::High);
+        assert_eq!(cards.sections.len(), 3, "trunk, cards and vine");
+        assert_eq!(cards.sections[1].surface, Surface::Card);
+        assert_eq!(cards.sections[1].range().len(), 6 * 6);
+        assert!(cards.triangles() * 2 < full.triangles());
+        let atlas = cards.atlas.unwrap();
+        let covered = atlas.color.iter().filter(|c| c[3] > 0).count();
+        let share = covered as f32 / atlas.color.len() as f32;
+        assert!((0.1..0.9).contains(&share), "{share}");
+        for side in 0..3 {
+            let gap = (full.bounds[1][side] - cards.bounds[1][side]).abs();
+            assert!(gap < 0.8, "{gap}");
+        }
+        // Only at a distance.
+        m.generator_mut(twig).unwrap().set_choice("cards", "far");
+        assert!(mesh(&m, &plant, Quality::High) == full);
+        assert!(mesh(&m, &plant, Quality::Medium).atlas.is_some());
+    }
+
+    #[test]
+    fn billboards_are_two_pictures() {
+        let m = (EXAMPLES[0].model)();
+        let plant = grow(&m, Limits::default());
+        let [far, near] = [Quality::Billboard, Quality::Low].map(|q| mesh(&m, &plant, q));
+        assert_eq!(far.triangles(), 16);
+        for side in 0..2 {
+            for axis in 0..3 {
+                let gap = (far.bounds[side][axis] - near.bounds[side][axis]).abs();
+                assert!(gap < 0.6, "{gap}");
+            }
+        }
+    }
+
+    /// Nothing moves at the ground, and the wind moves everything else.
+    #[test]
+    fn wind_grows_with_the_height() {
+        let m = zoo();
+        let mesh = mesh(&m, &grow(&m, Limits::default()), Quality::High);
+        let top = mesh.bounds[1][1];
+        let sway = m.generators()[0].number("sway") * top;
+        for v in &mesh.vertices {
+            assert!(v.wind.iter().all(|w| w.is_finite() && *w >= 0.));
+            assert!(v.wind[0] <= sway + 1e-5 && v.wind[3] <= 1.);
+            if v.position[1] <= 0. {
+                assert_eq!(v.wind[0], 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_makes_an_empty_mesh() {
+        let model = Model::new("Nothing");
+        let m = mesh(&model, &grow(&model, Limits::default()), Quality::High);
+        assert_eq!(m, Mesh::default());
+    }
+}

@@ -1,0 +1,229 @@
+//! Draws parts of a plant into pictures, on the processor, so that the pictures are the same
+//! on every computer and can be made without a graphics card.
+use crate::Mesh;
+use tree_grow::{Vec2, Vec3};
+
+/// Pictures side by side, in rows from the top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Atlas {
+    /// Width and height in pixels.
+    pub size: u32,
+    /// Red, green and blue in sRGB, and how much of the pixel is covered. What is not covered
+    /// has the colour of what is beside it, so that no dark edges appear when it is scaled.
+    pub color: Vec<[u8; 4]>,
+    /// Normals for the pictures: to the right, up, and towards the viewer, from 0 to 255.
+    pub normal: Vec<[u8; 4]>,
+}
+
+/// A place in an atlas, as texture coordinates from the lower left to the upper right.
+#[derive(Clone, Copy, Debug)]
+pub struct Cell {
+    pub low: [f32; 2],
+    pub high: [f32; 2],
+}
+
+/// What to draw: a mesh, and the frame to look at it.
+pub struct Shot {
+    pub mesh: Mesh,
+    /// Right, up, and towards the viewer.
+    pub frame: [Vec3; 3],
+    pub origin: Vec3,
+}
+impl Shot {
+    fn place(&self, position: [f32; 3]) -> Vec3 {
+        let off = Vec3::from(position) - self.origin;
+        Vec3::from(self.frame.map(|axis| off.dot(axis)))
+    }
+    /// The rectangle in the frame that holds everything.
+    pub fn frame_of(&self) -> [Vec2; 2] {
+        let mut range = [Vec2::INFINITY, Vec2::NEG_INFINITY];
+        for v in &self.mesh.vertices {
+            let at = self.place(v.position).truncate();
+            range = [range[0].min(at), range[1].max(at)];
+        }
+        if range[0].x > range[1].x {
+            return [Vec2::ZERO, Vec2::ONE];
+        }
+        // Never without an area.
+        [range[0], range[1].max(range[0] + Vec2::splat(1e-5))]
+    }
+}
+
+/// Samples along each edge of a pixel.
+const SAMPLES: usize = 2;
+/// Pixels that stay free around a picture, for smaller versions of the texture.
+const MARGIN: usize = 4;
+
+/// Draws all shots into one square texture.
+pub fn draw(shots: &[Shot], size: usize) -> (Atlas, Vec<Cell>) {
+    let columns = (1..).find(|c| c * c >= shots.len()).unwrap_or(1);
+    let rows = shots.len().div_ceil(columns).max(1);
+    let (width, height) = (size / columns, size / rows);
+    let mut atlas = Atlas {
+        size: size as u32,
+        color: vec![[0; 4]; size * size],
+        normal: vec![[128, 128, 255, 255]; size * size],
+    };
+    let mut cells = Vec::with_capacity(shots.len());
+    for (i, shot) in shots.iter().enumerate() {
+        let (x, y) = (i % columns * width, i / columns * height);
+        let (w, h) = (width - 2 * MARGIN, height - 2 * MARGIN);
+        picture(shot, &mut atlas, [x + MARGIN, y + MARGIN], [w, h]);
+        spread(&mut atlas, [x, y], [width, height]);
+        let s = size as f32;
+        cells.push(Cell {
+            low: [(x + MARGIN) as f32 / s, 1. - (y + MARGIN + h) as f32 / s],
+            high: [(x + MARGIN + w) as f32 / s, 1. - (y + MARGIN) as f32 / s],
+        });
+    }
+    (atlas, cells)
+}
+
+#[derive(Clone, Copy)]
+struct Sample {
+    depth: f32,
+    color: [f32; 3],
+    normal: Vec3,
+}
+
+fn picture(shot: &Shot, atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
+    let [low, high] = shot.frame_of();
+    let (wide, tall) = (size[0] * SAMPLES, size[1] * SAMPLES);
+    let scale = Vec2::new(wide as f32, tall as f32) / (high - low);
+    let empty = Sample {
+        depth: f32::NEG_INFINITY,
+        color: [0.; 3],
+        normal: Vec3::ZERO,
+    };
+    let mut samples = vec![empty; wide * tall];
+    for t in shot.mesh.indices.as_chunks::<3>().0 {
+        let corners = [t[0], t[1], t[2]].map(|i| &shot.mesh.vertices[i as usize]);
+        let [a, b, c] = corners.map(|v| {
+            let p = shot.place(v.position);
+            // Rows run down.
+            Vec3::new((p.x - low.x) * scale.x, (high.y - p.y) * scale.y, p.z)
+        });
+        let area = (b - a).truncate().perp_dot((c - a).truncate());
+        if area.abs() < 1e-6 {
+            continue;
+        }
+        let normals = corners.map(|v| {
+            let n = Vec3::from(v.normal);
+            let n = Vec3::from(shot.frame.map(|axis| n.dot(axis)));
+            // Thin things are seen from both sides.
+            if n.z < 0. { -n } else { n }
+        });
+        let colors = corners.map(|v| {
+            let light = f32::from(v.color[3]) / 255.;
+            [0, 1, 2].map(|i| f32::from(v.color[i]) * light)
+        });
+        let from = a.min(b).min(c);
+        let to = a.max(b).max(c);
+        for y in from.y as usize..(to.y.ceil() as usize).min(tall) {
+            for x in from.x as usize..(to.x.ceil() as usize).min(wide) {
+                let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                let part = |a: Vec3, b: Vec3| {
+                    (b.truncate() - a.truncate()).perp_dot(p - a.truncate()) / area
+                };
+                let share = [part(b, c), part(c, a), part(a, b)];
+                if share.iter().any(|s| *s < 0.) {
+                    continue;
+                }
+                let depth = a.z * share[0] + b.z * share[1] + c.z * share[2];
+                let sample = &mut samples[y * wide + x];
+                if depth <= sample.depth {
+                    continue;
+                }
+                let sum = |v: [f32; 3]| v[0] * share[0] + v[1] * share[1] + v[2] * share[2];
+                *sample = Sample {
+                    depth,
+                    color: [0, 1, 2].map(|i| sum(colors.map(|c| c[i]))),
+                    normal: normals[0] * share[0] + normals[1] * share[1] + normals[2] * share[2],
+                };
+            }
+        }
+    }
+    let size_of = atlas.size as usize;
+    for y in 0..size[1] {
+        for x in 0..size[0] {
+            let (mut color, mut normal, mut hits) = ([0_f32; 3], Vec3::ZERO, 0);
+            for j in 0..SAMPLES {
+                for i in 0..SAMPLES {
+                    let s = &samples[(y * SAMPLES + j) * wide + x * SAMPLES + i];
+                    if s.depth > f32::NEG_INFINITY {
+                        hits += 1;
+                        normal += s.normal;
+                        (0..3).for_each(|i| color[i] += s.color[i]);
+                    }
+                }
+            }
+            if hits == 0 {
+                continue;
+            }
+            let to = (at[1] + y) * size_of + at[0] + x;
+            let [r, g, b] = color.map(|c| (c / hits as f32) as u8);
+            atlas.color[to] = [r, g, b, (hits * 255 / (SAMPLES * SAMPLES)) as u8];
+            let n = normal.normalize_or(Vec3::Z) * 127.5 + Vec3::splat(127.5);
+            atlas.normal[to] = [n.x as u8, n.y as u8, n.z as u8, 255];
+        }
+    }
+}
+
+/// Fills what a picture leaves empty with the colours beside it, and what is far from
+/// everything with the average.
+fn spread(atlas: &mut Atlas, at: [usize; 2], size: [usize; 2]) {
+    const PASSES: usize = 6;
+    let wide = atlas.size as usize;
+    let (mut sum, mut count) = ([0_u64; 3], 0);
+    let mut open = Vec::new();
+    for y in at[1]..at[1] + size[1] {
+        for x in at[0]..at[0] + size[0] {
+            let c = atlas.color[y * wide + x];
+            if c[3] > 0 {
+                (0..3).for_each(|i| sum[i] += u64::from(c[i]));
+                count += 1;
+            } else {
+                open.push((x, y));
+            }
+        }
+    }
+    let mean = sum.map(|s| (s / count.max(1)) as u8);
+    let mut filled = vec![false; wide * wide];
+    for _ in 0..PASSES {
+        let mut found = Vec::new();
+        open.retain(|&(x, y)| {
+            let (mut color, mut normal, mut near) = ([0_u32; 3], [0_u32; 3], 0);
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                let inside = nx >= at[0] as i32
+                    && ny >= at[1] as i32
+                    && nx < (at[0] + size[0]) as i32
+                    && ny < (at[1] + size[1]) as i32;
+                if !inside {
+                    continue;
+                }
+                let i = ny as usize * wide + nx as usize;
+                if atlas.color[i][3] > 0 || filled[i] {
+                    near += 1;
+                    (0..3).for_each(|c| {
+                        color[c] += u32::from(atlas.color[i][c]);
+                        normal[c] += u32::from(atlas.normal[i][c]);
+                    });
+                }
+            }
+            if near > 0 {
+                let mean = |v: [u32; 3]| v.map(|v| (v / near) as u8);
+                found.push((y * wide + x, mean(color), mean(normal)));
+            }
+            near == 0
+        });
+        for (i, [r, g, b], [x, y, z]) in found {
+            atlas.color[i] = [r, g, b, 0];
+            atlas.normal[i] = [x, y, z, 255];
+            filled[i] = true;
+        }
+    }
+    for (x, y) in open {
+        atlas.color[y * wide + x] = [mean[0], mean[1], mean[2], 0];
+    }
+}

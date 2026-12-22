@@ -1,0 +1,18 @@
+[package]
+name = "tree-mesh"
+description = "Turns the skeleton of a plant into triangles."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tree-model.workspace = true
+tree-grow.workspace = true
+glam.workspace = true
+libm.workspace = true
