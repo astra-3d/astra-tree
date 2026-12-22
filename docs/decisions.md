@@ -57,3 +57,5 @@
 | 2026-12-23 | A node makes short lines across the bark. | Cherries and birches are known by them, and scans are too small to show how they gather. |
 | 2026-12-23 | Materials open on a page in the dock of the hierarchy, and the library and the details follow it. | One place for cards, one for what can be added, one for settings, whatever is edited. |
 | 2026-12-23 | Nodes that lead nowhere, places of cards and names are left out of what is sent to be grown. | Moving a card or adding a node does not make anyone wait for the tree. |
+| 2026-12-23 | Leaves wear the same materials as bark. Their texture keeps the outline and the relief, and sizes count a tenth. | One system to learn, and every node works on both. An outline made of nodes would change the triangles. |
+| 2026-12-23 | The last eight painted pictures of leaves are kept. | Leaves do not change when a branch does, so nobody waits for them again. |

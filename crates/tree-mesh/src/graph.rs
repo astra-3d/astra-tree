@@ -4,7 +4,7 @@ use crate::sculpt::{DEPTH, Mixed, Tile, in_rows, light, step};
 use std::sync::Arc;
 use tree_grow::Vec3;
 use tree_grow::chance::child;
-use tree_model::material::{MAX_NODES, Material, Node, Step};
+use tree_model::material::{MAX_NODES, Material, Node, PARTS, Step};
 use tree_texture::Photo;
 
 /// A place on the bark, and what nodes ask about it.
@@ -19,6 +19,8 @@ pub struct Spot {
     pub up: f32,
     /// How much lower than its surroundings it is, from -1 to 1.
     pub hollow: f32,
+    /// How near it is to the edge of a leaf, to its tip and to its middle, from 0 to 1.
+    pub part: [f32; 3],
 }
 
 /// Where an input comes from: a place among the steps before.
@@ -46,6 +48,7 @@ enum Work {
         soft: f32,
     },
     Place(From, usize, f32, f32),
+    Part(usize, f32, f32),
     Marks {
         key: u64,
         size: f32,
@@ -78,9 +81,10 @@ fn reach(v: f32, amount: f32, soft: f32) -> f32 {
 }
 
 impl Graph {
-    /// `cover` is how many metres a scan covers, and `tile` prepares one for a size in metres.
+    /// `own` is the texture of the generator, `cover` is how many metres a scan covers, and `tile` prepares one for a size in metres.
     pub fn new(
         material: &Material,
+        own_photo: Option<&Photo>,
         tile: impl Fn(Photo, f32) -> Arc<Tile>,
         (key, cover, radius, endless): (u64, f32, f32, bool),
     ) -> Self {
@@ -96,15 +100,29 @@ impl Graph {
             let deep = |f: From| f.map_or(0., |i| works[i].1);
             let work = match n.step {
                 Step::Output => break,
-                Step::Scan => {
-                    let photo = tree_texture::find(n.choice("scan"));
-                    let photo = photo.expect("a test looks for every scan");
+                Step::Own if own_photo.is_none() => {
+                    let plain = Work::Plain {
+                        color: linear(n.color("color")),
+                        rough: 0.9,
+                        grain: 0.1 * n.number("depth"),
+                    };
+                    (plain, 0.0004 * n.number("depth"))
+                }
+                Step::Scan | Step::Own => {
+                    let (photo, size) = match own_photo {
+                        Some(own) if n.step == Step::Own => (own.clone(), 1.),
+                        _ => {
+                            let photo = tree_texture::find(n.choice("scan"));
+                            let photo = photo.expect("a test looks for every scan");
+                            (photo, n.number("size"))
+                        }
+                    };
                     let (mean, to, tint) = (photo.mean, n.color("color"), n.number("tint"));
                     let mix = |i: usize| {
                         let (a, b) = (f32::from(mean[i]), f32::from(to[i]));
                         light((a + (b - a) * tint) / 255.)
                     };
-                    let (size, depth) = (cover * n.number("size"), n.number("depth"));
+                    let (size, depth) = (cover * size, n.number("depth"));
                     let tile = tile(photo, size);
                     let deep = tile.deep * size * DEPTH * depth;
                     let base = [mix(0), mix(1), mix(2)];
@@ -156,6 +174,11 @@ impl Graph {
                     let (amount, soft) = (n.number("amount"), n.number("soft"));
                     let of = from(n, "layer");
                     (Work::Place(of, which.unwrap_or(0), amount, soft), 0.)
+                }
+                Step::Part => {
+                    let which = PARTS.iter().position(|p| *p == n.choice("where"));
+                    let (amount, soft) = (n.number("amount"), n.number("soft"));
+                    (Work::Part(which.unwrap_or(0), amount, soft), 0.)
                 }
                 Step::Marks => {
                     let work = Work::Marks {
@@ -430,6 +453,7 @@ impl<'a, L: Fn(&Tile, f32) -> Mixed, const N: usize> Place<'a, L, N> {
                 };
                 reach(v.clamp(0., 1.), *amount, *soft)
             }
+            Work::Part(which, amount, soft) => reach(spot.part[*which], *amount, *soft),
             Work::Marks {
                 key,
                 size,
@@ -594,6 +618,28 @@ mod tests {
             assert!(means[0][i].abs_diff(means[1][i]) < 25, "{means:?}");
         }
         assert_eq!(worn, wearing(Some(all()), Quality::Low), "the same again");
+    }
+
+    /// The own texture of a branch, and its colour if it has none.
+    #[test]
+    fn branches_can_show_their_own_texture() {
+        let worn = |texture: &str, depth: f32, tint: f32| {
+            let mut model = Model::new("");
+            let mut m = Material::own("");
+            let own = m.nodes()[1].id;
+            set(&mut m, own, "depth", depth);
+            set(&mut m, own, "tint", tint);
+            let id = model.add_material(m).unwrap();
+            let trunk = model.add(Kind::Branch, "", model.root()).unwrap();
+            let g = model.generator_mut(trunk).unwrap();
+            g.material = Some(id);
+            g.set_choice("texture", texture);
+            mesh(&model, &grow(&model, Limits::default()), Quality::Low)
+        };
+        assert!(worn("pine", 1., 0.) != worn("cherry", 1., 0.));
+        assert!(worn("pine", 1., 0.) != worn("pine", 1., 0.5));
+        assert!(worn("pine", 1., 0.) != worn("pine", 2., 0.));
+        assert!(worn("plain", 1., 0.) != worn("plain", 4., 0.));
     }
 
     /// While someone puts a material together, most of it is not connected yet.

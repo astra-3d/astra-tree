@@ -11,6 +11,13 @@ impl Paint {
     pub fn new(g: &Generator) -> Self {
         Self::of(g, "color")
     }
+    /// In the colour that a picture of its material has.
+    pub fn worn(g: &Generator, mean: [u8; 3]) -> Self {
+        Self {
+            color: mean,
+            tones: g.number("tones"),
+        }
+    }
     /// With another of its colours.
     pub fn of(g: &Generator, key: &str) -> Self {
         let own = g.color(key);

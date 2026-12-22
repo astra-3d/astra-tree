@@ -57,6 +57,10 @@ impl Kind {
         Self::Reference,
         Self::Mesh,
     ];
+    /// Whether it can have a [`Material`].
+    pub fn wears(self) -> bool {
+        matches!(self, Self::Branch | Self::Leaf)
+    }
     /// Whether this can grow on a generator of kind `parent`.
     pub fn grows_on(self, parent: Self) -> bool {
         match self {
@@ -199,7 +203,8 @@ pub struct Generator {
     /// those that would grow by chance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawn: Vec<Limb>,
-    /// For a [`Kind::Branch`], the surface it wears in place of its texture.
+    /// For branches and leaves, the surface that they wear in place of their texture. Leaves
+    /// that are drawn have no picture to paint, and look as without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<MaterialId>,
     /// Another seed makes other parts in the same style.
@@ -242,6 +247,10 @@ impl Generator {
             "own" => self.picture.as_ref()?.photo().ok(),
             name => tree_texture::find(name),
         }
+    }
+    /// Whether a material would be seen on it. Leaves that are drawn have no picture.
+    pub fn can_wear(&self) -> bool {
+        self.kind.wears() && (self.kind != Kind::Leaf || self.texture().is_some())
     }
     /// Whether it can have a picture of its own, and whether that is one of a leaf.
     pub fn takes_picture(&self) -> Option<bool> {
@@ -736,7 +745,7 @@ impl Model {
                 return wrong("something else has a mesh of its own");
             }
             if g.material
-                .is_some_and(|id| g.kind != Kind::Branch || self.material(id).is_none())
+                .is_some_and(|id| !g.kind.wears() || self.material(id).is_none())
             {
                 return wrong("a material is missing, or on something that wears none");
             }
@@ -817,12 +826,13 @@ mod tests {
         let b = m.add_material(Material::new("B")).unwrap();
         assert_ne!(a, b);
         m.generator_mut(trunk).unwrap().material = Some(b);
+        m.generator_mut(leaf).unwrap().material = Some(a);
         assert_eq!(Model::from_json(&m.to_json()).unwrap(), m);
         let mut bad = m.clone();
-        bad.generator_mut(leaf).unwrap().material = Some(a);
+        bad.generator_mut(bad.root()).unwrap().material = Some(a);
         assert!(
             Model::from_json(&bad.to_json()).is_err(),
-            "leaves have none"
+            "the ground has none"
         );
         let mut bad = m.clone();
         bad.materials[0].id = b;

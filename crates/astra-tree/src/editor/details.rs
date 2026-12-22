@@ -13,7 +13,6 @@ use astra::widgets::{
 };
 use astra::{Color, Insets, Point, Rect, Size};
 use std::collections::BTreeSet;
-use tree_model::material::REPLACED;
 use tree_model::properties::{Holds, Property, properties};
 use tree_model::{Curve, Generator, GeneratorId, Kind, Setting, Value};
 
@@ -227,6 +226,8 @@ fn sheet(
     (open, curves): (Open, &BTreeSet<(&'static str, Which)>),
     sizes: Sizes,
 ) -> Element {
+    let worn = g.material.filter(|_| g.can_wear());
+    let worn = untrack(|| document.model.with(|m| m.material(worn?).cloned()));
     // A section can be in two tables, so they are gathered by name first.
     let mut sections: Vec<(&'static str, Vec<&'static Property>)> = Vec::new();
     for p in properties(g.kind) {
@@ -235,7 +236,7 @@ fn sheet(
         {
             continue;
         }
-        if g.material.is_some() && REPLACED.contains(&p.key) {
+        if worn.as_ref().is_some_and(|m| m.replaces(g.kind, p.key)) {
             continue;
         }
         match sections.iter_mut().find(|s| s.0 == p.group) {
@@ -250,7 +251,7 @@ fn sheet(
     if g.kind == Kind::Mesh {
         out.push(form(document, g, sizes));
     }
-    if g.kind == Kind::Branch {
+    if g.can_wear() {
         out.push(materials::worn(document, g, sizes));
     }
     if !g.drawn.is_empty() {

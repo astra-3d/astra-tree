@@ -6,6 +6,7 @@ use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
 use crate::card::{Picture, billboards, frame};
 use crate::fin::FinMaker;
+use crate::foliage;
 use crate::knot::KnotMaker;
 use crate::leaf::{FrondMaker, LeafMaker};
 use crate::own::OwnMaker;
@@ -168,8 +169,32 @@ struct Under {
 /// Pictures of layered bark that the branches of a generator share, by its place in the model.
 type Strips = BTreeMap<u32, (Photo, [f32; 3])>;
 
+/// Paints the leaves that wear a material.
+fn leaves(model: &Model, plant: &Plant, quality: Quality) -> Strips {
+    let mut out = Strips::new();
+    for parts in plant.parts.chunk_by(|a, b| a.generator == b.generator) {
+        let index = parts[0].generator;
+        let g = &model.generators()[index as usize];
+        let material = g.material.filter(|_| g.kind == Kind::Leaf);
+        if let (Some(m), false) = (
+            material.and_then(|m| model.material(m)),
+            out.contains_key(&index),
+        ) && let Some(photo) = foliage::picture(g, m, quality)
+        {
+            out.insert(index, (photo, [1.; 3]));
+        }
+    }
+    out
+}
+
 /// Paints bark for the generators that want it and whose branches are not all sculpted.
-fn strips(model: &Model, plant: &Plant, owners: &[u32], quality: Quality) -> Strips {
+fn strips(
+    model: &Model,
+    plant: &Plant,
+    owners: &[u32],
+    leaves: Strips,
+    quality: Quality,
+) -> Strips {
     let generators = model.generators();
     let mut widest: BTreeMap<u32, f32> = BTreeMap::new();
     for (i, part) in plant.parts.iter().enumerate() {
@@ -190,7 +215,9 @@ fn strips(model: &Model, plant: &Plant, owners: &[u32], quality: Quality) -> Str
     };
     let alike = |a: &Generator, b: &Generator| {
         if a.material.is_some() || b.material.is_some() {
-            return a.material == b.material && a.number("tiling") == b.number("tiling");
+            return a.material == b.material
+                && a.number("tiling") == b.number("tiling")
+                && a.texture() == b.texture();
         }
         let numbers = ["tiling", "second_share", "relief", "tint"];
         numbers.iter().all(|k| a.number(k) == b.number(k))
@@ -198,7 +225,7 @@ fn strips(model: &Model, plant: &Plant, owners: &[u32], quality: Quality) -> Str
             && a.color("color") == b.color("color")
             && a.texture() == b.texture()
     };
-    let mut out = Strips::new();
+    let mut out = leaves;
     for (index, radius) in widest {
         let g = &generators[index as usize];
         // Branches with the bark of what they grow on share its picture as well.
@@ -286,7 +313,10 @@ impl<'a> Builder<'a> {
             quality,
             under: None,
             generator: g,
-            paint: Paint::new(g),
+            paint: match strips.get(&index) {
+                Some((photo, _)) if g.kind == Kind::Leaf => Paint::worn(g, photo.mean),
+                _ => Paint::new(g),
+            },
             maker,
             wood: Mesh::default(),
             keep: (share, 1. / share.sqrt()),
@@ -609,9 +639,17 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
         };
     }
     let open = capped(plant);
-    let (atlas, pictures) = photograph(model, plant, (&owners, &open), &members, &cards, quality);
+    let leaves = leaves(model, plant, quality);
+    let (atlas, pictures) = photograph(
+        (model, &leaves),
+        plant,
+        (&owners, &open),
+        &members,
+        &cards,
+        quality,
+    );
 
-    let strips = strips(model, plant, &owners, quality);
+    let strips = strips(model, plant, &owners, leaves, quality);
     let mut out = Mesh {
         atlas,
         ..Mesh::default()
@@ -699,7 +737,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
 
 /// Draws the pictures of all generators that become cards.
 fn photograph(
-    model: &Model,
+    (model, plain): (&Model, &Strips),
     plant: &Plant,
     (owners, open): (&[u32], &BTreeSet<u32>),
     members: &BTreeMap<u32, Vec<u32>>,
@@ -734,7 +772,6 @@ fn photograph(
     } else {
         Quality::High
     };
-    let plain = Strips::new();
     let mut builder: Option<(u32, Builder<'_>)> = None;
     for (i, (part, owner)) in plant.parts.iter().zip(owners).enumerate() {
         let Some(shot) = shots.get_mut(owner) else {
@@ -742,7 +779,7 @@ fn photograph(
         };
         let index = part.generator;
         if builder.as_ref().is_none_or(|b| b.0 != index) {
-            builder = Some((index, Builder::new(model, &plain, index, fine)));
+            builder = Some((index, Builder::new(model, plain, index, fine)));
         }
         let Some((_, builder)) = &mut builder else {
             continue;
@@ -751,7 +788,7 @@ fn photograph(
         builder.viewer = Some(shot.frame[2]);
         builder.add(&mut shot.mesh, plant, i, open.contains(&(i as u32)));
         let surface = surface(builder.generator);
-        let texture = texture(model.generators(), &plain, builder.generator);
+        let texture = texture(model.generators(), plain, builder.generator);
         let end = shot.mesh.indices.len() as u32;
         match shot.mesh.sections.last_mut() {
             Some(last)

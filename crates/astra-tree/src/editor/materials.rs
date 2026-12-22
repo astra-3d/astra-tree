@@ -19,11 +19,17 @@ use tree_model::{Generator, GeneratorId, Kind, Model, ModelError, Value};
 
 /// Nodes that can be added, in groups.
 pub const GROUPS: [(&str, &[Step]); 3] = [
-    ("Surfaces", &[Step::Scan, Step::Plain]),
+    ("Surfaces", &[Step::Scan, Step::Own, Step::Plain]),
     ("Layers", &[Step::Blend, Step::Settle, Step::Adjust]),
     (
         "Masks",
-        &[Step::Noise, Step::Place, Step::Marks, Step::Combine],
+        &[
+            Step::Noise,
+            Step::Place,
+            Step::Part,
+            Step::Marks,
+            Step::Combine,
+        ],
     ),
 ];
 fn steps() -> impl Iterator<Item = Step> {
@@ -35,12 +41,14 @@ pub const fn look(step: Step) -> Appearance {
     let (icon, accent, title) = match step {
         Step::Output => (icons::LAYERS, 0xD3A979, 0x7A4E2A),
         Step::Scan => (icons::SCAN, 0xE2B071, 0x8A5226),
+        Step::Own => (icons::BRANCH, 0xD0A184, 0x6E4636),
         Step::Plain => (icons::PLAIN, 0xE6C15A, 0x7A5C10),
         Step::Blend => (icons::BLEND, 0x8BCE94, 0x3B744B),
         Step::Settle => (icons::SHELL, 0xA9C77A, 0x4E6A26),
         Step::Adjust => (icons::SUN, 0x79D0C0, 0x1F6E62),
         Step::Noise => (icons::DICE, 0xC3A6E8, 0x674A92),
         Step::Place => (icons::PLACE, 0x8FC1F0, 0x2F5F92),
+        Step::Part => (icons::LEAF, 0x9AD08B, 0x2F6B4F),
         Step::Marks => (icons::MARKS, 0xF0B6C1, 0x8A3F52),
         Step::Combine => (icons::COMBINE, 0xB8C0CC, 0x4C5563),
     };
@@ -72,7 +80,7 @@ fn ports(step: Step) -> (Vec<Port>, Vec<Port>) {
 fn title(node: &Node) -> String {
     let key = match node.step {
         Step::Scan => "scan",
-        Step::Place => "where",
+        Step::Place | Step::Part => "where",
         Step::Combine => "how",
         _ => return node.step.name().into(),
     };
@@ -143,19 +151,19 @@ impl Document {
         let model = self.model.get_untracked();
         let selected = untrack(|| self.selected()).and_then(|id| model.generator(id));
         let worn = selected.and_then(|g| g.material);
-        let branch = selected.filter(|g| g.kind == Kind::Branch).map(|g| g.id);
+        let branch = selected.filter(|g| g.can_wear()).map(|g| g.id);
         let any = model.materials().first().map(Material::id);
         match (worn, branch, any) {
             (Some(id), ..) => self.show_material(Some(id)),
             (_, _, Some(id)) => self.show_material(Some(id)),
             (_, Some(branch), _) => self.new_material(branch),
             _ => {
-                let text = "Select a branch first. It gets a material that you can change.";
+                let text = "Select a branch or leaves with a texture first. They get a material that you can change.";
                 self.note.set(Some((false, text.into())));
             }
         }
     }
-    /// Lets a branch wear a material, or its texture again.
+    /// Lets a generator wear a material, or its texture again.
     pub fn wear(self, id: GeneratorId, material: Option<MaterialId>) {
         self.step(|m| {
             if let Some(g) = m.generator_mut(id) {
@@ -164,27 +172,32 @@ impl Document {
             Ok(())
         });
     }
-    /// A material that begins as what the branch looks like, and opens it.
+    /// A material that begins as what the generator looks like, and opens it.
     pub fn new_material(self, id: GeneratorId) {
         let mut made = None;
         self.step(|m| {
-            let Some(g) = m.generator(id).filter(|g| g.kind == Kind::Branch) else {
+            let Some(g) = m.generator(id).filter(|g| g.can_wear()) else {
                 return Ok(());
             };
-            let mut material = Material::new(free_name(m, "Bark"));
+            let texture = g.choice("texture");
+            let leaf = g.kind == Kind::Leaf;
+            let scanned = !leaf && SCANS.contains(&texture);
+            let mut material = if scanned {
+                Material::new(free_name(m, "Bark"))
+            } else {
+                Material::own(free_name(m, if leaf { "Leaf" } else { "Bark" }))
+            };
             let scan = material.nodes()[1].id;
             let node = material.node_mut(scan).expect("a new one has a scan");
-            let texture = g.choice("texture");
-            let tint = if SCANS.contains(&texture) {
+            if scanned {
                 node.set("scan", Value::Text(texture.into()));
-                g.number("tint")
-            } else {
-                1.
-            };
+            }
             let [r, green, b] = g.color("color");
-            node.set("tint", Value::Number(tint));
+            node.set("tint", Value::Number(g.number("tint")));
             node.set("color", Value::Text(format!("#{r:02x}{green:02x}{b:02x}")));
-            node.set("depth", Value::Number(g.number("relief")));
+            if !leaf {
+                node.set("depth", Value::Number(g.number("relief")));
+            }
             let new = m.add_material(material)?;
             if let Some(g) = m.generator_mut(id) {
                 g.material = Some(new);
@@ -449,7 +462,7 @@ pub fn about(document: Document, id: MaterialId) -> Element {
                     worn.map(|g| g.name.clone()).collect::<Vec<_>>()
                 });
                 let text = if worn.is_empty() {
-                    "Material that no branch wears".into()
+                    "Material that nothing wears".into()
                 } else {
                     format!("Material of {}", worn.join(", "))
                 };
@@ -475,7 +488,7 @@ pub fn about(document: Document, id: MaterialId) -> Element {
         .at(
             at(2.),
             strip_button(
-                "Copy it for the selected branch",
+                "Copy it for the selected generator",
                 icons::BACKUP,
                 move |_| {
                     document.copy_material(id);
@@ -923,6 +936,24 @@ mod tests {
         assert!(d.open.get().is_none() && worn() == Some(first));
         d.weave(Edit::Undo);
         assert!(worn().is_none());
+    }
+
+    #[test]
+    fn leaves_get_one_that_looks_the_same() {
+        let d = Document::new((EXAMPLES[0].model)());
+        let leaves = d.model.with(|m| {
+            let mut all = m.generators().iter();
+            all.find(|g| g.kind == Kind::Leaf).unwrap().id
+        });
+        d.select(leaves);
+        d.new_material(leaves);
+        let material = open(d);
+        assert_eq!(material.name, "Leaf");
+        assert_eq!(material.nodes()[1].step, Step::Own);
+        let g = d.model.with(|m| m.generator(leaves).cloned().unwrap());
+        assert_eq!(material.nodes()[1].number("tint"), g.number("tint"));
+        assert_eq!(material.nodes()[1].color("color"), g.color("color"));
+        assert!(material.replaces(g.kind, "tint") && !material.replaces(g.kind, "texture"));
     }
 
     /// The panels for every kind of node can be built, and all controls have names.

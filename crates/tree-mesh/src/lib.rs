@@ -21,6 +21,7 @@ mod canopy;
 mod cap;
 mod card;
 mod fin;
+mod foliage;
 mod graph;
 mod knot;
 mod leaf;

@@ -452,6 +452,12 @@ impl Texture {
             bumps: OnceLock::new(),
         }
     }
+    /// The same as pictures of leaves, which are cut out where they are transparent. `wide` is
+    /// their width compared to their height.
+    pub fn cut(mut self, wide: f32) -> Self {
+        (self.leaf, self.wide) = (true, wide);
+        self
+    }
     /// Makes a texture from what [`shrink`] gave. Bark covers all of the picture and repeats;
     /// a leaf stands upright on its stalk.
     pub fn own(name: &str, leaf: bool, file: &[u8]) -> Result<Self, String> {

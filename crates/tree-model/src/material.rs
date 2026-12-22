@@ -1,7 +1,7 @@
 //! Materials: bark and other surfaces as nodes, each of which hands on a layer or a mask.
-use crate::ModelError;
 use crate::model::{Setting, Value};
 use crate::properties::{Holds, Property, SCANS, parse_color};
+use crate::{Kind, ModelError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -22,6 +22,8 @@ pub enum Step {
     Output,
     /// A scan, laid from pieces so that it neither repeats nor stretches.
     Scan,
+    /// The texture that the generator has itself: its bark, or the picture of its leaves.
+    Own,
     /// One colour, smooth or with a grain: soil, paint, bare wood.
     Plain,
     /// Two layers, of which the higher one is seen.
@@ -34,6 +36,8 @@ pub enum Step {
     Noise,
     /// Certain places of the plant: its foot, its cracks, its upper side.
     Place,
+    /// Certain places of a leaf: its edge, its tip, its middle.
+    Part,
     /// Short lines across the bark, as on cherries and birches.
     Marks,
     /// Two masks as one.
@@ -56,6 +60,8 @@ const fn input(key: &'static str, label: &'static str, wire: Wire) -> Input {
 
 /// Values of `where`: the places that [`Step::Place`] finds.
 pub const PLACES: &[&str] = &["foot", "cracks", "ridges", "up", "hollows"];
+/// Values of `where`: the places that [`Step::Part`] finds.
+pub const PARTS: &[&str] = &["edge", "tip", "middle"];
 /// Values of `how`: what [`Step::Combine`] does with two masks.
 pub const COMBINES: &[&str] = &["both", "either", "without"];
 
@@ -87,6 +93,27 @@ const SCAN: [Property; 5] = [
         (0.0, 4.0),
         (2, "×"),
         "How deep its cracks are.",
+    ),
+];
+const OWN: [Property; 3] = [
+    Property::number(
+        (NODE, "tint", "Tint"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "How much of its own colour gives way to the one below.",
+    ),
+    Property::of(
+        (NODE, "color", "Colour"),
+        Holds::Color("#6e5741"),
+        "The colour that the tint brings.",
+    ),
+    Property::number(
+        (NODE, "depth", "Depth"),
+        1.0,
+        (0.0, 4.0),
+        (2, "×"),
+        "How deep its cracks or its veins are.",
     ),
 ];
 const PLAIN: [Property; 3] = [
@@ -216,6 +243,27 @@ const PLACE: [Property; 3] = [
         "How wide its edge is.",
     ),
 ];
+const PART: [Property; 3] = [
+    Property::of(
+        (NODE, "where", "Where"),
+        Holds::Choice(PARTS),
+        "Along the edge, toward the tip, or in the middle. Bark has none of them.",
+    ),
+    Property::number(
+        (NODE, "amount", "Amount"),
+        0.5,
+        (0.0, 1.0),
+        (2, ""),
+        "How far it reaches.",
+    ),
+    Property::number(
+        (NODE, "soft", "Softness"),
+        0.3,
+        (0.0, 1.0),
+        (2, ""),
+        "How wide its edge is.",
+    ),
+];
 const MARKS: [Property; 4] = [
     Property::number(
         (NODE, "size", "Length"),
@@ -254,15 +302,17 @@ const COMBINE: [Property; 1] = [Property::of(
 
 impl Step {
     /// Every kind of node.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Output,
         Self::Scan,
+        Self::Own,
         Self::Plain,
         Self::Blend,
         Self::Settle,
         Self::Adjust,
         Self::Noise,
         Self::Place,
+        Self::Part,
         Self::Marks,
         Self::Combine,
     ];
@@ -271,12 +321,14 @@ impl Step {
         match self {
             Self::Output => "Output",
             Self::Scan => "Scan",
+            Self::Own => "Own texture",
             Self::Plain => "Plain",
             Self::Blend => "Blend",
             Self::Settle => "Settle",
             Self::Adjust => "Adjust",
             Self::Noise => "Noise",
             Self::Place => "Place",
+            Self::Part => "Leaf part",
             Self::Marks => "Marks",
             Self::Combine => "Combine",
         }
@@ -309,17 +361,19 @@ impl Step {
             Self::Adjust => ADJUST,
             Self::Combine => COMBINE,
             Self::Place => PLACE,
-            Self::Scan | Self::Plain | Self::Noise | Self::Marks => &[],
+            Self::Scan | Self::Own | Self::Plain | Self::Noise | Self::Part | Self::Marks => &[],
         }
     }
     /// What it hands on. Nothing takes the output.
     pub fn output(self) -> Option<Wire> {
         match self {
             Self::Output => None,
-            Self::Scan | Self::Plain | Self::Blend | Self::Settle | Self::Adjust => {
+            Self::Scan | Self::Own | Self::Plain | Self::Blend | Self::Settle | Self::Adjust => {
                 Some(Wire::Layer)
             }
-            Self::Noise | Self::Place | Self::Marks | Self::Combine => Some(Wire::Mask),
+            Self::Noise | Self::Place | Self::Part | Self::Marks | Self::Combine => {
+                Some(Wire::Mask)
+            }
         }
     }
     /// What it does, in a line.
@@ -327,12 +381,14 @@ impl Step {
         match self {
             Self::Output => "The finished surface.",
             Self::Scan => "Bark or moss from a photo, laid so that it never repeats.",
+            Self::Own => "The bark or the leaf that the generator has by itself.",
             Self::Plain => "One colour, smooth or crumbly: soil, paint, bare wood.",
             Self::Blend => "Two layers, of which the higher one is seen.",
             Self::Settle => "Something that lies on another layer from its cracks up: moss, snow.",
             Self::Adjust => "Other colours, depth or shine for a layer.",
             Self::Noise => "Patches by chance.",
-            Self::Place => "The foot of the trunk, cracks, ridges, upper sides or hollows.",
+            Self::Place => "The foot, cracks, ridges, upper sides or hollows.",
+            Self::Part => "The edge, the tip or the middle of a leaf.",
             Self::Marks => "Short lines across the bark, as on cherries and birches.",
             Self::Combine => "Two masks as one.",
         }
@@ -342,12 +398,14 @@ impl Step {
         match self {
             Self::Output => &[],
             Self::Scan => &SCAN,
+            Self::Own => &OWN,
             Self::Plain => &PLAIN,
             Self::Blend => &BLEND,
             Self::Settle => &SETTLE,
             Self::Adjust => &ADJUST,
             Self::Noise => &NOISE,
             Self::Place => &PLACE,
+            Self::Part => &PART,
             Self::Marks => &MARKS,
             Self::Combine => &COMBINE,
         }
@@ -469,15 +527,8 @@ fn fits(value: &Value, p: &Property) -> Result<(), &'static str> {
     setting.check(p)
 }
 
-/// Settings of a branch that do nothing while it wears a material.
-pub const REPLACED: &[&str] = &[
-    "texture",
-    "tint",
-    "color",
-    "second",
-    "second_share",
-    "relief",
-];
+/// Settings of a generator that do nothing while it wears a material.
+const REPLACED: &[&str] = &["tint", "color", "second", "second_share", "relief"];
 
 /// More than a material needs, and few enough to paint quickly.
 pub const MAX_NODES: usize = 64;
@@ -516,6 +567,18 @@ impl Material {
         out.nodes[0].at = [260., 0.];
         debug_assert_eq!(output, out.output().id);
         out
+    }
+    /// What the generator that wears it looks like anyway, to begin with.
+    pub fn own(name: impl Into<String>) -> Self {
+        let mut out = Self::new(name);
+        out.nodes[1].step = Step::Own;
+        out
+    }
+    /// Whether it does what a setting of a generator would do otherwise. Leaves keep the
+    /// outline of their texture, and [`Step::Own`] shows it.
+    pub fn replaces(&self, kind: Kind, key: &str) -> bool {
+        let shown = || kind == Kind::Leaf || self.order().iter().any(|n| n.step == Step::Own);
+        REPLACED.contains(&key) || key == "texture" && !shown()
     }
     fn push(&mut self, step: Step) -> NodeId {
         let id = NodeId(self.next);

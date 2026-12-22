@@ -1267,6 +1267,62 @@ fn old_cherry() -> Material {
     )
 }
 
+/// Petals from pink to nearly white, and red where they meet.
+fn petals() -> Material {
+    made(
+        "Petals",
+        &[
+            (Step::Own, &[], &[("tint", 0.6)], &[("color", "#dc9198")]),
+            (
+                Step::Noise,
+                &[],
+                &[("size", 0.9), ("amount", 0.5), ("soft", 0.9)],
+                &[],
+            ),
+            (
+                Step::Adjust,
+                &[("layer", 1), ("mask", 2)],
+                &[("light", 1.1), ("colorful", 0.72)],
+                &[],
+            ),
+            (
+                Step::Place,
+                &[("layer", 1)],
+                &[("amount", 0.3), ("soft", 0.55)],
+                &[("where", "cracks")],
+            ),
+            (
+                Step::Adjust,
+                &[("layer", 3), ("mask", 4)],
+                &[("light", 0.76), ("colorful", 2.)],
+                &[],
+            ),
+        ],
+    )
+}
+
+/// Leaves that just came out: golden, with a darker edge.
+fn young_leaf() -> Material {
+    made(
+        "Young leaf",
+        &[
+            (Step::Own, &[], &[("tint", 0.75)], &[("color", "#b5802c")]),
+            (
+                Step::Part,
+                &[],
+                &[("amount", 0.42), ("soft", 0.9)],
+                &[("where", "edge")],
+            ),
+            (
+                Step::Adjust,
+                &[("layer", 1), ("mask", 2)],
+                &[("light", 0.75), ("colorful", 1.25)],
+                &[],
+            ),
+        ],
+    )
+}
+
 /// Limbs from points in metres and the radius there, each on the parent or on one before it.
 fn drawn(limbs: &[(Option<u16>, &[[f32; 4]])]) -> Vec<Limb> {
     let limb = |&(on, points): &(Option<u16>, &[[f32; 4]])| Limb {
@@ -1282,7 +1338,8 @@ fn sakura() -> Model {
     let mut m = Model::new("Sakura");
     m.seed = 7;
     let root = m.root();
-    let bark = m.add_material(old_cherry()).expect("it is the first");
+    let mut keep = |of: Material| m.add_material(of).expect("there are few");
+    let [bark, petals, young] = [old_cherry(), petals(), young_leaf()].map(&mut keep);
     let g = m.generator_mut(root).expect("there is always a tree");
     g.set_number("ambient", 0.35);
     let trunk = grown(
@@ -1568,7 +1625,7 @@ fn sakura() -> Model {
         &[("color", "#4a2f27"), ("cards", "far"), ("mode", "interval")],
         &[],
     );
-    grown(
+    let blossoms = grown(
         &mut m,
         (Kind::Leaf, "Blossoms", twigs),
         &[
@@ -1579,19 +1636,18 @@ fn sakura() -> Model {
             ("width", 0.98, 0.05),
             ("droop", 8., 0.8),
             ("sky", 0.35, 0.),
-            ("tint", 0.6, 0.),
             ("tones", 0.08, 0.),
             ("soft", 0.6, 0.),
         ],
         &[
             ("style", "card"),
             ("texture", "blossom"),
-            ("color", "#dd959b"),
             ("mode", "interval"),
         ],
         &[],
     );
-    grown(
+    m.generator_mut(blossoms).expect("just added").material = Some(petals);
+    let leaves = grown(
         &mut m,
         (Kind::Leaf, "Young leaves", twigs),
         &[
@@ -1602,17 +1658,12 @@ fn sakura() -> Model {
             ("size", 0.085, 0.3),
             ("width", 0.42, 0.1),
             ("droop", 5., 0.8),
-            ("tint", 0.8, 0.),
             ("tones", 0.3, 0.),
         ],
-        &[
-            ("texture", "toothed"),
-            ("style", "card"),
-            ("color", "#a5792f"),
-            ("mode", "count"),
-        ],
+        &[("texture", "toothed"), ("style", "card"), ("mode", "count")],
         &[],
     );
+    m.generator_mut(leaves).expect("just added").material = Some(young);
     m
 }
 

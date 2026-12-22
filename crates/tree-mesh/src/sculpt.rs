@@ -501,7 +501,7 @@ pub struct Tile {
 impl Tile {
     /// The same as [`Tile::new`]. Small ones of our own scans are kept, for trunks are painted
     /// again with every change.
-    fn kept(photo: Option<&Photo>, halvings: usize) -> Arc<Self> {
+    pub fn kept(photo: Option<&Photo>, halvings: usize) -> Arc<Self> {
         type Kept = Mutex<Vec<(&'static str, usize, Arc<Tile>)>>;
         static KEPT: Kept = Mutex::new(Vec::new());
         const LARGEST: usize = 1024;
@@ -566,6 +566,32 @@ impl Tile {
             deep: photo.deep,
         }
     }
+    /// From colours compared to their mean with the roughness, and heights with the light that
+    /// gets there. `deep` is in metres.
+    pub fn made(side: usize, color: Vec<[f32; 4]>, height: Vec<[f32; 2]>, deep: f32) -> Self {
+        Self {
+            side,
+            color,
+            height,
+            deep,
+        }
+    }
+    /// One of its pixels, for something that is a metre large.
+    pub fn pixel(&self, i: usize) -> Mixed {
+        self.found(self.color[i], self.height[i], 1.)
+    }
+    /// A place on it, in shares, for something that is so many metres large.
+    pub fn place(&self, at: [f32; 2], size: f32) -> Mixed {
+        self.found(self.color(at), self.height(at), size)
+    }
+    fn found(&self, [r, g, b, rough]: [f32; 4], [high, open]: [f32; 2], size: f32) -> Mixed {
+        Mixed {
+            color: [r, g, b],
+            rough,
+            open,
+            high: (high - 0.6) * self.deep * size,
+        }
+    }
     fn corners(&self, [u, v]: [f32; 2]) -> [(usize, f32); 4] {
         let place = |x: f32| {
             let x = (x - x.floor()) * self.side as f32;
@@ -615,7 +641,7 @@ pub fn light(v: f32) -> f32 {
         libm::powf((v + 0.055) / 1.055, 2.4)
     }
 }
-fn stored(v: f32) -> f32 {
+pub fn stored(v: f32) -> f32 {
     if v <= 0.003_130_8 {
         v * 12.92
     } else {
@@ -651,6 +677,7 @@ fn spot(slow: &[f32; SLOW]) -> Spot {
         far: slow[FAR],
         up: slow[UP],
         hollow: slow[HOLLOW],
+        part: [0.; 3],
     }
 }
 
@@ -984,9 +1011,15 @@ pub fn paint(
     };
     let tile =
         |photo: Option<Photo>, metres| Tile::kept(photo.as_ref(), halvings(photo.as_ref(), metres));
+    let own = g.texture();
     let mut graph = material.map(|m| {
         let about = (form.key, cover, form.radius, form.endless);
-        Graph::new(m, |photo, metres| tile(Some(photo), metres), about)
+        Graph::new(
+            m,
+            own.as_ref(),
+            |photo, metres| tile(Some(photo), metres),
+            about,
+        )
     });
     if let Some(graph) = &mut graph {
         let corners: Vec<Spot> = net.values.iter().map(spot).collect();
@@ -1118,7 +1151,7 @@ pub fn paint(
 }
 
 /// The mean of the pixels up to `far` away to all sides. It goes on around the trunk.
-fn blurred(from: &[f32], side: usize, far: usize, endless: bool) -> Vec<f32> {
+pub fn blurred(from: &[f32], side: usize, far: usize, endless: bool) -> Vec<f32> {
     let part = 1. / (2 * far + 1) as f32;
     let once = |from: &[f32], around: bool| -> Vec<f32> {
         // Each row becomes a column, so the second time brings them back.
