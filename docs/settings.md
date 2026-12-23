@@ -143,8 +143,8 @@ In the library: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Nee
 | Shape | Droop | `droop` | 15° | -180 to 180 | ± | How far the leaf bends down towards its tip. |
 | Orientation | Face the sky | `sky` | 0.5 | 0 to 1 |  | Turns the upper side towards the light. |
 | Shape | Stalk | `stalk` | 0.1 | 0 to 2 |  | Distance to the surface of the branch, as a share of the size. |
-| Look | Texture | `texture` | drawn | drawn, own, oak, dry oak, maple, ivy, round, toothed, long, spray, blossom |  | Leaves from photos, drawn with the outline above, or a picture of your own. |
-| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or oak or dry oak or maple or ivy or round or toothed or long or spray or blossom. |
+| Look | Texture | `texture` | drawn | drawn, own, oak, dry oak, maple, ivy, round, toothed, long, spray, blossom, needles |  | Leaves from photos, drawn with the outline above, or a picture of your own. |
+| Look | Tint | `tint` | 0 | 0 to 1 |  | At 0 the texture keeps the colour of its photo, at 1 it gets the one below. Only when `texture` is own or oak or dry oak or maple or ivy or round or toothed or long or spray or blossom or needles. |
 | Look | Colour | `color` | #55803a | a colour |  | The colour of the surface. |
 | Look | Tones | `tones` | 0.3 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
@@ -372,3 +372,4 @@ In the library: Own mesh.
 - **Old stump**: Torn wood, moss, mushrooms and a hollow, among fallen leaves.
 - **Sunflower**: Petals and seeds on a zone, which side stems repeat.
 - **Sakura**: An old cherry in blossom, leaning and twisted, for games at High.
+- **Pine**: An old Scots pine, orange above and grey below, for games at High.

@@ -179,7 +179,7 @@ pub const COVERS: &[&str] = &["plain", "own", "moss"];
 /// Values of `texture` for leaves. The first is none, but the outline.
 pub const PHOTOS: &[&str] = &[
     "drawn", "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
-    "blossom",
+    "blossom", "needles",
 ];
 /// Values of `faces` for cubes: with edges and grain, or in one colour.
 pub const CUBES: &[&str] = &["worn", "plain"];
@@ -1641,7 +1641,8 @@ const LEAF_LOOK: [Property; 6] = [
     .only(
         "texture",
         &[
-            "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray", "blossom",
+            "own", "oak", "dry oak", "maple", "ivy", "round", "toothed", "long", "spray",
+            "blossom", "needles",
         ],
     ),
     Property::of(

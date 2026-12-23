@@ -8,6 +8,8 @@ It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework
 
 ![An old cherry in blossom, 36,478 triangles](docs/images/sakura.png)
 
+![An old Scots pine, 36,339 triangles](docs/images/pine.png)
+
 ![Example plants, from realistic to low-poly](docs/images/examples.png)
 
 ## What it does

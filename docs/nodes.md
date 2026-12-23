@@ -106,7 +106,7 @@ Limbs that grew by chance are taken over with the first change, in the same plac
 
 ![Bending a limb of Sakura](images/drawing.png)
 
-**The joint.** A branch starts inside its parent. Near the joint its normals change into those of the parent, so light runs across the seam (*Blend*). It is a shading trick and costs no triangles; from very near one can still see the edge. Real welding is planned.
+**The joint.** A branch starts inside its parent. Near the joint its normals change into those of the parent, so light runs across the seam (*Blend*). That costs no triangles. Thick branches at High and Cinematic also get a collar, a strip that runs up from the bark of the parent in a curve; *Blend* says how wide it is. Its bark does not continue the picture of the trunk exactly.
 
 **Body** *sculpted* makes a trunk from one piece. *Ridge count* roots run out of it by *Root reach*, and knots and shells on it are no meshes of their own but part of its form and its one picture, in which moss sits in the cracks and *Dirt* at the foot. The picture is laid from pieces of the scan that keep their shape and join where one stands out over the other, so nothing repeats or is stretched. *Second bark* takes over some of the pieces, and *Bark depth* makes the cracks deeper. In Cinematic that depth is in the mesh. *Twist* winds the muscles, the bark and the foot of the trunk around it, as old cherries do. It is for what grows from the ground, up to three of each generator. On branches, *sculpted* means that all of a generator share one picture of the same kind, which repeats along them, so they look like the trunk they grow on; moss on them is part of it. Vines still follow the round trunk.
 
@@ -185,7 +185,7 @@ Presets: Torn end, Sawn end, Hollow end.
 
 ### Knot
 
-A patch that swells out of the bark. *Burl* is a lump, *scar* a collar around old wood, *hollow* the same with a dark inside. The bark is not cut open, so a hollow is dark, not deep. SpeedTree's decals are partly covered by this; there are no single pictures on bark yet.
+A patch that swells out of the bark. *Burl* is a lump, *scar* a collar around old wood, *hollow* the same with a dark inside. With *Depth* a hollow is a real hole with walls; at 0 the bark stays closed and is only dark there. SpeedTree's decals are partly covered by this; there are no single pictures on bark yet.
 
 Presets: Burls, Branch scars, Tree hollow.
 

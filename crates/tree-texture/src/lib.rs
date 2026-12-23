@@ -165,7 +165,7 @@ macro_rules! scan {
 }
 
 /// All of them.
-pub static ALL: [Texture; 22] = [
+pub static ALL: [Texture; 23] = [
     scan!("furrowed", SIZE, [0x84, 0x82, 0x7D], 0.3068, 0.0027),
     scan!("plated", SIZE, [0x93, 0x88, 0x81], 0.3644, 0.0575),
     scan!("scaly", SIZE, [0x75, 0x63, 0x4F], 0.3205, 0.0034),
@@ -206,6 +206,15 @@ pub static ALL: [Texture; 22] = [
         [0xD6, 0xB5, 0xBA],
         0.5695,
         0.916,
+        2 * SIZE
+    ),
+    texture!(
+        "needles",
+        "needles",
+        "png",
+        [0x4A, 0x55, 0x2B],
+        0.1562,
+        0.955,
         2 * SIZE
     ),
     // Faces of cubes, FACES along each side.

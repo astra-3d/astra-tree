@@ -1946,7 +1946,7 @@ mod tests {
             .collect();
         assert_eq!(prints, PRINTS);
     }
-    const PRINTS: [(&str, u64); 15] = [
+    const PRINTS: [(&str, u64); 16] = [
         ("Oak", 13147588050468060189),
         ("Birch", 15311181731509174137),
         ("Spruce", 15646699112219785684),
@@ -1962,6 +1962,7 @@ mod tests {
         ("Old stump", 17225933548268360229),
         ("Sunflower", 12910399767890563192),
         ("Sakura", 4384797697995159422),
+        ("Pine", 2699833171253072310),
     ];
 
     /// A brush thins and thickens, and its dabs move with the wood that they are on.

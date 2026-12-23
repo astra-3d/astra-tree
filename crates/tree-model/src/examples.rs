@@ -1,5 +1,7 @@
 //! Plants to start from. Each is made of the same few generators, with other settings.
 
+mod pine;
+
 use crate::material::{Material, Step};
 use crate::{Curve, GeneratorId, Kind, Limb, Model, Value};
 
@@ -14,7 +16,7 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 15] = [
+pub const EXAMPLES: [Example; 16] = [
     Example {
         name: "Oak",
         about: "An old tree, sculpted with its roots, knots and moss. Every leaf at Cinematic, 30,000 triangles for games at High.",
@@ -89,6 +91,11 @@ pub const EXAMPLES: [Example; 15] = [
         name: "Sakura",
         about: "An old cherry in blossom, leaning and twisted, for games at High.",
         model: sakura,
+    },
+    Example {
+        name: "Pine",
+        about: "An old Scots pine, orange above and grey below, for games at High.",
+        model: pine::pine,
     },
 ];
 

@@ -1077,7 +1077,7 @@ mod tests {
     /// What games can afford, and a tree for films from the same model.
     #[test]
     fn large_trees_fit_into_a_game_and_a_film() {
-        for name in ["Oak", "Sakura"] {
+        for name in ["Oak", "Sakura", "Pine"] {
             let example = EXAMPLES.iter().find(|e| e.name == name);
             let model = (example.unwrap().model)();
             let plant = grow(&model, Limits::default());

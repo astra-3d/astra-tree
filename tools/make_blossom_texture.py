@@ -1,6 +1,6 @@
-"""Puts the clusters that `render_blossom.py` rendered into one texture.
+"""Puts what `render_blossom.py` or `render_pine.py` rendered into one texture.
 
-usage: python -I make_blossom_texture.py RENDERED OUT
+usage: python -I make_blossom_texture.py RENDERED OUT [NAME]
 
 Needs Pillow and numpy. Colours are divided by their mean, as `prepare_textures.py` does, and it
 prints the same line.
@@ -26,22 +26,36 @@ def to_bytes(v):
     return np.round(v * 255).astype(np.uint8)
 
 
+def spread(light, weight):
+    """Fills empty places with the colours next to them, or edges get the mean colour from afar."""
+    if len(light) == 1:
+        return light
+    half = len(light) // 2
+    four = lambda v: v.reshape(half, 2, half, 2, -1).sum((1, 3))
+    full = four(weight[..., None])
+    small = four(light * weight[..., None]) / np.maximum(full, 1e-6)
+    small = spread(small, np.minimum(full[..., 0], 1))
+    large = small.repeat(2, 0).repeat(2, 1)
+    return large + (light - large) * weight[..., None]
+
+
 def save(out, name, light, weight, normal, wide, alpha=None):
     mean = (light * weight[..., None]).sum((0, 1)) / weight.sum()
     share = light / mean
     level = min(1 / np.quantile(share[weight > 0.5], 0.998), 1)
+    if alpha is not None:
+        share = np.where(alpha[..., None] == 0, spread(share, weight), share)
     pixels = to_bytes(share * level)
     if alpha is None:
         Image.fromarray(pixels).save(out / f"{name}.jpg", quality=86, optimize=True)
     else:
-        pixels[alpha == 0] = to_bytes(np.full(3, level))
         Image.fromarray(np.dstack([pixels, alpha])).save(out / f"{name}.png", optimize=True)
     Image.fromarray(normal).save(out / f"{name}_normal.jpg", quality=84, optimize=True)
     color = ", ".join(f"0x{c:02X}" for c in to_bytes(mean))
     print(f'"{name}", [{color}], {level:.4f}, {wide:.3f}')
 
 
-def blossoms(rendered, out):
+def sheet_of(rendered, out, name):
     sheet = np.zeros((SIZE, SIZE, 4))
     bumps = np.full((SIZE, SIZE, 3), (128, 128, 255), np.uint8)
     wide = []
@@ -63,8 +77,8 @@ def blossoms(rendered, out):
         columns = np.nonzero(alpha.max(0) > 0.5)[0]
         wide.append((columns[-1] - columns[0]) / (CELL - 2 * MARGIN))
     alpha = np.round(sheet[..., 3] * 255).astype(np.uint8)
-    save(out, "blossom", sheet[..., :3], sheet[..., 3], bumps, min(np.mean(wide), 0.99), alpha)
+    save(out, name, sheet[..., :3], sheet[..., 3], bumps, min(np.mean(wide), 0.99), alpha)
 
 
 if __name__ == "__main__":
-    blossoms(Path(sys.argv[1]), Path(sys.argv[2]))
+    sheet_of(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "blossom")

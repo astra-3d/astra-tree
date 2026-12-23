@@ -30,4 +30,6 @@ Files that end in `_surface` hold the light that gets to a place, the roughness 
 
 `blossom`, four clusters of cherry blossoms, is no photo either: `tools/render_blossom.py` models them petal by petal in Blender and renders them, and `tools/make_blossom_texture.py` puts them together. It is CC0 as well.
 
+`needles`, four shoots of a Scots pine, is made the same way, needle by needle, by `tools/render_pine.py`. It is CC0 too.
+
 `tools/prepare_textures.py` cut the leaves out, turned them upright and evened out the colours. The names say what they look like, not which species they are.
