@@ -81,7 +81,7 @@ struct Broad<'a> {
     leaves: &'a str,
 }
 /// Sculpted wood, sprays that become cards in games, and single leaves for films.
-fn broad(b: &Broad<'_>) -> (Model, GeneratorId, GeneratorId) {
+fn broad(b: &Broad<'_>) -> Model {
     let (mut m, root) = start(b.name, b.seed, 0.8);
     let trunk = "length 8 0.03, radius 0.3, angle 0, gravity -0.3, gnarl 8, flare 0.3, flare_height 0.8, ridges 0.4, ridge_count 7, sides 20, body sculpted, reach 0.6, root_height 0.6, uneven 0.35, dirt 0.4, tint 0.5, tiling 2";
     let trunk = add(
@@ -115,7 +115,7 @@ fn broad(b: &Broad<'_>) -> (Model, GeneratorId, GeneratorId) {
     );
     let leaves = "mode interval, interval 0.045, first 0.15, angle 58 0.3, size 0.11 0.25, sky 0.5, droop 18 0.8, tint 0.8, tones 0.35, soft 0.55";
     add(&mut m, (Kind::Leaf, "Leaves", shoots), &[leaves, b.leaves]);
-    (m, trunk, shoots)
+    m
 }
 
 pub fn red_maple() -> Model {
@@ -130,7 +130,6 @@ pub fn red_maple() -> Model {
         shoots: "",
         leaves: "texture maple, outline maple, size 0.12 0.25, width 0.95, color #b3301f, autumn #c8341c, summer #55803a, tones 0.45",
     })
-    .0
 }
 pub fn golden_ash() -> Model {
     broad(&Broad {
@@ -144,7 +143,6 @@ pub fn golden_ash() -> Model {
         shoots: "",
         leaves: "texture long, outline lance, size 0.12 0.2, width 0.42, together 2, spiral 90, interval 0.05, color #d29a26, autumn #dba52c, summer #5b853b, tones 0.4",
     })
-    .0
 }
 pub fn beech() -> Model {
     broad(&Broad {
@@ -158,7 +156,6 @@ pub fn beech() -> Model {
         shoots: "",
         leaves: "texture round, outline oval, size 0.095 0.2, width 0.7, color #47702c, autumn #b8692a",
     })
-    .0
 }
 pub fn linden() -> Model {
     broad(&Broad {
@@ -172,7 +169,6 @@ pub fn linden() -> Model {
         shoots: "",
         leaves: "texture round, outline heart, size 0.12 0.2, width 0.9, color #5d8a38, autumn #d9b338",
     })
-    .0
 }
 pub fn poplar() -> Model {
     broad(&Broad {
@@ -186,7 +182,6 @@ pub fn poplar() -> Model {
         shoots: "",
         leaves: "texture round, outline drop, size 0.09 0.2, width 0.9, color #5f8c3b, autumn #e0b730",
     })
-    .0
 }
 pub fn willow() -> Model {
     let (mut m, root) = start("Weeping willow", 6, 0.75);
@@ -282,7 +277,7 @@ pub fn acacia() -> Model {
     m
 }
 pub fn olive() -> Model {
-    let mut b = broad(&Broad {
+    broad(&Broad {
         name: "Olive",
         seed: 6,
         bark: "texture craggy, color #6d6455, relief 1.3",
@@ -292,40 +287,7 @@ pub fn olive() -> Model {
         sprays: "interval 0.11, length 0.6 0.25",
         shoots: "",
         leaves: "texture long, outline lance, size 0.075 0.2, width 0.24, together 2, spiral 90, interval 0.028, color #7f8f68, cycle evergreen, tones 0.4",
-    });
-    let shoots = b.2;
-    add(
-        &mut b.0,
-        (Kind::Blob, "Olives", shoots),
-        &[
-            "count 1, first 0.3, knockout 0.82, size 0.028 0.2, height 1.3, rounds 1, lumps 0, color #4d5230, cycle fruit, upright 1",
-        ],
-    );
-    b.0
-}
-pub fn apple() -> Model {
-    let mut b = broad(&Broad {
-        name: "Apple tree",
-        seed: 1,
-        bark: "texture scaly, color #5f5347",
-        trunk: "length 3.4, radius 0.17, angle 4, gnarl 18, flare 0.25, reach 0.35, root_height 0.3, sides 16",
-        boughs: "count 11, first 0.34, crown ball, angle 62 0.15, length 2.2 0.12, gnarl 24",
-        branches: "interval 0.3, length 0.95 0.3",
-        sprays: "interval 0.12, length 0.55 0.25, angle 55 0.3",
-        shoots: "",
-        leaves: "texture toothed, outline oval, size 0.085 0.2, width 0.6, color #54803a, autumn #d1a13a",
-    });
-    let (trunk, _) = (b.1, b.2);
-    let of = |m: &Model, name: &str| m.generators().iter().find(|g| g.name == name).map(|g| g.id);
-    let on = of(&b.0, "Branches").unwrap_or(trunk);
-    add(
-        &mut b.0,
-        (Kind::Blob, "Apples", on),
-        &[
-            "mode interval, interval 0.42, first 0.3, spread 1, angle 110 0.2, size 0.085 0.15, height 0.92, sink 0, rounds 1, lumps 0.12, lump_size 1, color #b8281f, tones 0.35, cycle fruit, upright 1, soft 0",
-        ],
-    );
-    b.0
+    })
 }
 
 /// What differs between conifers.
@@ -1063,7 +1025,6 @@ pub fn birch() -> Model {
         shoots: "gravity 0.4, length 0.2 0.3",
         leaves: "texture toothed, outline drop, size 0.07 0.2, width 0.7, sky 0.25, droop 30 0.6, color #7fa345, autumn #dcae35",
     })
-    .0
 }
 pub fn spruce() -> Model {
     conifer(&Conifer {

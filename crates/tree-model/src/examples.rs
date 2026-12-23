@@ -56,7 +56,7 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 49] = [
+pub const EXAMPLES: [Example; 48] = [
     Example {
         name: "Oak",
         group: Group::Trees,
@@ -200,12 +200,6 @@ pub const EXAMPLES: [Example; 49] = [
         group: Group::Trees,
         about: "An old twisted trunk under silvery leaves, with fruit.",
         model: garden::olive,
-    },
-    Example {
-        name: "Apple tree",
-        group: Group::Trees,
-        about: "A low round crown full of apples.",
-        model: garden::apple,
     },
     Example {
         name: "Blue spruce",

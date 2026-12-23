@@ -4,10 +4,9 @@
 pub const SIDE: u32 = 224;
 /// JPEGs, by the names of the examples in small letters with lines for gaps.
 #[rustfmt::skip]
-pub const PICTURES: [(&str, &[u8]); 49] = [
+pub const PICTURES: [(&str, &[u8]); 48] = [
     ("acacia", include_bytes!("../../pictures/acacia.jpg")),
     ("agave", include_bytes!("../../pictures/agave.jpg")),
-    ("apple_tree", include_bytes!("../../pictures/apple_tree.jpg")),
     ("bamboo", include_bytes!("../../pictures/bamboo.jpg")),
     ("banana_plant", include_bytes!("../../pictures/banana_plant.jpg")),
     ("beech", include_bytes!("../../pictures/beech.jpg")),

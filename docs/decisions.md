@@ -109,3 +109,4 @@
 | 2026-12-23 | Broken branches end in splinters around a hollow middle, in a mix of fresh wood and their bark. Nothing grows from the last tenth of them. | A flat disc looked like a cut pipe, and limbs grew out of it. |
 | 2026-12-23 | Smaller copies of pictures in the viewport are as full as the large one, by the share of pixels that are seen. | A fixed factor closed needles into leaves and still lost thin stalks. |
 | 2026-12-23 | Dead trees keep their twigs as wood, with few of the smallest. | They cost up to 50,000 triangles, and as pictures bare twigs looked like ribbons. |
+| 2026-12-23 | There are no fruit trees among the examples: the apple tree is gone, and the olive bears no olives. | Fruit without a material of its own looks like plastic, and good fruit is a field of its own. |

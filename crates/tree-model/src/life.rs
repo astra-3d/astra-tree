@@ -653,6 +653,6 @@ mod tests {
         assert!(shown("Sakura", "Blossoms", Summer).is_none());
         assert!(shown("Sakura", "Summer leaves", Summer).is_some());
         assert!(shown("Sakura", "Summer leaves", Any).is_none());
-        assert!(shown("Apple tree", "Apples", Spring).is_none());
+        assert!(shown("Berry bush", "Berries", Spring).is_none());
     }
 }

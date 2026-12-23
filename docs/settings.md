@@ -393,7 +393,6 @@ In the library: Own mesh.
 - **Weeping willow**: Long whips with narrow leaves that hang to the ground.
 - **Acacia**: A flat umbrella over a bent trunk, as in the savanna.
 - **Olive**: An old twisted trunk under silvery leaves, with fruit.
-- **Apple tree**: A low round crown full of apples.
 - **Blue spruce**: An even cone of blue needles.
 - **Fir**: Tall and dark, with boughs that hang a little.
 - **Larch**: A conifer that turns gold and loses its needles.
