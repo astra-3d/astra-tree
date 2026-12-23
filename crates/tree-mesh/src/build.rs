@@ -746,11 +746,13 @@ fn photograph(
 ) -> (Option<crate::Atlas>, BTreeMap<u32, Vec<Picture>>) {
     // Evenly from all parts, as those at the top and at the bottom differ.
     let mut shots: BTreeMap<u32, Shot> = BTreeMap::new();
+    let mut warmth: BTreeMap<u32, f32> = BTreeMap::new();
     for (generator, parts) in members {
         let wanted = cards[*generator as usize].map_or(1, |c| c.pictures);
         let count = wanted.min(parts.len());
         for i in 0..count {
             let part = parts[(2 * i + 1) * parts.len() / (2 * count)];
+            warmth.insert(part, (2 * i + 1) as f32 / count as f32 - 1.);
             let (origin, frame) = frame(plant, &plant.parts[part as usize]);
             let mesh = Mesh::default();
             shots.insert(
@@ -786,6 +788,12 @@ fn photograph(
         };
         let start = shot.mesh.indices.len() as u32;
         builder.viewer = Some(shot.frame[2]);
+        // Leaves that have a picture each stand for all others.
+        if builder.generator.kind == Kind::Leaf
+            && let Some(warm) = warmth.get(&(i as u32))
+        {
+            builder.paint.typical(*warm);
+        }
         builder.add(&mut shot.mesh, plant, i, open.contains(&(i as u32)));
         let surface = surface(builder.generator);
         let texture = texture(model.generators(), plain, builder.generator);

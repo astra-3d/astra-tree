@@ -1272,7 +1272,7 @@ fn petals() -> Material {
     made(
         "Petals",
         &[
-            (Step::Own, &[], &[("tint", 0.6)], &[("color", "#dc9198")]),
+            (Step::Own, &[], &[("tint", 0.6)], &[("color", "#d794a3")]),
             (
                 Step::Noise,
                 &[],
