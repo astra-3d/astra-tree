@@ -19,6 +19,8 @@ pub mod chance;
 mod grow;
 pub mod trace;
 
+use std::collections::BTreeMap;
+
 pub use glam::{Mat3, Quat, Vec2, Vec3};
 pub use grow::{Limits, grow};
 
@@ -29,6 +31,9 @@ pub struct Plant {
     pub parts: Vec<Part>,
     /// The points of all branches. A branch owns a range of them.
     pub points: Vec<Point>,
+    /// The colours that were brushed on parts, by their place in `parts`: red, green, blue, and
+    /// how much they cover.
+    pub stains: BTreeMap<u32, [u8; 4]>,
     /// Growing stopped at a limit, so parts are missing.
     pub cut: bool,
 }

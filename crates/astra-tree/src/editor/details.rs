@@ -335,7 +335,7 @@ fn brushed(document: Document, g: &Generator, sizes: Sizes) -> Element {
         1 => "1 place. Click to reset".to_string(),
         n => format!("{n} places. Click to reset"),
     };
-    let about = "The brush made more or fewer of them grow in some places";
+    let about = "The brush changed them in some places";
     let reset = move |_: &mut EventCx<'_>| super::brush::reset(document, Some(id));
     from_file("Brushed", about, name, reset, sizes)
 }

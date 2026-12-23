@@ -71,3 +71,5 @@
 | 2026-12-23 | Parts that a brush adds have numbers of their own, and no other part changes. | A stroke at one place leaves the rest of the plant as it was. |
 | 2026-12-23 | A drawn limb has a roll. Limbs that are taken over keep that of the grown one. | Its twigs can be turned to another side, and no longer jump there with the first change. |
 | 2026-12-23 | B is the brush and P draws. | As in programs for pictures. |
+| 2026-12-23 | The brush also changes colour, size and direction, with dabs of the same kind. | One tool to learn, and one list in the file. |
+| 2026-12-23 | Coloured leaves on cards use a picture without a colour, and get theirs from the corners. | Corners can only darken a picture, so pink blossoms could not become yellow. A picture for each colour would take room from the others. |

@@ -203,8 +203,8 @@ pub struct Generator {
     /// those that would grow by chance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawn: Vec<Limb>,
-    /// Where more or fewer parts grow than the settings say, in the order in which it was
-    /// brushed. Kinds that grow once on every parent have none of it.
+    /// Where parts differ from what the settings say, in the order in which it was brushed.
+    /// Kinds that grow once on every parent have none of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub brushed: Vec<Touch>,
     /// For branches and leaves, the surface that they wear in place of their texture. Leaves

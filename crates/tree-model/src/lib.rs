@@ -41,4 +41,4 @@ pub use model::{
     Generator, GeneratorId, Kind, MAX_GENERATORS, MAX_MATERIALS, Model, ModelError, Setting, Value,
 };
 pub use picture::{MAX_PICTURES, Picture};
-pub use touch::{MAX_TOUCHES, Touch};
+pub use touch::{Effect, MAX_TOUCHES, Touch};

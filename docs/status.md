@@ -6,7 +6,7 @@ As of 23 December 2026.
 
 - **Generators.** All fourteen kinds with every setting in [settings.md](settings.md), 49 presets, fourteen examples. Every plant can be smooth, faceted or made of cubes. Meshes from OBJ files.
 - **Textures.** Six barks, moss and eight sets of leaves (colour, relief, holes), with a tint, in the viewport, in the pictures of cards and in both exports. Pictures of your own as PNG or JPEG.
-- **Editor.** Library with search and groups that fold; hierarchy with connecting, moving, copying, deleting, hiding and a picker; details with sliders, variance, curves, colours and reset; materials as nodes on a page of their own; undo for everything; a viewport with sun, shadows, ground, wind, and marking of what a generator made; tools to select many points or limbs, with a lasso too, and to draw, move, rotate, stretch, thicken, smooth, copy and cut them, and to roll them around themselves; a brush for more or fewer twigs and leaves; five qualities; open and save.
+- **Editor.** Library with search and groups that fold; hierarchy with connecting, moving, copying, deleting, hiding and a picker; details with sliders, variance, curves, colours and reset; materials as nodes on a page of their own; undo for everything; a viewport with sun, shadows, ground, wind, and marking of what a generator made; tools to select many points or limbs, with a lasso too, and to draw, move, rotate, stretch, thicken, smooth, copy and cut them, and to roll them around themselves; a brush for the density, colour, size and direction of twigs and leaves; five qualities; open and save.
 - **Export.** glTF with one level or all four, with colours, light, wind, textures and the pictures of cards; OBJ with its materials and pictures. With and without a window.
 
 ## Checked
@@ -24,7 +24,7 @@ As of 23 December 2026.
 
 ## Open
 
-- A limb is drawn at one distance from the camera and gets its depth by turning the plant and bending it. Single twigs and leaves cannot be chosen by hand, only thinned and thickened with the brush; fronds and vines not even that, and more than 256 branches of a generator cannot be drawn.
+- A limb is drawn at one distance from the camera and gets its depth by turning the plant and bending it. Single twigs and leaves cannot be chosen by hand, only changed with the brush; fronds and vines not even that. Where twigs are cards, those from which leaves were brushed away still show a picture with leaves, and more than 256 branches of a generator cannot be drawn.
 - Only branches and leaves wear materials, not fronds, vines or other kinds. A material can use one picture of your own, that of its generator, and materials cannot be moved from one model to another.
 - The relief of your own pictures is guessed from their brightness; a file with normals cannot be chosen yet.
 - A leaf that is cut out badly keeps its edge; there is no tool for that here.

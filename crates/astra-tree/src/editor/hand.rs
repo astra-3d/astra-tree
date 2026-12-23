@@ -1,5 +1,5 @@
 //! The tools that change limbs with the pointer, over the plant in the viewport.
-use super::brush::{Brush, Stroke};
+use super::brush::{Brush, COMES, GOES, Mode, Stroke};
 use super::document::Document;
 use super::icons;
 use super::parts::Paint;
@@ -896,18 +896,25 @@ pub fn key(document: Document, t: Tools, k: &KeyEvent, held: Modifiers) -> bool 
 /// What to do next, for the line at the bottom.
 pub fn hint(document: Document, t: Tools) -> String {
     if t.tool.get() == Tool::Brush {
-        let (now, other) = if t.brush.fewer.get() {
-            ("fewer", "more")
-        } else {
-            ("more", "fewer")
+        let [first, second] = match t.brush.mode.get() {
+            Mode::Density => ["more", "fewer"].map(|n| format!("for {n}")),
+            Mode::Color => ["to colour", "to take the colour off"].map(String::from),
+            Mode::Size => ["larger", "smaller"].map(|n| format!("for {n}")),
+            Mode::Comb => ["to comb", "to let go of"].map(String::from),
         };
-        let what = if t.brush.twigs.get() {
+        let fewer = t.brush.fewer.get();
+        let (now, other) = if fewer {
+            (second, first)
+        } else {
+            (first, second)
+        };
+        let what = if t.brush.is_for_twigs() {
             "twigs"
         } else {
             "leaves"
         };
         return format!(
-            "Paint over the plant for {now} {what}  ·  Alt or X for {other}  ·  [ and ] change the size  ·  Drag beside the plant to turn it"
+            "Paint {now} {what}  ·  Alt or X {other}  ·  [ and ] change the size  ·  Drag beside the plant to turn it"
         );
     }
     let text = match (&*t.pad(document), t.tool.get()) {
@@ -963,16 +970,25 @@ pub fn overlay(document: Document, options: Options) -> Element {
         let dark = Color::BLACK.with_alpha(0.65);
         if t.tool.get() == Tool::Brush {
             pen.cx.list().push_clip(r);
-            let (more, less) = (Color::from_hex(0x7BE07B), Color::from_hex(0xFF6B5E));
-            for &(p, come) in t.brush.marks.get().iter() {
-                if let Some(p) = lens.see(p).filter(|p| r.contains(*p)) {
-                    pen.dot(p.x, p.y, 3., dark);
-                    pen.dot(p.x, p.y, 2., if come { more } else { less });
+            for mark in t.brush.marks.get().iter() {
+                let [from, to] = [mark.from, mark.to].map(|p| lens.see(p));
+                let Some((from, to)) = from.zip(to).filter(|p| r.contains(p.0)) else {
+                    continue;
+                };
+                if apart(from, to) > 2. {
+                    pen.cx.list().line(from, to, 1.5, mark.color);
+                } else {
+                    pen.dot(from.x, from.y, 3.25, dark);
+                    pen.dot(from.x, from.y, 2.25, mark.color);
                 }
             }
             if let Some(at) = t.brush.at.get() {
                 let ring = circle(at, t.brush.size.get() as f32);
-                let ink = if t.brush.fewer.get() { less } else { more };
+                let ink = match (t.brush.fewer.get(), t.brush.mode.get()) {
+                    (true, _) => Color::from_hex(GOES),
+                    (false, Mode::Color) => t.brush.color.get(),
+                    _ => Color::from_hex(COMES),
+                };
                 let list = pen.cx.list();
                 list.polyline(&ring, 3.5, dark);
                 list.polyline(&ring, 1.5, ink);
@@ -1330,5 +1346,19 @@ mod tests {
         assert!(count() + 50 < before);
         super::super::brush::reset(d, None);
         assert_eq!(count(), before);
+        // Colours, sizes and ways change no numbers.
+        t.brush.fewer.set(false);
+        let grown = || tree_grow::grow(&d.model.get(), tree_grow::Limits::default());
+        let plain = grown();
+        for mode in [Mode::Color, Mode::Size, Mode::Comb] {
+            t.brush.mode.set(mode);
+            paint();
+            let new = grown();
+            assert_eq!(new.stains.is_empty(), mode != Mode::Color);
+            assert_eq!(new.parts == plain.parts, mode == Mode::Color, "{mode:?}");
+            assert_eq!(new.parts.len() == plain.parts.len(), mode != Mode::Size);
+            super::super::brush::reset(d, None);
+            assert!(grown() == plain);
+        }
     }
 }

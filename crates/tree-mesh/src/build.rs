@@ -4,7 +4,7 @@ use crate::blob::BlobMaker;
 use crate::blocks::{Stuff, Style, blocks};
 use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
-use crate::card::{Picture, billboards, frame};
+use crate::card::{Look, Picture, billboards, frame};
 use crate::fin::FinMaker;
 use crate::foliage;
 use crate::knot::KnotMaker;
@@ -416,6 +416,7 @@ impl<'a> Builder<'a> {
     /// Adds a part. The end of an `open` branch is closed by another part.
     fn add(&mut self, out: &mut Mesh, plant: &Plant, index: usize, open: bool) {
         let part = &plant.parts[index];
+        self.paint.stain = plant.stains.get(&(index as u32)).copied();
         if let (Shape::Branch(branch), true) = (part.shape, sculpted(self.generators, plant, index))
         {
             return self.sculpt(plant, index, &branch);
@@ -639,12 +640,13 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
         };
     }
     let open = capped(plant);
+    let looks = looks(generators, plant, &owners);
     let leaves = leaves(model, plant, quality);
     let (atlas, pictures) = photograph(
         (model, &leaves),
         plant,
         (&owners, &open),
-        &members,
+        (&members, &looks),
         &cards,
         quality,
     );
@@ -682,14 +684,17 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 if !builder.keeps(part) {
                     continue;
                 }
-                let pick = (share(part.key, salt("picture")) * pictures.len() as f32) as usize;
+                let look = looks.get(&(i as u32)).copied().unwrap_or_default();
+                let (from, many) = like(pictures, look);
+                let pick = (share(part.key, salt("picture")) * many as f32) as usize;
+                builder.paint.stain = plant.stains.get(&(i as u32)).copied();
                 let flutter = match generator.kind {
                     Kind::Leaf => generator.number("flutter"),
                     // Of the leaves in the picture, which are small beside it.
                     _ => 0.02,
                 };
                 let how = (card.planes, (card.fold, card.rows), builder.keep.1, flutter);
-                pictures[pick].add(&mut out, &builder.paint, plant, part, how);
+                pictures[from + pick].add(&mut out, &builder.paint, plant, part, how);
             }
         }
         let indices = start..out.indices.len() as u32;
@@ -735,24 +740,112 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     out
 }
 
+/// The pictures for a look, or for the one most like it: the first of them, and how many.
+fn like(pictures: &[Picture], look: Look) -> (usize, usize) {
+    let of = |look| {
+        let first = pictures.iter().position(|p| p.look == look)?;
+        Some((first, pictures.iter().filter(|p| p.look == look).count()))
+    };
+    of(look)
+        .or_else(|| of(Look::Plain))
+        .unwrap_or((0, pictures.len()))
+}
+
+/// How cards look whose leaves were brushed in another colour. All others are plain.
+fn looks(generators: &[Generator], plant: &Plant, owners: &[u32]) -> BTreeMap<u32, Look> {
+    /// Colours of branches for each generator, as every one takes room from the others.
+    const MOST: usize = 5;
+    let mut out = BTreeMap::new();
+    if plant.stains.is_empty() || owners.is_empty() {
+        return out;
+    }
+    // The sum of colours on each branch, and how many leaves it has.
+    let mut sums: BTreeMap<u32, ([f32; 4], usize)> = BTreeMap::new();
+    for (i, owner) in owners.iter().enumerate().filter(|(_, o)| **o != NONE) {
+        let stain = plant.stains.get(&(i as u32));
+        if *owner as usize == i {
+            let kind = generators[plant.parts[i].generator as usize].kind;
+            if kind == Kind::Leaf && stain.is_some() {
+                out.insert(i as u32, Look::Neutral);
+            }
+        } else if !matches!(plant.parts[i].shape, Shape::Branch(_)) {
+            let (sum, count) = sums.entry(*owner).or_default();
+            *count += 1;
+            if let Some([r, g, b, cover]) = stain.map(|s| s.map(f32::from)) {
+                let much = cover / 255.;
+                let new = [r * much, g * much, b * much, much];
+                (0..4).for_each(|i| sum[i] += new[i]);
+            }
+        }
+    }
+    let mut alike: BTreeMap<(u32, Look), Vec<u32>> = BTreeMap::new();
+    for (owner, (sum, count)) in sums {
+        let much = (sum[3] / count as f32 * 2.).round() as u8;
+        if much > 0 {
+            // Colours that nobody could tell apart from afar are one.
+            let color = [0, 1, 2].map(|i| (sum[i] / sum[3] / 36.).round() as u8);
+            let of = plant.parts[owner as usize].generator;
+            let look = Look::Stained(much, color);
+            alike.entry((of, look)).or_default().push(owner);
+        }
+    }
+    let ids: BTreeSet<u32> = alike.keys().map(|k| k.0).collect();
+    for of in ids {
+        let mut looks: Vec<_> = alike.iter().filter(|(k, _)| k.0 == of).collect();
+        looks.sort_by_key(|(k, parts)| (std::cmp::Reverse(parts.len()), k.1));
+        let apart = |a: Look, b: Look| match (a, b) {
+            (Look::Stained(m, c), Look::Stained(n, d)) => {
+                let colors: u32 = (0..3).map(|i| u32::from(c[i].abs_diff(d[i])).pow(2)).sum();
+                colors + u32::from(m.abs_diff(n)) * 4
+            }
+            _ => u32::MAX,
+        };
+        for (i, ((_, look), parts)) in looks.iter().enumerate() {
+            let kept = looks[..looks.len().min(MOST)].iter().map(|(k, _)| k.1);
+            let look = if i < MOST {
+                *look
+            } else {
+                kept.min_by_key(|k| apart(*k, *look)).unwrap_or(*look)
+            };
+            out.extend(parts.iter().map(|p| (*p, look)));
+        }
+    }
+    out
+}
+
 /// Draws the pictures of all generators that become cards.
 fn photograph(
     (model, plain): (&Model, &Strips),
     plant: &Plant,
     (owners, open): (&[u32], &BTreeSet<u32>),
-    members: &BTreeMap<u32, Vec<u32>>,
+    (members, looks): (&BTreeMap<u32, Vec<u32>>, &BTreeMap<u32, Look>),
     cards: &[Option<Cards>],
     quality: Quality,
 ) -> (Option<crate::Atlas>, BTreeMap<u32, Vec<Picture>>) {
     // Evenly from all parts, as those at the top and at the bottom differ.
     let mut shots: BTreeMap<u32, Shot> = BTreeMap::new();
     let mut warmth: BTreeMap<u32, f32> = BTreeMap::new();
-    for (generator, parts) in members {
+    let mut shown: BTreeMap<u32, Look> = BTreeMap::new();
+    for (generator, all) in members {
         let wanted = cards[*generator as usize].map_or(1, |c| c.pictures);
-        let count = wanted.min(parts.len());
-        for i in 0..count {
-            let part = parts[(2 * i + 1) * parts.len() / (2 * count)];
-            warmth.insert(part, (2 * i + 1) as f32 / count as f32 - 1.);
+        let mut alike: BTreeMap<Look, Vec<u32>> = BTreeMap::new();
+        for part in all {
+            let look = looks.get(part).copied().unwrap_or_default();
+            alike.entry(look).or_default().push(*part);
+        }
+        let mut chosen = Vec::new();
+        for (look, parts) in &alike {
+            // One of each colour is enough beside the others.
+            let wanted = if *look == Look::Plain { wanted } else { 1 };
+            let count = wanted.min(parts.len());
+            chosen.extend((0..count).map(|i| {
+                let part = parts[(2 * i + 1) * parts.len() / (2 * count)];
+                (part, *look, (2 * i + 1) as f32 / count as f32 - 1.)
+            }));
+        }
+        for (part, look, warm) in chosen {
+            warmth.insert(part, warm);
+            shown.insert(part, look);
             let (origin, frame) = frame(plant, &plant.parts[part as usize]);
             let mesh = Mesh::default();
             shots.insert(
@@ -792,7 +885,10 @@ fn photograph(
         if builder.generator.kind == Kind::Leaf
             && let Some(warm) = warmth.get(&(i as u32))
         {
-            builder.paint.typical(*warm);
+            match shown.get(&(i as u32)) {
+                Some(Look::Neutral) => builder.paint.neutral(),
+                _ => builder.paint.typical(*warm),
+            }
         }
         builder.add(&mut shot.mesh, plant, i, open.contains(&(i as u32)));
         let surface = surface(builder.generator);
@@ -830,11 +926,15 @@ fn photograph(
     let (atlas, cells) = draw(&shots, quality.atlas());
     let mut pictures: BTreeMap<u32, Vec<Picture>> = BTreeMap::new();
     for ((part, shot), cell) in parts.iter().zip(&shots).zip(cells) {
+        let look = shown[part];
         let part = &plant.parts[*part as usize];
         pictures
             .entry(part.generator)
             .or_default()
-            .push(Picture::new(shot, part, cell));
+            .push(Picture::new(shot, part, cell, look));
+    }
+    for of in pictures.values_mut() {
+        of.sort_by_key(|p| p.look);
     }
     (Some(atlas), pictures)
 }
@@ -1165,5 +1265,70 @@ mod tests {
         let model = Model::new("Nothing");
         let m = mesh(&model, &grow(&model, Limits::default()), Quality::High);
         assert_eq!(m, Mesh::default());
+    }
+
+    /// Brushed colours are seen at every quality, on leaves, on cards of leaves, and on cards
+    /// of twigs.
+    #[test]
+    fn brushed_colours_are_seen_at_every_quality() {
+        let check = |name: &str| {
+            let example = EXAMPLES.iter().find(|e| e.name == name).unwrap();
+            let model = (example.model)();
+            let mut stained = model.clone();
+            let leaves = model.generators().iter().filter(|g| g.kind == Kind::Leaf);
+            for id in leaves.map(|g| g.id).collect::<Vec<_>>() {
+                stained.generator_mut(id).unwrap().brushed = vec![tree_model::Touch {
+                    on: None,
+                    place: 0.,
+                    at: [0., 5., 0.],
+                    radius: 60.,
+                    effect: tree_model::Effect::Color([40, 60, 230]),
+                    amount: 1.,
+                }];
+            }
+            // How blue what is thin looks, by the middle of its triangles.
+            let blue = |model: &Model, quality| {
+                let plant = grow(model, Limits::default());
+                let mesh = super::finished(model, &plant, quality, true);
+                let (mut sum, mut count) = ([0_f64; 3], 0);
+                for section in &mesh.sections {
+                    if !section.surface.is_thin() {
+                        continue;
+                    }
+                    let own = section.surface == Surface::Card && section.texture.is_none();
+                    let indices = &mesh.indices[section.indices.start as usize..];
+                    let count_of = section.indices.len();
+                    for t in indices[..count_of].chunks(3) {
+                        let corners = [t[0], t[1], t[2]].map(|i| mesh.vertices[i as usize]);
+                        let mut color = corners[0].color.map(f64::from);
+                        if let (true, Some(atlas)) = (own, &mesh.atlas) {
+                            let uv = [0, 1].map(|i| corners.iter().map(|c| c.uv[i]).sum::<f32>());
+                            let at = uv.map(|v| (v / 3. * atlas.size as f32) as usize);
+                            let row = atlas.size as usize - 1 - at[1].min(atlas.size as usize - 1);
+                            let texel = atlas.color[row * atlas.size as usize + at[0]];
+                            if texel[3] < 200 {
+                                continue;
+                            }
+                            (0..3).for_each(|i| color[i] *= f64::from(texel[i]) / 255.);
+                        }
+                        (0..3).for_each(|i| sum[i] += color[i]);
+                        count += 1;
+                    }
+                }
+                assert!(count > 20, "{name} {quality:?}: {count}");
+                sum[2] / (sum[0] + sum[1] + sum[2])
+            };
+            for quality in [Quality::Low, Quality::Medium, Quality::High] {
+                let [before, after] = [&model, &stained].map(|m| blue(m, quality));
+                assert!(
+                    after > 0.5 && before < 0.4,
+                    "{name} {quality:?}: {before} {after}"
+                );
+            }
+        };
+        std::thread::scope(|s| {
+            s.spawn(|| check("Oak"));
+            check("Sakura");
+        });
     }
 }

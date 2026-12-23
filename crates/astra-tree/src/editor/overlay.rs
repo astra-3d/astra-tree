@@ -1,5 +1,5 @@
 //! The viewport and the controls that lie on top of it.
-use super::brush::{self, SIZES};
+use super::brush::{self, COLORS, Mode, SIZES};
 use super::design::{At, DOCK, Face, Pen};
 use super::document::Document;
 use super::hand::{self, Act, Tool, Tools};
@@ -8,7 +8,7 @@ use super::viewer::{self, Options};
 use super::{Panels, close_button, icons, strip_button};
 use astra::reactive::Signal;
 use astra::ui::{Element, EventCx};
-use astra::widgets::{Icon, Slider};
+use astra::widgets::{ColorPicker, Icon, Slider};
 use astra::{Color, Point, Rect, Size};
 
 const HEIGHT: f32 = 28.;
@@ -63,42 +63,219 @@ fn row(r: Rect) -> Rect {
     let acts: f32 = (0..ACTS.len()).map(|i| act_width(r, i) + 2.).sum();
     Rect::from_xywh(first.max.x + 8., first.y(), acts + SOFT + 6., HEIGHT)
 }
-/// The settings of the brush, from left to right, with a gap after each kind.
-const BRUSH: [f32; 7] = [80., 72., 68., 74., 132., 160., 70.];
-/// The place of one of them, or of all.
-fn brush_at(r: Rect, i: Option<usize>) -> Rect {
-    let first = palette(r).0;
-    let small = r.width() < 760.;
-    let width = |i: usize| match (small, i) {
-        (true, 0..=3 | 6) => 28.,
-        (true, _) => 74.,
-        _ => BRUSH[i],
-    };
-    let gap = |i: usize| if matches!(i, 1 | 3 | 4 | 5) { 8. } else { 2. };
-    let x = |i: usize| (0..i).map(|i| width(i) + gap(i)).sum::<f32>();
-    let (left, y) = (first.max.x + 8., first.y());
-    match i {
-        Some(i) => Rect::from_xywh(left + 3. + x(i), y + 3., width(i), HEIGHT - 6.),
-        None => Rect::from_xywh(left, y, x(BRUSH.len()) + 4., HEIGHT),
+/// The settings of the brush.
+#[derive(Clone, Copy, PartialEq)]
+enum Setting {
+    Mode(Mode),
+    Twigs(bool),
+    /// The first or the second way to use a mode.
+    Way(Mode, bool),
+    /// One of the colours, and the one of someone's own.
+    Color(usize),
+    Own,
+    Size,
+    Strength,
+    Reset,
+}
+impl Setting {
+    fn all() -> Vec<Self> {
+        let mut all: Vec<_> = Mode::ALL.map(Self::Mode).into();
+        all.extend([false, true].map(Self::Twigs));
+        for mode in Mode::ALL {
+            all.extend([false, true].map(|second| Self::Way(mode, second)));
+        }
+        all.extend((0..COLORS.len()).map(Self::Color));
+        all.extend([Self::Own, Self::Size, Self::Strength, Self::Reset]);
+        all
+    }
+    /// The row it is in, for a mode in which it is shown.
+    fn row(self, mode: Mode) -> Option<usize> {
+        match self {
+            Self::Mode(_) => Some(0),
+            // Only leaves are coloured.
+            Self::Twigs(_) => (mode != Mode::Color).then_some(0),
+            Self::Way(of, _) => (of == mode).then_some(1),
+            Self::Color(_) | Self::Own => (mode == Mode::Color).then_some(1),
+            _ => Some(1),
+        }
+    }
+    /// How wide it is, and the gap after it.
+    fn width(self, small: bool) -> (f32, f32) {
+        match self {
+            Self::Color(_) => (18., 2.),
+            Self::Own => (28., 8.),
+            Self::Size | Self::Strength if small => (74., 8.),
+            Self::Size => (132., 8.),
+            Self::Strength => (160., 8.),
+            Self::Mode(Mode::Comb) => (if small { 28. } else { 74. }, 8.),
+            Self::Twigs(true) | Self::Way(_, true) => (if small { 28. } else { 80. }, 8.),
+            _ => (if small { 28. } else { 80. }, 2.),
+        }
     }
 }
-/// The part of a setting of the brush that is a slider, beside its name.
-fn slider_at(r: Rect, i: usize) -> Rect {
-    let b = brush_at(r, Some(i));
-    let name = match (b.width() < 80., i) {
-        (true, _) => 0.,
-        (_, 4) => 30.,
-        _ => 56.,
+/// The place of one of the rows of the brush.
+fn brush_row(r: Rect, row: usize, mode: Mode) -> Rect {
+    let first = palette(r).0;
+    let shown = Setting::all()
+        .into_iter()
+        .filter(|s| s.row(mode) == Some(row));
+    let wide: f32 = shown
+        .map(|s| s.width(tight(r)).0 + s.width(tight(r)).1)
+        .sum();
+    let y = first.y() + row as f32 * (HEIGHT + 6.);
+    Rect::from_xywh(first.max.x + 8., y, wide, HEIGHT)
+}
+fn tight(r: Rect) -> bool {
+    r.width() < 760.
+}
+/// The place of a setting of the brush, if it is shown.
+fn setting_at(r: Rect, of: Setting, mode: Mode) -> Option<Rect> {
+    let row = brush_row(r, of.row(mode)?, mode);
+    let before = Setting::all().into_iter().take_while(|s| *s != of);
+    let before = before.filter(|s| s.row(mode) == of.row(mode));
+    let x: f32 = before
+        .map(|s| s.width(tight(r)).0 + s.width(tight(r)).1)
+        .sum();
+    let wide = of.width(tight(r)).0;
+    Some(Rect::from_xywh(
+        row.x() + 3. + x,
+        row.y() + 3.,
+        wide,
+        HEIGHT - 6.,
+    ))
+}
+/// The part of it that is a slider, beside its name.
+fn slider_at(b: Rect, of: Setting) -> Rect {
+    let name = match of {
+        _ if b.width() < 80. => 0.,
+        Setting::Size => 30.,
+        Setting::Strength => 56.,
+        _ => 0.,
     };
     Rect::from_xywh(b.x() + name, b.y(), b.width() - name, b.height())
 }
-/// One of two ways to use the brush.
-fn way(name: &'static str, about: &'static str, icon: Icon, of: Signal<bool>, is: bool) -> Element {
+/// The place of the editor for colours.
+fn picker_at(r: Rect) -> Rect {
+    let row = brush_row(r, 1, Mode::Color);
+    Rect::from_xywh(row.x(), row.max.y + 6., 236., 196.)
+}
+/// A button that sets something of the brush, and is lit while it is so.
+fn sets<T: PartialEq + Copy + 'static>(
+    (name, about, icon): (&'static str, &'static str, Icon),
+    of: Signal<T>,
+    is: T,
+) -> Element {
     let size = Size::new(60., HEIGHT - 6.);
     let set = move |_: &mut EventCx<'_>| of.set_if_changed(is);
     button(about, icon, name, false, Look::Bare, size, set)
         .on(astra::reactive::memo(move || of.get() == is))
         .tip()
+}
+/// A square in a colour.
+fn swatch(t: Tools, hex: u32) -> Element {
+    let (color, of) = (Color::from_hex(hex), t.brush);
+    let lit = astra::reactive::memo(move || of.color.get() == color);
+    Press::new(
+        format!("Paint with #{hex:06x}"),
+        Size::new(18., HEIGHT - 6.),
+        move |pen, state| {
+            let r = pen.rect();
+            let edge = if state.on || state.hovered {
+                pen.bright()
+            } else {
+                pen.tones.edge
+            };
+            pen.frame(r.inflate(0., -2.), 3., color, edge);
+        },
+        move |_| {
+            of.color.set_if_changed(color);
+            of.fewer.set_if_changed(false);
+        },
+    )
+    .on(lit)
+    .into()
+}
+/// The control for a setting of the brush.
+fn setting(document: Document, t: Tools, of: Setting) -> Element {
+    let b = t.brush;
+    match of {
+        Setting::Mode(mode) => {
+            let texts = match mode {
+                Mode::Density => ("Density", "How many there are", icons::DENSITY),
+                Mode::Color => (
+                    "Colour",
+                    "The colour of leaves and blossoms",
+                    icons::PALETTE,
+                ),
+                Mode::Size => ("Size", "How large they are", icons::STRETCH),
+                Mode::Comb => ("Comb", "The way they grow, as with hair", icons::COMB),
+            };
+            sets(texts, b.mode, mode)
+        }
+        Setting::Twigs(false) => {
+            let texts = ("Leaves", "Brush leaves and blossoms", icons::LEAF);
+            sets(texts, b.twigs, false)
+        }
+        Setting::Twigs(true) => {
+            let texts = ("Twigs", "Brush twigs with all on them", icons::BRANCH);
+            sets(texts, b.twigs, true)
+        }
+        Setting::Way(mode, second) => {
+            let name = mode.ways()[usize::from(second)];
+            let (about, icon) = match (mode, second) {
+                (Mode::Comb, false) => ("Lay them the way you paint (X)", icons::COMB),
+                (Mode::Color, false) => ("Colour them (X)", icons::BRUSH),
+                (_, false) => ("Let them become more (X)", icons::THICK),
+                (Mode::Color | Mode::Comb, true) => {
+                    ("Bring back what was there (X, or hold Alt)", icons::RESET)
+                }
+                (_, true) => ("Let them become less (X, or hold Alt)", icons::THIN),
+            };
+            sets((name, about, icon), b.fewer, second)
+        }
+        Setting::Color(i) => swatch(t, COLORS[i]),
+        Setting::Own => Press::new(
+            "Another colour",
+            Size::new(28., HEIGHT - 6.),
+            move |pen, state| {
+                let r = pen.rect();
+                let edge = if state.on || state.hovered {
+                    pen.bright()
+                } else {
+                    pen.tones.edge
+                };
+                let color = b.color.get();
+                pen.frame(r.inflate(0., -2.), 3., color, edge);
+                let dark = Color::BLACK.with_alpha(0.75);
+                pen.icon(icons::DOWN, r.center().x, r.center().y, 12., dark);
+            },
+            move |_| b.picking.update(|p| *p = !*p),
+        )
+        .on(b.picking)
+        .tip(),
+        Setting::Size => Slider::new("Size of the brush ([ and ])", b.size, SIZES.0..=SIZES.1)
+            .precision(0)
+            .step(1.)
+            .unlabelled()
+            .into(),
+        Setting::Strength => Slider::new("How much one stroke does", b.strength, 5.0..=100.)
+            .precision(0)
+            .step(1.)
+            .unit("%")
+            .unlabelled()
+            .into(),
+        Setting::Reset => button(
+            "Take back all that was brushed",
+            icons::RESET,
+            "Reset",
+            false,
+            Look::Bare,
+            Size::new(60., HEIGHT - 6.),
+            move |_| brush::reset(document, None),
+        )
+        .disabled(astra::reactive::memo(move || !brush::is_used(document)))
+        .tip(),
+    }
 }
 fn frame(pen: &mut Pen<'_, '_>, r: Rect) {
     let t = pen.tones;
@@ -252,11 +429,16 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
                 if t.on() {
                     say(pen, r, &hand::hint(document, t));
                     if t.tool.get() == Tool::Brush {
-                        frame(pen, brush_at(r, None));
+                        let mode = t.brush.mode.get();
+                        frame(pen, brush_row(r, 0, mode));
+                        frame(pen, brush_row(r, 1, mode));
+                        if mode == Mode::Color && t.brush.picking.get() {
+                            frame(pen, picker_at(r));
+                        }
                         let ink = pen.ink();
-                        for (i, name) in [(4, "Size"), (5, "Strength")] {
-                            let b = brush_at(r, Some(i));
-                            if b.width() >= 80. {
+                        for (of, name) in [(Setting::Size, "Size"), (Setting::Strength, "Strength")]
+                        {
+                            if let Some(b) = setting_at(r, of, mode).filter(|b| b.width() >= 80.) {
                                 pen.text(b.x(), b.center().y, name, Face::Small, ink);
                             }
                         }
@@ -362,69 +544,29 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
             .unit("%")
             .unlabelled(),
     );
-    let b = t.brush;
-    let reset = button(
-        "Take back all that was brushed",
-        icons::RESET,
-        "Reset",
-        false,
-        Look::Bare,
-        Size::new(60., HEIGHT - 6.),
-        move |_| brush::reset(document, None),
-    )
-    .disabled(astra::reactive::memo(move || !brush::is_used(document)));
-    let settings: [Element; 7] = [
-        way(
-            "Leaves",
-            "Brush leaves and blossoms",
-            icons::LEAF,
-            b.twigs,
-            false,
-        ),
-        way(
-            "Twigs",
-            "Brush twigs with all on them",
-            icons::BRANCH,
-            b.twigs,
-            true,
-        ),
-        way("More", "Let more grow (X)", icons::THICK, b.fewer, false),
-        way(
-            "Fewer",
-            "Let fewer grow (X, or hold Alt)",
-            icons::THIN,
-            b.fewer,
-            true,
-        ),
-        Slider::new("Size of the brush ([ and ])", b.size, SIZES.0..=SIZES.1)
-            .precision(0)
-            .step(1.)
-            .unlabelled()
-            .into(),
-        Slider::new("How much one stroke does", b.strength, 5.0..=100.)
-            .precision(0)
-            .step(1.)
-            .unit("%")
-            .unlabelled()
-            .into(),
-        reset.tip(),
-    ];
-    for (i, setting) in settings.into_iter().enumerate() {
+    let nowhere = |r: Rect| Rect::from_xywh(r.x(), r.max.y, 0., 0.);
+    for of in Setting::all() {
         layout = layout.at(
             move |r| {
-                if t.tool.get() == Tool::Brush {
-                    if matches!(i, 4 | 5) {
-                        slider_at(r, i)
-                    } else {
-                        brush_at(r, Some(i))
-                    }
-                } else {
-                    Rect::from_xywh(r.x(), r.max.y, 0., 0.)
-                }
+                let place = setting_at(r, of, t.brush.mode.get());
+                let place = place.filter(|_| t.tool.get() == Tool::Brush);
+                place.map_or_else(|| nowhere(r), |b| slider_at(b, of))
             },
-            setting,
+            setting(document, t, of),
         );
     }
+    layout = layout.at(
+        move |r| {
+            let b = t.brush;
+            let open = t.tool.get() == Tool::Brush && b.mode.get() == Mode::Color;
+            if open && b.picking.get() {
+                picker_at(r).inflate(-10., -8.)
+            } else {
+                nowhere(r)
+            }
+        },
+        ColorPicker::new("Colour", t.brush.color),
+    );
     for (i, one) in Tool::ALL.into_iter().enumerate() {
         layout = layout.at(
             move |r| {

@@ -3,7 +3,7 @@ use crate::{Blob, Branch, Canopy, Frond, Item, Leaf, Mark, Part, Plant, Point, S
 use glam::{Quat, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use tree_model::{Curve, Generator, GeneratorId, Kind, Model, Touch};
+use tree_model::{Curve, Effect, Generator, GeneratorId, Kind, Model, Touch};
 
 /// Where growing stops, as models can come from anyone and small numbers can ask for billions
 /// of leaves.
@@ -348,8 +348,24 @@ fn seat_on(zone: &Zone, key: u64, place: f32, turn: f32) -> (Point, f32) {
 /// Numbers of parts that a brush adds start here, four for each part that grows anyway.
 pub(crate) const EXTRA: u64 = 1 << 28;
 
-/// The dabs of a brush on a generator, at the places where their branches are.
-struct Brushed(Vec<(Vec3, f32, f32)>);
+/// A dab of a brush, where its branch is now.
+#[derive(Clone, Copy)]
+struct Dab {
+    middle: Vec3,
+    radius: f32,
+    effect: Effect,
+    amount: f32,
+}
+impl Dab {
+    /// How much it does at a place.
+    fn at(&self, p: Vec3) -> f32 {
+        let t = (self.middle.distance(p) / self.radius * 2. - 1.).clamp(0., 1.);
+        self.amount * (1. - t * t * (3. - 2. * t))
+    }
+}
+
+/// The dabs of a brush on a generator.
+struct Brushed(Vec<Dab>);
 impl Brushed {
     fn new(plant: &Plant, g: &Generator) -> Self {
         let mut on: BTreeMap<u64, Option<usize>> = BTreeMap::new();
@@ -362,16 +378,23 @@ impl Brushed {
             }
         }
         let dabs = g.brushed.iter().filter_map(|t| {
-            let at = Vec3::from(t.at);
-            let middle = match t.on {
+            let (from, turned) = match t.on {
                 // Without its branch, there is nothing left to brush.
                 Some(key) => {
                     let on = plant.sample(&plant.parts[(*on.get(&key)?)?], t.place)?;
-                    on.position + on.rotation * at
+                    (on.position, on.rotation)
                 }
-                None => at,
+                None => (Vec3::ZERO, Quat::IDENTITY),
             };
-            Some((middle, t.radius, t.amount))
+            Some(Dab {
+                middle: from + turned * Vec3::from(t.at),
+                radius: t.radius,
+                effect: match t.effect {
+                    Effect::Comb(way) => Effect::Comb((turned * Vec3::from(way)).to_array()),
+                    other => other,
+                },
+                amount: t.amount,
+            })
         });
         Self(dabs.collect())
     }
@@ -381,20 +404,128 @@ impl Brushed {
         let (Some(low), Some(high)) = (all(Vec3::min), all(Vec3::max)) else {
             return Self(self.0.clone());
         };
-        let reaches = |d: &&(Vec3, f32, f32)| d.0.clamp(low, high).distance(d.0) < d.1;
+        let reaches = |d: &&Dab| d.middle.clamp(low, high).distance(d.middle) < d.radius;
         Self(self.0.iter().filter(reaches).copied().collect())
     }
     /// How many parts there are at a place for each that grows without the brush.
     fn density(&self, p: Vec3) -> f32 {
-        self.0.iter().fold(1., |all, &(middle, radius, amount)| {
-            let t = (middle.distance(p) / radius * 2. - 1.).clamp(0., 1.);
-            let amount = amount * (1. - t * t * (3. - 2. * t));
-            if amount < 0. {
-                all * (1. + amount)
+        let dabs = self.0.iter().filter(|d| d.effect == Effect::Density);
+        dabs.fold(1., |all, d| {
+            let by = d.at(p);
+            if by < 0. {
+                all * (1. + by)
             } else {
-                (all + amount).min(1. + Touch::MOST)
+                (all + by).min(1. + Touch::MOST)
             }
         })
+    }
+    /// The colour of parts there, and how much it covers.
+    fn stain(&self, p: Vec3) -> Option<[u8; 4]> {
+        let (mut color, mut cover) = (Vec3::ZERO, 0_f32);
+        for d in &self.0 {
+            let Effect::Color(new) = d.effect else {
+                continue;
+            };
+            let by = d.at(p);
+            if by > 0. {
+                let both = cover + by - cover * by;
+                color = color.lerp(Vec3::from(new.map(f32::from)), by / both);
+                cover = both;
+            } else {
+                cover *= 1. + by;
+            }
+        }
+        let [r, g, b] = color.to_array().map(|v| (v + 0.5) as u8);
+        let cover = (cover * 255. + 0.5) as u8;
+        (cover > 0).then_some([r, g, b, cover])
+    }
+    /// How large parts are there, compared to those without the brush.
+    fn size(&self, p: Vec3) -> f32 {
+        let dabs = self.0.iter().filter(|d| d.effect == Effect::Size);
+        let size = dabs.fold(1., |all, d| {
+            let by = d.at(p);
+            all * if by < 0. { 1. + by * 0.5 } else { 1. + by }
+        });
+        size.clamp(0.25, 3.)
+    }
+    /// The way that parts are combed there. The shorter it is, the less they follow.
+    fn comb(&self, p: Vec3) -> Vec3 {
+        self.0.iter().fold(Vec3::ZERO, |all, d| match d.effect {
+            Effect::Comb(way) => {
+                let by = d.at(p);
+                if by < 0. {
+                    all * (1. + by)
+                } else {
+                    all.lerp(Vec3::from(way), by)
+                }
+            }
+            _ => all,
+        })
+    }
+    /// Changes the size and the way of a part that starts at `base`.
+    fn change(&self, points: &mut [Point], shape: &mut Shape, base: Vec3) {
+        if self.0.is_empty() {
+            return;
+        }
+        let (size, comb) = (self.size(base), self.comb(base));
+        if size != 1. {
+            let away = |p: &mut Vec3| *p = base + (*p - base) * size;
+            match shape {
+                Shape::Branch(b) => {
+                    b.length *= size;
+                    b.radius *= size;
+                    for p in &mut points[b.first as usize..] {
+                        away(&mut p.position);
+                        p.radius *= size;
+                    }
+                }
+                // It stays on the bark.
+                Shape::Leaf(l) => l.size *= size,
+                Shape::Blob(b) => {
+                    away(&mut b.position);
+                    b.size *= size;
+                }
+                Shape::Mesh(m) => {
+                    away(&mut m.position);
+                    m.size *= size;
+                }
+                _ => {}
+            }
+        }
+        let much = comb.length().min(1.);
+        if much < 1e-3 {
+            return;
+        }
+        let way = comb.normalize();
+        // Never all of it, or they lie on each other.
+        let turn = |from: Vec3, much: f32| {
+            Quat::IDENTITY.slerp(Quat::from_rotation_arc(from, way), much * 0.9)
+        };
+        let lean = |rotation: &mut Quat, position: &mut Vec3| {
+            let by = turn(*rotation * Vec3::Z, much);
+            *rotation = (by * *rotation).normalize();
+            *position = base + by * (*position - base);
+        };
+        match shape {
+            // Like hair: more towards the tip.
+            Shape::Branch(b) => {
+                let points = &mut points[b.first as usize..];
+                let last = points.len() - 1;
+                let mut at = points[0].position;
+                for i in 0..=last {
+                    let step = points[(i + 1).min(last)].position - points[i].position;
+                    let share = 0.35 + 0.65 * i as f32 / last as f32;
+                    let by = turn(points[i].rotation * Vec3::Z, much * share);
+                    points[i].rotation = (by * points[i].rotation).normalize();
+                    points[i].position = at;
+                    at += by * step;
+                }
+            }
+            Shape::Leaf(l) => lean(&mut l.rotation, &mut l.position),
+            Shape::Blob(b) => lean(&mut b.rotation, &mut b.position),
+            Shape::Mesh(m) => lean(&mut m.rotation, &mut m.position),
+            _ => {}
+        }
     }
 }
 
@@ -490,7 +621,11 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                         seat.on.swing = 0.;
                         seat.phase = share(key, salt("wind"));
                     }
-                    let shape = maker.make(&mut plant.points, &seat, host);
+                    let mut shape = maker.make(&mut plant.points, &seat, host);
+                    brushed.change(&mut plant.points, &mut shape, on.position);
+                    if let Some(stain) = brushed.stain(on.position) {
+                        plant.stains.insert(plant.parts.len() as u32, stain);
+                    }
                     plant.parts.push(Part {
                         generator: stage.index,
                         parent: host.part,
@@ -1783,6 +1918,7 @@ mod tests {
             place: 0.8,
             at: [0.; 3],
             radius: 1.,
+            effect: Effect::Density,
             amount,
         };
         let middle = |p: &Plant| {
@@ -1833,5 +1969,84 @@ mod tests {
         };
         m.generator_mut(twig_id).unwrap().brushed = vec![gone];
         assert_eq!(grow(&m, Limits::default()), plain);
+    }
+
+    #[test]
+    fn brushed_places_have_other_colours_sizes_and_ways() {
+        let of = |e: &&tree_model::examples::Example| e.name == "Sakura";
+        let m = (tree_model::examples::EXAMPLES
+            .iter()
+            .find(of)
+            .unwrap()
+            .model)();
+        let place = |name| m.generators().iter().position(|g| g.name == name).unwrap();
+        let (limbs, twigs, blossoms) = (place("Limbs"), place("Twigs"), place("Blossoms"));
+        let ids = [twigs, blossoms].map(|i| m.generators()[i].id);
+        let plain = grow(&m, Limits::default());
+        assert!(plain.stains.is_empty());
+        let limb = plain.parts.iter().find(|p| p.generator == limbs as u32);
+        let limb = *limb.unwrap();
+        let on = plain.sample(&limb, 0.8).unwrap();
+        let brush = |id, effect, amount| {
+            let mut m = m.clone();
+            m.generator_mut(id).unwrap().brushed = vec![Touch {
+                on: Some(limb.key),
+                place: 0.8,
+                at: [0.; 3],
+                radius: 1.,
+                effect,
+                amount,
+            }];
+            grow(&m, Limits::default())
+        };
+        let start = |i: usize| match plain.parts[i].shape {
+            Shape::Branch(b) => plain.points[b.first as usize].position,
+            Shape::Leaf(l) => l.position,
+            _ => Vec3::INFINITY,
+        };
+        let of = |generator: usize| {
+            let parts = plain.parts.iter().enumerate();
+            parts.filter(move |(_, p)| p.generator == generator as u32)
+        };
+
+        let yellow = [240, 200, 60];
+        let new = brush(ids[1], Effect::Color(yellow), 1.);
+        assert_eq!(new.parts, plain.parts, "only colours");
+        for (i, _) in of(blossoms) {
+            let gap = start(i).distance(on.position);
+            match new.stains.get(&(i as u32)) {
+                Some(stain) => assert!(stain[..3] == yellow && gap < 1.1),
+                None => assert!(gap > 0.9, "{gap}"),
+            }
+        }
+        assert!(brush(ids[1], Effect::Color(yellow), -1.).stains.is_empty());
+
+        let new = brush(ids[0], Effect::Size, 1.);
+        // Up is where it is combed to, whatever way the limb has.
+        let up = (on.rotation.conjugate() * Vec3::Y).to_array();
+        let combed = brush(ids[0], Effect::Comb(up), 1.);
+        let mut seen = 0;
+        for (i, part) in of(twigs) {
+            let gap = start(i).distance(on.position);
+            let length = |p: &Plant| match p.parts[i].shape {
+                Shape::Branch(b) => b.length,
+                _ => 0.,
+            };
+            let way = |p: &Plant| {
+                let spine = p.spine(&p.parts[i]);
+                (spine[spine.len() - 1].position - spine[0].position).normalize()
+            };
+            let both = (length(&new) / length(&plain), way(&combed).y);
+            if gap < 0.45 {
+                seen += 1;
+                assert!((both.0 - 2.).abs() < 1e-3, "{}", both.0);
+                assert!(both.1 > 0.4 && both.1 >= way(&plain).y - 0.05, "{}", both.1);
+                assert!((length(&combed) - length(&plain)).abs() < 1e-3);
+            } else if gap > 1. {
+                assert_eq!(both, (1., way(&plain).y));
+            }
+            assert_eq!(new.parts[i].key, part.key);
+        }
+        assert!(seen > 3, "{seen}");
     }
 }

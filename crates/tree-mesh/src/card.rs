@@ -40,12 +40,33 @@ pub struct Picture {
     /// The rectangle it shows, for a part of length 1.
     range: [Vec2; 2],
     pub cell: Cell,
+    /// Which parts it is for.
+    pub look: Look,
+}
+
+/// What parts look like that share a picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Look {
+    /// As the generator says.
+    #[default]
+    Plain,
+    /// A leaf in any colour, which its corners bring.
+    Neutral,
+    /// A branch whose leaves were brushed: how much, and roughly in which colour.
+    Stained(u8, [u8; 3]),
 }
 impl Picture {
-    pub fn new(shot: &Shot, of: &Part, cell: Cell) -> Self {
+    pub fn new(shot: &Shot, of: &Part, cell: Cell, look: Look) -> Self {
         Self {
             range: shot.frame_of().map(|v| v / length(of)),
             cell,
+            look,
+        }
+    }
+    fn color(&self, paint: &Paint, key: u64) -> [u8; 4] {
+        match self.look {
+            Look::Neutral => paint.dye(key),
+            _ => paint.shade(key),
         }
     }
 
@@ -71,7 +92,7 @@ impl Picture {
                 (spine[0].swing, spine[spine.len() - 1].swing)
             }
         };
-        let color = paint.shade(part.key);
+        let color = self.color(paint, part.key);
         for plane in 0..planes {
             let (sin, cos) = libm::sincosf(PI * plane as f32 / planes as f32);
             let across = side * cos + up * sin;
@@ -156,7 +177,7 @@ impl Picture {
                 [spine[0].swing, spine[spine.len() - 1].swing]
             }
         };
-        let color = paint.shade(part.key);
+        let color = self.color(paint, part.key);
         let first = out.vertices.len() as u32;
         for (u, v) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
             let (x, y) = (half.x * (u as f32 * 2. - 1.), half.y * (v as f32 * 2. - 1.));
