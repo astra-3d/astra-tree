@@ -1281,9 +1281,9 @@ mod tests {
             for t in branch {
                 let Some(parts) = share(v, t) else { continue };
                 found += 1;
-                for k in 0..2 {
+                for (k, own) in v.uv.iter().enumerate() {
                     let on: f32 = (0..3).map(|j| parts[j] * corner(t[j]).uv[k]).sum();
-                    let off = v.uv[k] - on;
+                    let off = own - on;
                     let off = if k == 0 { off - off.round() } else { off };
                     assert!(off.abs() < 0.02, "{i} {k}: {off}");
                 }
