@@ -10,7 +10,6 @@ use astra::ui::{Element, Event, EventCx};
 use astra::{Color, CursorIcon, Key, NamedKey, Point, PointerButton};
 use glam::{Vec3, Vec4};
 use std::cell::RefCell;
-use std::cmp::Ordering;
 use std::rc::Rc;
 use tree_grow::Part;
 use tree_grow::trace::{Skeleton, bend, closest, on_path, thinned, trace};
@@ -280,17 +279,34 @@ impl Board {
             let step = step.distance(Vec4::from(w[1]).truncate());
             far.push(far[far.len() - 1] + step);
         }
+        let shares = pulled(&far, i);
         for (k, p) in points.iter_mut().enumerate() {
-            // The base holds, and what is beyond the point goes along with it.
-            let share = match k.cmp(&i) {
-                _ if k == i => 1.,
-                _ if alone => 0.,
-                Ordering::Less => (far[k] / far[i]).powf(1.6),
-                _ => 1.,
+            let share = if alone {
+                f32::from(u8::from(k == i))
+            } else {
+                shares[k]
             };
             *p = (Vec4::from(*p) + (by * share).extend(0.)).to_array();
         }
         self.change(model, |m| bend(m, self.id, limb, points))
+    }
+}
+
+/// How much each point goes along when `i` is dragged, from their places along the limb. It
+/// bends there, and both ends stay. Its base takes the whole limb along, and its tip bends most
+/// of it.
+fn pulled(far: &[f32], i: usize) -> Vec<f32> {
+    let (here, last) = (far[i], far.len() - 1);
+    let length = far[last];
+    let reach = length * if i == last { 0.7 } else { 0.25 };
+    let share = |&place: &f32| {
+        let room = if place < here { here } else { length - here };
+        let t = ((place - here).abs() / reach.min(room).max(1e-6)).min(1.);
+        1. - t * t * (3. - 2. * t)
+    };
+    match i {
+        0 => vec![1.; far.len()],
+        _ => far.iter().map(share).collect(),
     }
 }
 
@@ -316,7 +332,42 @@ fn shaped(line: &[Vec3], on: Option<f32>) -> Vec<[f32; 4]> {
         let left = (1. - far / length).max(0.);
         p.extend((thick * left.powf(0.85)).max(0.001)).to_array()
     });
-    thinned(&points.collect::<Vec<_>>(), length * 0.012)
+    let few = thinned(&points.collect::<Vec<_>>(), length * 0.012);
+    // Straight ones need hardly any points, but someone may want to bend them.
+    let mut out = vec![few[0]];
+    for i in 0..few.len() - 1 {
+        let [a, b] = [few[i], few[i + 1]].map(|p| Vec4::from(p).truncate());
+        let parts = (a.distance(b) / (length * 0.22)).ceil().max(1.) as usize;
+        out.extend((1..parts).map(|k| on_path(&few, (i, k as f32 / parts as f32))));
+        out.push(few[i + 1]);
+    }
+    out
+}
+
+/// Whether something green, or in blossom, grows on what a generator makes.
+fn has_leaves(model: &Model, id: GeneratorId) -> bool {
+    model.generators().iter().any(|g| {
+        let thin = matches!(
+            g.kind,
+            Kind::Leaf | Kind::Frond | Kind::Blob | Kind::Canopy | Kind::Reference | Kind::Mesh
+        );
+        thin && !g.hidden && model.is_within(g.id, id)
+    })
+}
+/// The generator on another one that a new limb should belong to, so that leaves grow on it:
+/// boughs on a trunk, and drawn limbs on anything, as they do not grow by chance.
+fn bearer(model: &Model, id: GeneratorId) -> Option<GeneratorId> {
+    let own = model.generator(id)?;
+    let trunk = own.parent.and_then(|p| model.generator(p))?.kind == Kind::Tree;
+    let mut all = model.generators().iter();
+    let next = all.find(|g| {
+        g.parent == Some(id)
+            && g.kind == Kind::Branch
+            && !g.hidden
+            && (trunk || !g.drawn.is_empty())
+            && has_leaves(model, g.id)
+    })?;
+    trace(model, next.id).is_ok().then_some(next.id)
 }
 
 /// What a held button does.
@@ -324,7 +375,8 @@ fn shaped(line: &[Vec3], on: Option<f32>) -> Vec<[f32; 4]> {
 enum Drag {
     /// It is not known yet whether this is a click.
     Wait(Point, Option<Wood>),
-    Line(Option<Wood>),
+    /// From some wood or the ground, and whether it stays with the selected generator.
+    Line(Option<Wood>, bool),
     Point((usize, usize), Rc<Model>),
 }
 
@@ -467,10 +519,10 @@ impl Hand {
                     return true;
                 };
                 s.line.set(Rc::new(vec![first]));
-                self.drag = Some(Drag::Line(on));
+                self.drag = Some(Drag::Line(on, cx.modifiers().alt));
                 self.moved((document, s), lens, cx, p);
             }
-            Some(Drag::Line(_)) => {
+            Some(Drag::Line(..)) => {
                 let line = s.line.get_untracked();
                 let far = |q: Vec3| lens.see(q).is_none_or(|q| apart(q, p) >= STILL);
                 if let (Some(first), Some(last)) = (line.first(), line.last())
@@ -522,8 +574,16 @@ impl Hand {
                 let limb = on.and_then(|w| w.limb);
                 s.pick(document, limb.map(|l| (l, None)));
             }
-            Drag::Line(on) => {
-                let id = untrack(|| document.selected());
+            Drag::Line(on, stays) => {
+                let own = untrack(|| document.selected());
+                let next = own.filter(|_| on.is_some() && !stays);
+                let next = next.and_then(|id| bearer(&model, id));
+                // What the selected generator made is what the next one grows on.
+                let on = on.map(|w| Wood {
+                    limb: w.limb.filter(|_| next.is_none()),
+                    ..w
+                });
+                let id = next.or(own);
                 if let (true, Pad::Ready(board)) = (line.len() > 2, &*Pad::kept(&model, id)) {
                     let mut added = None;
                     document.step(|m| {
@@ -531,7 +591,14 @@ impl Hand {
                         Ok(())
                     });
                     if let Some(limb) = added {
+                        if own != Some(board.id) {
+                            document.select(board.id);
+                        }
                         s.pick(document, Some((limb, None)));
+                        if !has_leaves(&model, board.id) {
+                            let text = "Nothing grows on this limb yet. Click Twigs in the library, and then Leaves";
+                            document.note.set(Some((false, text.into())));
+                        }
                     }
                 }
             }
@@ -758,7 +825,8 @@ mod tests {
         assert_eq!(after.limbs.len(), before + 1);
         assert_eq!(after.limbs[..before], b.limbs[..]);
         let new = &after.limbs[before];
-        assert!(new.points.len() < 6, "a straight line needs few points");
+        let points = new.points.len();
+        assert!((5..9).contains(&points), "{points} for a straight line");
         assert!(new.points[0][3] < on.radius);
         // It is where it was drawn.
         let tip = after.point(before, new.points.len() - 1);
@@ -804,6 +872,36 @@ mod tests {
             d.apply(astra::nodegraph::Edit::Undo);
         }
         assert!(!d.can_undo() && count(trunk) == 0);
+    }
+
+    /// A limb on the trunk belongs to the boughs, or it would stay bare.
+    #[test]
+    fn limbs_go_where_leaves_grow() {
+        for (name, from, to) in [
+            ("Sakura", "Trunk", Some("Limbs")),
+            ("Sakura", "Limbs", None),
+            ("Oak", "Trunk", Some("Boughs")),
+            ("Oak", "Boughs", None),
+            ("Ivy trunk", "Roots", None),
+        ] {
+            let m = (EXAMPLES.iter().find(|e| e.name == name).unwrap().model)();
+            let id = |name| m.generators().iter().find(|g| g.name == name).unwrap().id;
+            assert_eq!(bearer(&m, id(from)), to.map(id), "{name}: {from}");
+        }
+    }
+
+    #[test]
+    fn a_limb_bends_where_it_is_pulled() {
+        let far = [0., 1., 2., 2.2, 3., 4.];
+        let middle = pulled(&far, 2);
+        assert_eq!((middle[0], middle[2], middle[5]), (0., 1., 0.));
+        assert!(middle[3] > 0.8, "close ones go along, or there is a kink");
+        assert_eq!((middle[1], middle[4]), (0., 0.));
+        // Even right beside the tip, that stays.
+        assert_eq!(pulled(&[0., 1., 3.9, 4.], 2)[3], 0.);
+        let tip = pulled(&far, 5);
+        assert!(tip[0] == 0. && tip[4] > tip[3] && tip[3] > tip[2] && tip[5] == 1.);
+        assert_eq!(pulled(&far, 0), [1.; 6]);
     }
 
     /// From the pointer to the model, without a window.

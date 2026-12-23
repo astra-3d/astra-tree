@@ -69,9 +69,9 @@ Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: s
 
 | | |
 | --- | --- |
-| Drag from the wood | A new limb, as thick as its length and the wood below ask for |
+| Drag from the wood | A new limb, as thick as its length and the wood below ask for. From a trunk it joins the boughs, so that leaves grow on it; with Alt it stays with the trunk |
 | Click a limb | Choose it and show its points |
-| Drag a point | Bend the limb; what is beyond the point goes along. With Alt only the point moves. The base slides along the wood |
+| Drag a point | Bend the limb there; its base and its tip stay. The tip bends most of the limb, and the base takes all of it along the wood. With Alt only the point moves |
 | Double-click the chosen limb | One more point |
 | `+` and `-` | Thicker and thinner: the chosen point, or the whole limb |
 | Delete | Remove the chosen point, or the limb with all on it |

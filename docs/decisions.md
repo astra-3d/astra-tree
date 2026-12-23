@@ -63,4 +63,5 @@
 | 2026-12-23 | Pictures of single leaves show the typical tint, evenly spread if there are several, and not that of the leaf that was picked. | All blossoms at High had the luck of one flower, and so another pink than at Medium and Low. |
 | 2026-12-23 | The first stroke takes over all limbs of the generator that grew by chance, as if they had been drawn. | Nobody has to begin from nothing, and a tree does not lose its crown to the first new limb. |
 | 2026-12-23 | A drawn limb keeps the number by which chance knows it. | Its twigs stay the same when it is taken over, and when others are removed. |
-| 2026-12-23 | Dragging a point bends the whole limb; Alt moves the point alone. | A single point left kinks that no wood has. |
+| 2026-12-23 | Dragging a point bends the limb around it, a quarter of its length to each side; Alt moves the point alone. | A single point left kinks that no wood has, and when all that is beyond it went along, a limb could be moved but not bent. |
+| 2026-12-23 | A limb drawn on a trunk joins the generator of boughs on it. | The trunk is what is selected at first, and limbs that belonged to it stayed bare where the boughs were drawn. |
