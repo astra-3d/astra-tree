@@ -118,6 +118,9 @@ In the library: Blade, Palm frond, Banana leaf.
 | Look | Tones | `tones` | 0.2 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
 | Wind | Flutter | `flutter` | 0.12 | 0 to 1 |  | How far it trembles at full wind, as a share of its size. |
+| Seasons | Cycle | `cycle` | straw | straw, evergreen, leaf |  | Straw dries in winter but stays, evergreens keep their colour, and leaves turn and fall. |
+| Seasons | Autumn colour | `autumn` | #c9862c | a colour |  | What leaves turn to before they fall. |
+| Seasons | Summer colour | `summer` | #55803a | a colour |  | The colour in summer of leaves that are made in another one, as a red maple. |
 
 ## Leaf
 
@@ -149,6 +152,9 @@ In the library: Leaves, Oak leaves, Ivy leaves, Broad leaves, Needle sprays, Nee
 | Look | Tones | `tones` | 0.3 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
 | Wind | Flutter | `flutter` | 0.12 | 0 to 1 |  | How far it trembles at full wind, as a share of its size. |
+| Seasons | Cycle | `cycle` | leaf | leaf, evergreen, blossom, late, fruit, straw |  | When there are any. Leaves turn and fall, evergreens stay, blossoms are there in spring, late leaves come after them, fruit is there in summer and autumn, and straw dries but stays. |
+| Seasons | Autumn colour | `autumn` | #c9862c | a colour |  | What leaves turn to before they fall. |
+| Seasons | Summer colour | `summer` | #55803a | a colour |  | The colour in summer of leaves that are made in another one, as a red maple. |
 
 ## Blob
 
@@ -178,6 +184,9 @@ In the library: Leaf cloud, Cone tiers, Fruit.
 | Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.5 | 0 to 1 |  | Shades the foliage as one round crown instead of single leaves. |
 | Wind | Flutter | `flutter` | 0.05 | 0 to 1 |  | How far it trembles at full wind, as a share of its size. |
+| Seasons | Cycle | `cycle` | leaf | leaf, evergreen, blossom, late, fruit, straw |  | When there are any. Leaves turn and fall, evergreens stay, blossoms are there in spring, late leaves come after them, fruit is there in summer and autumn, and straw dries but stays. |
+| Seasons | Autumn colour | `autumn` | #c9862c | a colour |  | What leaves turn to before they fall. |
+| Seasons | Summer colour | `summer` | #55803a | a colour |  | The colour in summer of leaves that are made in another one, as a red maple. |
 
 ## Canopy
 
@@ -202,6 +211,9 @@ In the library: Crown, Bough crowns, Leaf plates, Pointed crown.
 | Look | Tones | `tones` | 0.15 | 0 to 1 |  | How much parts differ in colour. |
 | Look | Soft light | `soft` | 0.3 | 0 to 1 |  | Shades the foliage as one round crown instead of single clumps. |
 | Wind | Flutter | `flutter` | 0.05 | 0 to 1 |  | How far it trembles at full wind, as a share of its thickness. |
+| Seasons | Cycle | `cycle` | leaf | leaf, evergreen, blossom, late, fruit, straw |  | When there are any. Leaves turn and fall, evergreens stay, blossoms are there in spring, late leaves come after them, fruit is there in summer and autumn, and straw dries but stays. |
+| Seasons | Autumn colour | `autumn` | #c9862c | a colour |  | What leaves turn to before they fall. |
+| Seasons | Summer colour | `summer` | #55803a | a colour |  | The colour in summer of leaves that are made in another one, as a red maple. |
 
 ## Cap
 
@@ -373,3 +385,36 @@ In the library: Own mesh.
 - **Sunflower**: Petals and seeds on a zone, which side stems repeat.
 - **Sakura**: An old cherry in blossom, leaning and twisted, for games at High.
 - **Pine**: An old Scots pine, orange above and grey below, for games at High.
+- **Red maple**: A round crown in red, green in summer.
+- **Golden ash**: A tall crown of narrow leaves in gold.
+- **Beech**: A wide dome on smooth grey bark.
+- **Linden**: A dense crown that narrows towards the top.
+- **Poplar**: A slender column, for avenues.
+- **Weeping willow**: Long whips with narrow leaves that hang to the ground.
+- **Acacia**: A flat umbrella over a bent trunk, as in the savanna.
+- **Olive**: An old twisted trunk under silvery leaves, with fruit.
+- **Apple tree**: A low round crown full of apples.
+- **Blue spruce**: An even cone of blue needles.
+- **Fir**: Tall and dark, with boughs that hang a little.
+- **Larch**: A conifer that turns gold and loses its needles.
+- **Cypress**: A narrow dark flame, as in the south.
+- **Banana plant**: Broad torn leaves on soft stems.
+- **Bamboo**: A stand of jointed canes.
+- **Cactus**: A ribbed column with arms, thorns and blooms.
+- **Agave**: A rosette of thick pointed leaves.
+- **Boxwood**: A dense evergreen ball.
+- **Hydrangea**: Large leaves under round heads of blue flowers.
+- **Rose bush**: Red roses, petal by petal.
+- **Berry bush**: Red berries among round leaves.
+- **Juniper**: Low and wide, with blue-green needles.
+- **Lavender**: Violet spikes over grey leaves.
+- **Fern**: Arching fronds with young ones rolled up between them.
+- **Meadow grass**: Low grass with ripe stalks above it.
+- **Wheat**: Ripe ears with beards.
+- **Reeds**: Tall leaves with cattails, for the edge of water.
+- **Pampas grass**: A fountain of leaves with pale plumes.
+- **Daisies**: White petals around yellow hearts.
+- **Poppies**: Red cups on thin stalks.
+- **Tulips**: Closed cups over broad leaves, in spring.
+- **Cornflowers**: Blue flowers with fringed petals.
+- **Foxglove**: Tall spikes of purple bells.

@@ -29,7 +29,7 @@ pub fn once(job: &Job) -> Grown {
     let start = Instant::now();
     let plant = grow(&job.model, Limits::default());
     let mesh = mesh(&job.model, &plant, job.quality);
-    let mut counts = vec![0; job.model.generators().len()];
+    let mut counts = vec![0; job.model.lived().generators().len()];
     for part in &plant.parts {
         counts[part.generator as usize] += 1;
     }

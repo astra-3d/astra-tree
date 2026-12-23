@@ -19,6 +19,7 @@ type Spot = Box<dyn Fn(Rect) -> Rect>;
 pub struct Pins {
     spots: Vec<Spot>,
     size: SizeHint,
+    tall: Option<Box<dyn Fn() -> f32>>,
 }
 impl Pins {
     pub fn layout() -> Pinned {
@@ -26,6 +27,7 @@ impl Pins {
             pins: Self {
                 spots: Vec::new(),
                 size: SizeHint::new(Extent::expanding(0., 0.), Extent::expanding(0., 0.)),
+                tall: None,
             },
             children: Vec::new(),
         }
@@ -47,12 +49,20 @@ impl Pinned {
         self.pins.size.height = Extent::fixed(height);
         self
     }
+    /// The same with a height that follows signals.
+    pub fn tall(mut self, height: impl Fn() -> f32 + 'static) -> Self {
+        self.pins.tall = Some(Box::new(height));
+        self
+    }
     pub fn build(self) -> Element {
         Element::new(self.pins).children(self.children)
     }
 }
 impl Widget for Pins {
     fn measure(&mut self, _: &mut MeasureCx<'_>) -> SizeHint {
+        if let Some(tall) = &self.tall {
+            self.size.height = Extent::fixed(tall());
+        }
         self.size
     }
     fn arrange(&mut self, cx: &mut ArrangeCx<'_>) {

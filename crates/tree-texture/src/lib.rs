@@ -331,8 +331,12 @@ impl Texture {
     }
 }
 
-/// Reads one of our own files, which a test checks.
-fn unpack(file: &[u8]) -> Vec<[u8; 4]> {
+/// Reads a picture that comes with a program, a PNG or a JPEG, row by row.
+///
+/// # Panics
+///
+/// If the file is damaged. Tests check the ones that are bundled.
+pub fn unpack(file: &[u8]) -> Vec<[u8; 4]> {
     let good = "bundled pictures are sound";
     if file.starts_with(&[0xFF, 0xD8]) {
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);

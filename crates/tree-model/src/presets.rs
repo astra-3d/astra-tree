@@ -299,7 +299,7 @@ pub const PRESETS: [Preset; 50] = [
         name: "Palm frond",
         about: "Many narrow leaflets on both sides.",
         kind: Kind::Frond,
-        choices: &[],
+        choices: &[("cycle", "evergreen")],
         numbers: &[
             ("start", 0.18, 0.),
             ("width", 0.9, 0.1),
@@ -315,7 +315,7 @@ pub const PRESETS: [Preset; 50] = [
         name: "Banana leaf",
         about: "A broad blade that hangs over.",
         kind: Kind::Frond,
-        choices: &[],
+        choices: &[("cycle", "evergreen")],
         numbers: &[
             ("start", 0.2, 0.),
             ("width", 0.5, 0.1),
@@ -360,6 +360,7 @@ pub const PRESETS: [Preset; 50] = [
         about: "Photos of ivy that turn to the light.",
         kind: Kind::Leaf,
         choices: &[
+            ("cycle", "evergreen"),
             ("mode", "interval"),
             ("texture", "ivy"),
             ("outline", "maple"),
@@ -395,7 +396,11 @@ pub const PRESETS: [Preset; 50] = [
         name: "Needle sprays",
         about: "Photos of whole green sprays, far fewer triangles than needles.",
         kind: Kind::Leaf,
-        choices: &[("mode", "interval"), ("texture", "spray")],
+        choices: &[
+            ("cycle", "evergreen"),
+            ("mode", "interval"),
+            ("texture", "spray"),
+        ],
         numbers: &[
             ("interval", 0.05, 0.0),
             ("together", 2.0, 0.0),
@@ -411,7 +416,7 @@ pub const PRESETS: [Preset; 50] = [
         name: "Needles",
         about: "Narrow leaves in dense rows.",
         kind: Kind::Leaf,
-        choices: &[("mode", "interval")],
+        choices: &[("cycle", "evergreen"), ("mode", "interval")],
         numbers: &[
             ("interval", 0.03, 0.),
             ("together", 3., 0.),
@@ -461,7 +466,7 @@ pub const PRESETS: [Preset; 50] = [
         name: "Petals",
         about: "A flower at the tip of every twig.",
         kind: Kind::Leaf,
-        choices: &[("mode", "tip"), ("outline", "drop")],
+        choices: &[("cycle", "blossom"), ("mode", "tip"), ("outline", "drop")],
         numbers: &[
             ("count", 6., 0.),
             ("angle", 70., 0.1),
@@ -532,7 +537,11 @@ pub const PRESETS: [Preset; 50] = [
         name: "Pointed crown",
         about: "Narrows to a tip around a bare trunk, for a chunky conifer.",
         kind: Kind::Canopy,
-        choices: &[("color", "#6fa354"), ("under", "#264f3d")],
+        choices: &[
+            ("cycle", "evergreen"),
+            ("color", "#6fa354"),
+            ("under", "#264f3d"),
+        ],
         numbers: &[
             ("start", 0.2, 0.),
             ("size", 1.2, 0.),
@@ -548,7 +557,7 @@ pub const PRESETS: [Preset; 50] = [
         name: "Cone tiers",
         about: "Stacked cones, for a stylized conifer.",
         kind: Kind::Blob,
-        choices: &[("mode", "count"), ("form", "cone")],
+        choices: &[("cycle", "evergreen"), ("mode", "count"), ("form", "cone")],
         numbers: &[
             ("count", 5., 0.),
             ("spread", 0., 0.),
@@ -565,7 +574,7 @@ pub const PRESETS: [Preset; 50] = [
         name: "Fruit",
         about: "Round fruit that hangs from twigs.",
         kind: Kind::Blob,
-        choices: &[("mode", "count")],
+        choices: &[("cycle", "fruit"), ("mode", "count")],
         numbers: &[
             ("count", 1., 0.),
             ("first", 0.4, 0.),

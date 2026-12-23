@@ -31,6 +31,7 @@ const PICTURE_SHADE: f32 = 0.3;
 
 /// Builds the surface of `plant`, which was grown from `model`.
 pub fn mesh(model: &Model, plant: &Plant, quality: Quality) -> Mesh {
+    let model = &*model.lived();
     let root = &model.generators()[0];
     let mut out = if quality == Quality::Billboard {
         billboard(model, plant)
@@ -1330,13 +1331,17 @@ mod tests {
 
     #[test]
     fn examples_are_sound_at_every_quality() {
-        for example in &EXAMPLES {
+        let check = |example: &tree_model::examples::Example| {
             let model = (example.model)();
             let plant = grow(&model, Limits::default());
             let mut last = 0;
             for quality in Quality::ALL {
                 let m = mesh(&model, &plant, quality);
-                assert!(m.triangles() > last, "{} {quality:?}", example.name);
+                let count = m.triangles();
+                assert!(count > last, "{} {quality:?}", example.name);
+                // What a plant may cost in a game, up close.
+                let is_game = quality == Quality::High;
+                assert!(!is_game || count < 41_000, "{}: {count}", example.name);
                 last = m.triangles();
                 assert!(!m.cut);
                 let cards =
@@ -1370,7 +1375,20 @@ mod tests {
                     assert!((n.length() - 1.).abs() < 1e-3 && Vec3::from(v.position).is_finite());
                 }
             }
-        }
+        };
+        // Whoever is done takes the next one, as some take far longer than others.
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    while let Some(e) =
+                        EXAMPLES.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    {
+                        check(e);
+                    }
+                });
+            }
+        });
     }
 
     /// Triangles face the same way as their normals.

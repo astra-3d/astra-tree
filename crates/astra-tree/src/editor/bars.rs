@@ -12,7 +12,7 @@ use astra::widgets::{Dropdown, Icon, Menu, MenuEntry, TitleBar};
 use astra::{Rect, Size};
 use tree_export::Engine;
 use tree_mesh::Quality;
-use tree_model::examples::EXAMPLES;
+use tree_model::examples::{EXAMPLES, Group};
 
 /// `Ctrl` or `⌘` with a key, as the platform writes it.
 fn keys(key: &str) -> String {
@@ -180,10 +180,13 @@ fn edit_menu(document: Document) -> Dropdown {
     ])
 }
 fn example_menu(document: Document) -> Dropdown {
-    let entries = EXAMPLES.iter().map(|e| {
-        item(e.name, icons::GROUND, move |_| {
-            document.replace((e.model)(), None);
-        })
+    let entries = Group::ALL.into_iter().map(|group| {
+        let examples = EXAMPLES.iter().filter(|e| e.group == group).map(|e| {
+            item(e.name, icons::GROUND, move |_| {
+                document.replace((e.model)(), None);
+            })
+        });
+        MenuEntry::submenu(group.name(), icons::GROUND, examples.collect())
     });
     Dropdown::new(entries.collect())
 }

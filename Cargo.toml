@@ -31,12 +31,27 @@ libm = "0.2.16"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 
-# Growing a tree is what people wait for, so it is fast in debug builds too.
+# Growing a tree is what people wait for, so it is fast in debug builds too. The same goes for
+# the pictures of exports, which tests write many of.
 [profile.dev.package.tree-grow]
 opt-level = 2
 [profile.dev.package.tree-mesh]
 opt-level = 2
 [profile.dev.package.tree-texture]
+opt-level = 2
+[profile.dev.package.tree-export]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.flate2]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+[profile.dev.package.serde_json]
 opt-level = 2
 [profile.dev.package.glam]
 opt-level = 2

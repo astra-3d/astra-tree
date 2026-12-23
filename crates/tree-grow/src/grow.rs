@@ -142,6 +142,7 @@ pub(crate) fn name(g: &Generator) -> u64 {
 
 /// Grows a plant. Equal models give equal plants, to the last bit.
 pub fn grow(model: &Model, limits: Limits) -> Plant {
+    let model = &*model.lived();
     let generators = model.generators();
     let mut plan = Plan {
         generators,
@@ -680,7 +681,11 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                     };
                     // Something new begins to swing where its parent stands still. The gap
                     // this leaves is inside the bark.
-                    if seat.on.swing < (seat.on.radius * 0.5).min(0.02) {
+                    let thick = match host.part.map(|p| plant.parts[p as usize].shape) {
+                        Some(Shape::Zone(zone)) => zone.radius,
+                        _ => seat.on.radius,
+                    };
+                    if seat.on.swing < (thick * 0.5).min(0.02) {
                         seat.on.swing = 0.;
                         seat.phase = share(key, salt("wind"));
                     }
@@ -1481,7 +1486,7 @@ impl MarkMaker<'_> {
 mod tests {
     use super::*;
     use tree_model::examples::EXAMPLES;
-    use tree_model::properties::{Holds, OF_THE_SURFACE, properties};
+    use tree_model::properties::{Holds, OF_THE_SEASON, OF_THE_SURFACE, properties};
     use tree_model::{GeneratorId, Limb, Setting, Value};
 
     fn plant(model: &Model) -> Plant {
@@ -1662,7 +1667,8 @@ mod tests {
                 continue;
             }
             let kind = g.kind;
-            for p in properties(kind).filter(|p| !OF_THE_SURFACE.contains(&p.key)) {
+            let of_it = |key| !OF_THE_SURFACE.contains(&key) && !OF_THE_SEASON.contains(&key);
+            for p in properties(kind).filter(|p| of_it(p.key)) {
                 if kind == Kind::Frond && p.key == "fold" {
                     continue;
                 }
@@ -1767,7 +1773,7 @@ mod tests {
     /// Where a part is attached it moves as its parent does, or the plant would come apart.
     #[test]
     fn wind_keeps_parts_together() {
-        for example in &EXAMPLES {
+        each_example(|example| {
             let p = plant(&(example.model)());
             for part in &p.parts {
                 let Some(parent) = part.parent.map(|i| &p.parts[i as usize]) else {
@@ -1801,6 +1807,64 @@ mod tests {
                     example.name
                 );
             }
+        });
+    }
+    /// Checks all examples, a few at the same time.
+    fn each_example(check: impl Fn(&tree_model::examples::Example) + Sync) {
+        // Whoever is done takes the next one, as some take far longer than others.
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    while let Some(e) =
+                        EXAMPLES.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    {
+                        check(e);
+                    }
+                });
+            }
+        });
+    }
+
+    /// At every age and in every season there is a plant, and the settings for seasons change
+    /// the one they are for.
+    #[test]
+    fn plants_grow_at_every_time_of_life() {
+        use tree_model::life::{STAGES, Season};
+        each_example(|e| {
+            let mut m = (e.model)();
+            let made = plant(&m).parts.len();
+            for (i, stage) in STAGES.iter().enumerate() {
+                m.life.age = stage.age;
+                m.life.health = stage.health;
+                m.life.season = Season::ALL[i % 5];
+                m.life.snow = if i % 5 == 4 { 1. } else { 0. };
+                let p = grow(&m, Limits::default());
+                let count = p.parts.len();
+                assert!(count > 0 && !p.cut, "{} {}", e.name, stage.name);
+                assert!(count < made * 4 + 200, "{} {}: {count}", e.name, stage.name);
+            }
+        });
+        for (key, season, value) in [
+            ("autumn", Season::Autumn, "#123456"),
+            ("summer", Season::Summer, "#123456"),
+            ("cycle", Season::Winter, "evergreen"),
+        ] {
+            let mut m = (EXAMPLES
+                .iter()
+                .find(|e| e.name == "Red maple")
+                .unwrap()
+                .model)();
+            m.life.season = season;
+            let before = m.lived().into_owned();
+            let leaf = m
+                .generators()
+                .iter()
+                .find(|g| g.kind == Kind::Leaf)
+                .unwrap()
+                .id;
+            m.generator_mut(leaf).unwrap().set_choice(key, value);
+            assert!(*m.lived() != before, "{key} does nothing");
         }
     }
 
@@ -1989,11 +2053,11 @@ mod tests {
             .collect();
         assert_eq!(prints, PRINTS);
     }
-    const PRINTS: [(&str, u64); 16] = [
+    const PRINTS: [(&str, u64); 49] = [
         ("Oak", 13147588050468060189),
-        ("Birch", 15311181731509174137),
-        ("Spruce", 15646699112219785684),
-        ("Shrub", 14712471782785325169),
+        ("Birch", 12078445578165404323),
+        ("Spruce", 8304317549184241660),
+        ("Shrub", 2172798060827416489),
         ("Palm", 5485258749926557531),
         ("Grass", 4613530538325820092),
         ("Ivy trunk", 6119931568934563910),
@@ -2001,11 +2065,44 @@ mod tests {
         ("Chunky tree", 10410616893572304581),
         ("Block oak", 18264466842611860907),
         ("Toy pine", 13670890498431662896),
-        ("Game maple", 8998821161025103001),
+        ("Game maple", 14081707528730243635),
         ("Old stump", 17225933548268360229),
         ("Sunflower", 12910399767890563192),
         ("Sakura", 5114639147698229644),
         ("Pine", 4109204224242773533),
+        ("Red maple", 15454126746872985302),
+        ("Golden ash", 12203693549676335961),
+        ("Beech", 6866065084593820197),
+        ("Linden", 1515061148532278838),
+        ("Poplar", 5933713161887668496),
+        ("Weeping willow", 2034699374590267524),
+        ("Acacia", 8861547575664428236),
+        ("Olive", 18212779163363543408),
+        ("Apple tree", 7092023928224032582),
+        ("Blue spruce", 7868360608120363016),
+        ("Fir", 17488178888881958973),
+        ("Larch", 13135575426537993891),
+        ("Cypress", 12303564007814295477),
+        ("Banana plant", 17572253127734419483),
+        ("Bamboo", 5824554222984522659),
+        ("Cactus", 9974615587311243436),
+        ("Agave", 920342300214379963),
+        ("Boxwood", 14990111421352704315),
+        ("Hydrangea", 3633348923106043091),
+        ("Rose bush", 5294665033591874016),
+        ("Berry bush", 13014907747901459654),
+        ("Juniper", 14471334916526551146),
+        ("Lavender", 318892297141121568),
+        ("Fern", 11702450678165239875),
+        ("Meadow grass", 8663488234549840475),
+        ("Wheat", 5421094797109041084),
+        ("Reeds", 2745910616339462747),
+        ("Pampas grass", 588986406359865746),
+        ("Daisies", 18169761484919887353),
+        ("Poppies", 12196812647675332045),
+        ("Tulips", 2483288916122421676),
+        ("Cornflowers", 14057826471402857027),
+        ("Foxglove", 17118073304731790305),
     ];
 
     /// A brush thins and thickens, and its dabs move with the wood that they are on.

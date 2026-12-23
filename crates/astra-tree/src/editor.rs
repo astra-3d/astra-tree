@@ -6,14 +6,17 @@ mod design;
 mod details;
 mod document;
 pub mod files;
+mod gallery;
 mod grower;
 mod hand;
 mod hierarchy;
 mod icons;
 mod library;
+mod life;
 mod materials;
 mod overlay;
 mod parts;
+mod pictures;
 mod stamp;
 mod strokes;
 pub mod viewer;
@@ -192,7 +195,12 @@ impl Widget for Window {
         }
     }
     fn paint(&mut self, cx: &mut PaintCx<'_>) {
-        self.grower.send(self.document.job());
+        let mut job = self.document.job();
+        if self.tools.on() {
+            // Hands work on the plant as it was made, not on how it is at another time.
+            job.model.life = tree_model::Life::default();
+        }
+        self.grower.send(job);
         if let Some(sketch) = self.document.sketch() {
             self.painter.send(sketch);
         }
@@ -300,6 +308,19 @@ pub fn root(
         Grip::new(Axis::Horizontal, panels.details, false, (300., 640.)).into(),
         Grip::new(Axis::Vertical, panels.viewport, true, (60., 4000.)).into(),
     ])
+}
+
+/// Nothing but a plant, for the pictures of the library. `aspect` is width by height.
+pub fn portrait(model: Model, quality: usize, aspect: f32) -> Element {
+    let document = Document::with_file(model, None);
+    document.quality.set(quality);
+    let grown = grower::once(&document.job());
+    let options = Options::new();
+    options.portrait.set(true);
+    options.sun.set(60.);
+    (options.eye).set(Some(Eye::portrait(grown.mesh.bounds, aspect)));
+    document.grown.set(Some(Arc::new(grown)));
+    viewer::viewer(document, options)
 }
 
 /// A small icon on the strip of a dock.

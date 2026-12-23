@@ -20,6 +20,8 @@ impl Skeleton {
         let g = model.generator(id).filter(|g| g.kind == Kind::Branch)?;
         let (generator, parent) = (place(id)? as u32, place(g.parent?)? as u32);
         let mut small = model.clone();
+        // Limbs are drawn on the grown plant.
+        small.life = Default::default();
         let forks = |g: &Generator| g.kind == Kind::Branch && g.choice("mode") == "tip";
         for g in model.generators() {
             let below = model.is_within(id, g.id);

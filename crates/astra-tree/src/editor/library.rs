@@ -2,7 +2,7 @@
 use super::design::{Appearance, At, DOCK, Face, Sizes, look};
 use super::document::Document;
 use super::parts::{Folds, Paint, Pins, Press, fold};
-use super::{Panels, close_button, icons, materials};
+use super::{Panels, close_button, gallery, icons, materials};
 use astra::layout::Align;
 use astra::reactive::signal;
 use astra::ui::{Element, EventCx};
@@ -14,7 +14,6 @@ use tree_model::Kind;
 use tree_model::examples::EXAMPLES;
 use tree_model::presets::PRESETS;
 
-const WHOLE: &str = "Whole plants";
 /// Groups that are open at first: what most plants begin with.
 const OPEN: [Kind; 2] = [Kind::Branch, Kind::Leaf];
 /// Tiles beside each other, their height, and the room around them.
@@ -45,14 +44,23 @@ fn heading(kind: Kind) -> &'static str {
 pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
     let query = signal(String::new());
     let shut = Kind::ALL.into_iter().filter(|k| !OPEN.contains(k));
-    let folded: Folds = signal(shut.map(heading).chain([WHOLE]).collect());
+    let folded: Folds = signal(shut.map(heading).collect());
+    let shown: gallery::Shown = signal(None);
+    let plants = signal(true);
+    // While a material is open, the library has its nodes instead.
+    let nodes = move || document.open.get().is_some();
+    let small = move || query.get().trim().to_lowercase();
     let list = Dynamic::new(
         move || {
-            let query = query.get().trim().to_lowercase();
-            (query, folded.get(), document.open.get().is_some())
+            let gallery = (plants.get() && !nodes()).then(|| shown.get());
+            (small(), folded.get(), nodes(), gallery)
         },
-        move |(query, folds, nodes)| groups(document, query, (folded, folds), *nodes, sizes),
+        move |(query, folds, nodes, gallery)| match gallery {
+            Some(_) => gallery::gallery(document, query, shown, panels.library),
+            None => groups(document, query, (folded, folds), *nodes, sizes),
+        },
     );
+    let top = move |r: Rect| r.y() + DOCK + 8. + if nodes() { 0. } else { 34. };
     Pins::layout()
         .at(
             |r| r,
@@ -63,12 +71,15 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
                 let top = Rect::from_xywh(r.x(), r.y(), r.width(), DOCK);
                 pen.dock(top, "Library", icons::LIBRARY, 112.);
                 let dim = pen.dim();
-                let count = if document.open.get().is_some() {
-                    materials::GROUPS.iter().map(|g| g.1.len()).sum()
+                let count = if nodes() {
+                    let all: usize = materials::GROUPS.iter().map(|g| g.1.len()).sum();
+                    all.to_string()
+                } else if plants.get() {
+                    let found = gallery::found(&small(), shown.get()).len();
+                    format!("{found} of {}", EXAMPLES.len())
                 } else {
-                    PRESETS.len()
+                    PRESETS.len().to_string()
                 };
-                let count = count.to_string();
                 pen.text_at(
                     At::End,
                     r.max.x - 12.,
@@ -84,14 +95,26 @@ pub fn panel(document: Document, panels: Panels, sizes: Sizes) -> Element {
             close_button("Close the library", panels.library_open),
         )
         .at(
-            |r| Rect::from_xywh(r.x() + 8., r.y() + DOCK + 8., r.width() - 16., 26.),
+            move |r| {
+                if nodes() {
+                    return Rect::from_xywh(r.x(), r.max.y, 0., 0.);
+                }
+                Rect::from_xywh(r.x() + 8., r.y() + DOCK + 8., r.width() - 16., 26.)
+            },
+            gallery::tabs(plants),
+        )
+        .at(
+            move |r| Rect::from_xywh(r.x() + 8., top(r), r.width() - 16., 26.),
             TextField::new(query)
                 .placeholder("Search the library")
                 .leading_icon(icons::SEARCH)
                 .named("Search the library"),
         )
         .at(
-            |r| Rect::new(r.x(), r.y() + 70., r.max.x, r.max.y.max(r.y() + 70.)),
+            move |r| {
+                let y = top(r) + 34.;
+                Rect::new(r.x(), y, r.max.x, r.max.y.max(y))
+            },
             ScrollArea::new().auto_hide().with(list),
         )
         .build()
@@ -147,17 +170,8 @@ fn groups(
             });
         group(heading(kind), look.icon, look.accent, presets.collect());
     }
-    let tint = Color::from_hex(0xA6DC69);
-    let examples = (EXAMPLES.iter())
-        .filter(|e| !nodes && found(e.name, e.about))
-        .map(|e| {
-            tile(e.name, e.about, tint, move |_| {
-                document.replace((e.model)(), None);
-            })
-        });
-    group(WHOLE, icons::GROUND, tint, examples.collect());
     if out.is_empty() {
-        out.push(nothing(sizes));
+        out.push(nothing(sizes.section));
     }
     Flex::column().cross_align(Align::Fill).with(out)
 }
@@ -180,9 +194,9 @@ fn grid(tiles: Vec<Element>) -> Element {
     out.build()
 }
 
-fn nothing(sizes: Sizes) -> Element {
+pub fn nothing(height: f32) -> Element {
     Pins::layout()
-        .height(sizes.section)
+        .height(height)
         .at(
             |r| r,
             Paint::with(|pen| {

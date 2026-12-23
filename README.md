@@ -14,7 +14,9 @@ It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework
 
 ## What it does
 
-- **Fourteen kinds of generators** that grow on each other, with 50 presets and fifteen example plants: branches, vines, fronds, leaves and blobs; canopies, which make one chunky crown of a whole branch; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **Fourteen kinds of generators** that grow on each other, with 50 presets: branches, vines, fronds, leaves and blobs; canopies, which make one chunky crown of a whole branch; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **49 plants to start from**, as pictures in the library: trees, conifers, palms and other exotic plants, bushes, grasses, flowers and stylized ones. All stay near or below 40,000 triangles at High.
+- **Every age and season.** Two rows of buttons turn any plant into a sapling, a young, an old, a dying or a dead one, and into spring, summer, autumn or winter, with snow if you like. Each can be exported.
 - **Limbs by hand.** Draw new limbs from the wood, bend them by their points, or choose many with a lasso and move, rotate, stretch, thicken or cut them together. A stamp puts hollows, burls, scars, mushrooms and broken stubs on the bark. A brush makes twigs and leaves denser, thinner, larger or smaller where you paint, colours them, and combs them. Twigs and leaves grow on it by themselves, and what was there stays.
 - **Three styles for every plant**: smooth, faceted for a low-poly look, or made of blocks for voxel worlds. One switch turns the same oak from one into the other.
 - **One model, five qualities.** Cinematic, High, Medium, Low and Billboard come from the same skeleton, so a plant keeps its shape. The oak has a million triangles for film and 16 as a billboard.
@@ -36,6 +38,7 @@ Needs a stable Rust toolchain, and on Linux `pkg-config` and the development fil
 cargo run --release
 cargo run --release -- --example Spruce
 cargo run --release -- my-tree.astree --export tree.glb --levels   # no window
+cargo run --release -- --example Oak --age 0.3 --season autumn --export young-oak.glb
 cargo run --release -- --help
 ```
 
@@ -47,7 +50,7 @@ cargo run --release -- --help
 
 | In the hierarchy | Input |
 |---|---|
-| Add a generator to the selected one | Click it in the library, where groups fold |
+| Add a generator to the selected one | Click it in the library under *Parts*, where groups fold |
 | Add one anywhere | Double-click empty canvas, or drop a link there |
 | Let a generator grow on another | Drag a link between them |
 

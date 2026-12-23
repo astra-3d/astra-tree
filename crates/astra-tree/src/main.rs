@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! astra-tree [MODEL.astree | --example NAME] [--quality NAME] [--seed N]
+//!            [--age 0.1..1.5] [--health 0..1] [--season NAME] [--snow 0..1]
 //!                                            open a window
 //! astra-tree … --export OUT.glb|OUT.obj [--levels]
 //!                                            write the plant without a window; --levels puts
@@ -21,7 +22,7 @@
 
 mod editor;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use astra::app::{AppOptions, WindowOptions};
@@ -36,6 +37,7 @@ use tree_export::Engine;
 use tree_mesh::Quality;
 use tree_model::Model;
 use tree_model::examples::EXAMPLES;
+use tree_model::{Life, Season};
 
 /// The font of Astra Tree, bundled so that it looks the same on every machine.
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/InterVariable.ttf");
@@ -60,6 +62,10 @@ fn background() -> Color {
 struct Args {
     file: Option<PathBuf>,
     example: Option<String>,
+    /// A folder for pictures of all examples, or of the one that is chosen.
+    portraits: Option<PathBuf>,
+    /// The age, the health and the season to show it in.
+    life: Life,
     quality: Quality,
     seed: Option<u32>,
     export: Option<PathBuf>,
@@ -82,6 +88,8 @@ fn parse_args() -> Result<Args, String> {
     let mut args = Args {
         file: None,
         example: None,
+        life: Life::default(),
+        portraits: None,
         quality: Quality::default(),
         seed: None,
         export: None,
@@ -101,6 +109,17 @@ fn parse_args() -> Result<Args, String> {
     while let Some(arg) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
+            "--portraits" => args.portraits = Some(PathBuf::from(value()?)),
+            "--age" => args.life.age = share(value()?, Life::AGES)?,
+            "--health" => args.life.health = share(value()?, (0., 1.))?,
+            "--snow" => args.life.snow = share(value()?, (0., 1.))?,
+            "--season" => {
+                let name = value()?;
+                let season = Season::ALL
+                    .into_iter()
+                    .find(|s| s.name().eq_ignore_ascii_case(&name));
+                args.life.season = season.ok_or("--season is spring, summer, autumn or winter")?;
+            }
             "--example" => args.example = Some(value()?),
             "--quality" => {
                 let v = value()?;
@@ -197,6 +216,8 @@ fn parse_args() -> Result<Args, String> {
             "--help" | "-h" => {
                 return Err(
                     "usage: astra-tree [MODEL.astree | --example NAME] [--quality NAME] [--seed N]
+       [--age 0.1..1.5] [--health 0..1] [--season NAME] [--snow 0..1]
+       [--portraits FOLDER [--example NAME,NAME]]
        [--export OUT.glb|OUT.obj [--levels]]
        [--for godot|unity|unreal --export FILE_IN_ITS_PROJECT] [--frames N | --idle SECONDS]
        [--screenshot PATH [--size WxH] [--scale S] [--click X,Y]... [--drag X,Y,X,Y]...
@@ -213,6 +234,12 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
+/// A number in a range.
+fn share(text: String, (from, to): (f32, f32)) -> Result<f32, String> {
+    let v = text.parse::<f32>().ok().filter(|v| (from..=to).contains(v));
+    v.ok_or(format!("{text} is not between {from} and {to}"))
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(args) => args,
@@ -221,11 +248,18 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(folder) = &args.portraits {
+        return ended(portraits(&args, folder));
+    }
     let result = model(&args).and_then(|model| match (&args.export, &args.screenshot) {
         (Some(path), _) => export(&args, &model, path),
         (_, Some(path)) => screenshot(&args, model, path),
         _ => windowed(&args, model),
     });
+    ended(result)
+}
+
+fn ended(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -248,6 +282,9 @@ fn model(args: &Args) -> Result<Model, String> {
         }
         _ => (EXAMPLES[0].model)(),
     };
+    if args.life != Life::default() {
+        model.life = args.life;
+    }
     if let Some(seed) = args.seed {
         model.seed = seed;
     }
@@ -337,7 +374,44 @@ fn windowed(args: &Args, model: Model) -> Result<(), String> {
     Ok(())
 }
 
-fn screenshot(args: &Args, model: Model, path: &PathBuf) -> Result<(), String> {
+fn write_png(path: &Path, (width, height): (u32, u32), pixels: &[u8]) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(pixels))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Writes the pictures that the library shows. `tools/prepare_portraits.py` makes them small.
+fn portraits(args: &Args, folder: &Path) -> Result<(), String> {
+    const SIDE: (u32, u32) = (512, 512);
+    let gpu = GpuContext::new_headless().map_err(|e| e.to_string())?;
+    let mut renderer = Renderer::new(&gpu, wgpu::TextureFormat::Rgba8Unorm);
+    let wanted = |name: &str| {
+        let chosen = args.example.as_ref();
+        chosen.is_none_or(|all| all.split(',').any(|n| n.eq_ignore_ascii_case(name)))
+    };
+    for example in EXAMPLES.iter().filter(|e| wanted(e.name)) {
+        let mut model = (example.model)();
+        model.life = args.life;
+        model.seed = args.seed.unwrap_or(model.seed);
+        let mut ui = Ui::with_theme(fonts(), theme(), editor::portrait(model, quality(args), 1.));
+        ui.set_size(Size::new(SIDE.0 as f32, SIDE.1 as f32));
+        let (list, _) = ui.frame(std::time::Duration::ZERO);
+        let (image, _) = renderer
+            .render_to_image(&gpu, list, SIDE.0, SIDE.1, 1., background())
+            .map_err(|e| e.to_string())?;
+        let file = example.name.to_lowercase().replace([' ', '-'], "_");
+        let path = folder.join(format!("{file}.png"));
+        write_png(&path, SIDE, &image.pixels)?;
+    }
+    Ok(())
+}
+
+fn screenshot(args: &Args, model: Model, path: &Path) -> Result<(), String> {
     let ((width, height), scale, clicks) = (args.size, args.scale, &args.clicks);
     let gpu = GpuContext::new_headless().map_err(|e| e.to_string())?;
     let mut renderer = Renderer::new(&gpu, wgpu::TextureFormat::Rgba8Unorm);
@@ -390,14 +464,7 @@ fn screenshot(args: &Args, model: Model, path: &PathBuf) -> Result<(), String> {
         .render_to_image(&gpu, list, width, height, scale, background())
         .map_err(|e| e.to_string())?;
 
-    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), image.width, image.height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .and_then(|mut w| w.write_image_data(&image.pixels))
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    write_png(path, (image.width, image.height), &image.pixels)?;
     println!(
         "wrote {} ({}x{}, {} shapes and glyphs, {} draw call) on {}",
         path.display(),

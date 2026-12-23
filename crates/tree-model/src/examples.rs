@@ -1,14 +1,54 @@
 //! Plants to start from. Each is made of the same few generators, with other settings.
 
+mod garden;
 mod pine;
 
 use crate::material::{Material, Step};
 use crate::{Curve, GeneratorId, Kind, Limb, Model, Value};
 
+/// Kinds of plants, as people look for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum Group {
+    Trees,
+    Conifers,
+    Exotic,
+    Bushes,
+    Grasses,
+    Flowers,
+    Stylized,
+}
+impl Group {
+    /// All of them, in the order of the library.
+    pub const ALL: [Self; 7] = [
+        Self::Trees,
+        Self::Conifers,
+        Self::Exotic,
+        Self::Bushes,
+        Self::Grasses,
+        Self::Flowers,
+        Self::Stylized,
+    ];
+    /// What the library calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Trees => "Trees",
+            Self::Conifers => "Conifers",
+            Self::Exotic => "Exotic",
+            Self::Bushes => "Bushes",
+            Self::Grasses => "Grasses",
+            Self::Flowers => "Flowers",
+            Self::Stylized => "Stylized",
+        }
+    }
+}
+
 /// A plant to start from.
 pub struct Example {
     /// Its name.
     pub name: &'static str,
+    /// Where people look for it.
+    pub group: Group,
     /// What it shows.
     pub about: &'static str,
     /// Makes it.
@@ -16,86 +56,300 @@ pub struct Example {
 }
 
 /// All examples.
-pub const EXAMPLES: [Example; 16] = [
+pub const EXAMPLES: [Example; 49] = [
     Example {
         name: "Oak",
+        group: Group::Trees,
         about: "An old tree, sculpted with its roots, knots and moss. Every leaf at Cinematic, 30,000 triangles for games at High.",
         model: oak,
     },
     Example {
         name: "Birch",
+        group: Group::Trees,
         about: "A slender trunk with hanging twigs.",
-        model: birch,
+        model: garden::birch,
     },
     Example {
         name: "Spruce",
+        group: Group::Conifers,
         about: "Whorls of boughs that become shorter towards the top.",
-        model: spruce,
+        model: garden::spruce,
     },
     Example {
         name: "Shrub",
+        group: Group::Bushes,
         about: "Many stems from one place.",
-        model: shrub,
+        model: garden::shrub,
     },
     Example {
         name: "Palm",
+        group: Group::Exotic,
         about: "Fronds with many leaflets on a ringed trunk.",
         model: palm,
     },
     Example {
         name: "Grass",
+        group: Group::Grasses,
         about: "A clump of single blades.",
         model: grass,
     },
     Example {
         name: "Ivy trunk",
+        group: Group::Trees,
         about: "A broken trunk with vines that carry leaves.",
         model: ivy,
     },
     Example {
         name: "Low-poly tree",
+        group: Group::Stylized,
         about: "Forks with faceted leaf clouds.",
         model: low_poly,
     },
     Example {
         name: "Chunky tree",
+        group: Group::Stylized,
         about: "A stout trunk with one crown in large faces, light above and dark below.",
         model: chunky,
     },
     Example {
         name: "Block oak",
+        group: Group::Stylized,
         about: "An old mossy tree of cubes with plates of leaves. Any plant can be made of them.",
         model: block_oak,
     },
     Example {
         name: "Toy pine",
+        group: Group::Stylized,
         about: "A stylized conifer made of cones.",
         model: toy_pine,
     },
     Example {
         name: "Game maple",
+        group: Group::Trees,
         about: "Every twig is a card, ready for a game.",
         model: game_maple,
     },
     Example {
         name: "Old stump",
+        group: Group::Trees,
         about: "Torn wood, moss, mushrooms and a hollow, among fallen leaves.",
         model: stump,
     },
     Example {
         name: "Sunflower",
+        group: Group::Flowers,
         about: "Petals and seeds on a zone, which side stems repeat.",
         model: sunflower,
     },
     Example {
         name: "Sakura",
+        group: Group::Trees,
         about: "An old cherry in blossom, leaning and twisted, for games at High.",
         model: sakura,
     },
     Example {
         name: "Pine",
+        group: Group::Conifers,
         about: "An old Scots pine, orange above and grey below, for games at High.",
         model: pine::pine,
+    },
+    Example {
+        name: "Red maple",
+        group: Group::Trees,
+        about: "A round crown in red, green in summer.",
+        model: garden::red_maple,
+    },
+    Example {
+        name: "Golden ash",
+        group: Group::Trees,
+        about: "A tall crown of narrow leaves in gold.",
+        model: garden::golden_ash,
+    },
+    Example {
+        name: "Beech",
+        group: Group::Trees,
+        about: "A wide dome on smooth grey bark.",
+        model: garden::beech,
+    },
+    Example {
+        name: "Linden",
+        group: Group::Trees,
+        about: "A dense crown that narrows towards the top.",
+        model: garden::linden,
+    },
+    Example {
+        name: "Poplar",
+        group: Group::Trees,
+        about: "A slender column, for avenues.",
+        model: garden::poplar,
+    },
+    Example {
+        name: "Weeping willow",
+        group: Group::Trees,
+        about: "Long whips with narrow leaves that hang to the ground.",
+        model: garden::willow,
+    },
+    Example {
+        name: "Acacia",
+        group: Group::Trees,
+        about: "A flat umbrella over a bent trunk, as in the savanna.",
+        model: garden::acacia,
+    },
+    Example {
+        name: "Olive",
+        group: Group::Trees,
+        about: "An old twisted trunk under silvery leaves, with fruit.",
+        model: garden::olive,
+    },
+    Example {
+        name: "Apple tree",
+        group: Group::Trees,
+        about: "A low round crown full of apples.",
+        model: garden::apple,
+    },
+    Example {
+        name: "Blue spruce",
+        group: Group::Conifers,
+        about: "An even cone of blue needles.",
+        model: garden::blue_spruce,
+    },
+    Example {
+        name: "Fir",
+        group: Group::Conifers,
+        about: "Tall and dark, with boughs that hang a little.",
+        model: garden::fir,
+    },
+    Example {
+        name: "Larch",
+        group: Group::Conifers,
+        about: "A conifer that turns gold and loses its needles.",
+        model: garden::larch,
+    },
+    Example {
+        name: "Cypress",
+        group: Group::Conifers,
+        about: "A narrow dark flame, as in the south.",
+        model: garden::cypress,
+    },
+    Example {
+        name: "Banana plant",
+        group: Group::Exotic,
+        about: "Broad torn leaves on soft stems.",
+        model: garden::banana,
+    },
+    Example {
+        name: "Bamboo",
+        group: Group::Exotic,
+        about: "A stand of jointed canes.",
+        model: garden::bamboo,
+    },
+    Example {
+        name: "Cactus",
+        group: Group::Exotic,
+        about: "A ribbed column with arms, thorns and blooms.",
+        model: garden::cactus,
+    },
+    Example {
+        name: "Agave",
+        group: Group::Exotic,
+        about: "A rosette of thick pointed leaves.",
+        model: garden::agave,
+    },
+    Example {
+        name: "Boxwood",
+        group: Group::Bushes,
+        about: "A dense evergreen ball.",
+        model: garden::boxwood,
+    },
+    Example {
+        name: "Hydrangea",
+        group: Group::Bushes,
+        about: "Large leaves under round heads of blue flowers.",
+        model: garden::hydrangea,
+    },
+    Example {
+        name: "Rose bush",
+        group: Group::Bushes,
+        about: "Red roses, petal by petal.",
+        model: garden::rose_bush,
+    },
+    Example {
+        name: "Berry bush",
+        group: Group::Bushes,
+        about: "Red berries among round leaves.",
+        model: garden::berry_bush,
+    },
+    Example {
+        name: "Juniper",
+        group: Group::Bushes,
+        about: "Low and wide, with blue-green needles.",
+        model: garden::juniper,
+    },
+    Example {
+        name: "Lavender",
+        group: Group::Bushes,
+        about: "Violet spikes over grey leaves.",
+        model: garden::lavender,
+    },
+    Example {
+        name: "Fern",
+        group: Group::Bushes,
+        about: "Arching fronds with young ones rolled up between them.",
+        model: garden::fern,
+    },
+    Example {
+        name: "Meadow grass",
+        group: Group::Grasses,
+        about: "Low grass with ripe stalks above it.",
+        model: garden::meadow,
+    },
+    Example {
+        name: "Wheat",
+        group: Group::Grasses,
+        about: "Ripe ears with beards.",
+        model: garden::wheat,
+    },
+    Example {
+        name: "Reeds",
+        group: Group::Grasses,
+        about: "Tall leaves with cattails, for the edge of water.",
+        model: garden::reeds,
+    },
+    Example {
+        name: "Pampas grass",
+        group: Group::Grasses,
+        about: "A fountain of leaves with pale plumes.",
+        model: garden::feather_grass,
+    },
+    Example {
+        name: "Daisies",
+        group: Group::Flowers,
+        about: "White petals around yellow hearts.",
+        model: garden::daisy,
+    },
+    Example {
+        name: "Poppies",
+        group: Group::Flowers,
+        about: "Red cups on thin stalks.",
+        model: garden::poppy,
+    },
+    Example {
+        name: "Tulips",
+        group: Group::Flowers,
+        about: "Closed cups over broad leaves, in spring.",
+        model: garden::tulip,
+    },
+    Example {
+        name: "Cornflowers",
+        group: Group::Flowers,
+        about: "Blue flowers with fringed petals.",
+        model: garden::cornflower,
+    },
+    Example {
+        name: "Foxglove",
+        group: Group::Flowers,
+        about: "Tall spikes of purple bells.",
+        model: garden::foxglove,
     },
 ];
 
@@ -238,7 +492,11 @@ fn stump() -> Model {
         &mut m,
         ("Fallen leaves", "Fallen leaves", area),
         &[("size", 0.1, 0.3), ("tones", 0.6, 0.)],
-        &[("outline", "oak"), ("color", "#a5672f")],
+        &[
+            ("outline", "oak"),
+            ("color", "#a5672f"),
+            ("cycle", "evergreen"),
+        ],
     );
     photo(&mut m, trunk, "furrowed", 0.5, Some(2.));
     photo(&mut m, roots, "furrowed", 0.5, Some(1.));
@@ -784,7 +1042,7 @@ fn game_maple() -> Model {
     let leaves = from_preset(
         &mut m,
         ("Maple leaves", "Leaves", twigs),
-        &[("interval", 0.1, 0.)],
+        &[("interval", 0.055, 0.), ("size", 0.17, 0.2)],
         &[("color", "#a8662c")],
     );
     photo(&mut m, trunk, "ridged", 0.4, Some(2.));
@@ -795,39 +1053,6 @@ fn game_maple() -> Model {
 
 /// A setting by its key: a number with a variance.
 type Numbers<'a> = &'a [(&'a str, f32, f32)];
-
-/// Adds a generator with settings, and curves over the parent.
-fn part(
-    model: &mut Model,
-    (kind, name, parent): (Kind, &str, GeneratorId),
-    mode: &str,
-    numbers: Numbers<'_>,
-    across: &[(&str, &[[f32; 2]])],
-) -> GeneratorId {
-    let id = model
-        .add(kind, name, parent)
-        .expect("examples are put together correctly");
-    let g = model.generator_mut(id).expect("just added");
-    g.set_choice("mode", mode);
-    for &(key, value, variance) in numbers {
-        g.set_number(key, value);
-        g.change(key, |s| s.variance = Some(variance));
-    }
-    for (key, points) in across {
-        g.change(key, |s| s.across = Curve::new(*points));
-    }
-    id
-}
-
-/// Sets what a generator chooses from lists, and its colours.
-fn choose(model: &mut Model, id: GeneratorId, choices: &[(&str, &str)]) {
-    let g = model
-        .generator_mut(id)
-        .expect("examples name their own parts");
-    for (key, name) in choices {
-        g.set_choice(key, name);
-    }
-}
 
 /// Gives a generator a texture, with this much of its own colour in it. Bark repeats this
 /// often around the base.
@@ -1013,6 +1238,7 @@ fn oak() -> Model {
         ],
         &[
             ("outline", "oak"),
+            ("autumn", "#a8682c"),
             ("texture", "oak"),
             ("color", "#4c6e2b"),
             ("mode", "interval"),
@@ -1651,6 +1877,7 @@ fn sakura() -> Model {
         &[
             ("style", "card"),
             ("texture", "blossom"),
+            ("cycle", "blossom"),
             ("mode", "interval"),
         ],
         &[],
@@ -1673,230 +1900,30 @@ fn sakura() -> Model {
         &[],
     );
     m.generator_mut(leaves).expect("just added").material = Some(young);
-    m
-}
-
-fn birch() -> Model {
-    use Kind::{Branch, Leaf};
-    let mut m = Model::new("Birch");
-    let root = m.root();
-    let trunk = part(
+    // After the blossoms.
+    grown(
         &mut m,
-        (Branch, "Trunk", root),
-        "count",
+        (Kind::Leaf, "Summer leaves", twigs),
         &[
-            ("angle", 2., 0.),
-            ("length", 14., 0.1),
-            ("radius", 0.17, 0.),
-            ("gnarl", 12., 0.),
-            ("gravity", -0.2, 0.),
-            ("flare", 0.4, 0.),
-            ("flare_height", 0.25, 0.),
-            ("sides", 16., 0.),
+            ("interval", 0.019, 0.),
+            ("first", 0.05, 0.),
+            ("angle", 58., 0.4),
+            ("size", 0.15, 0.25),
+            ("width", 0.5, 0.1),
+            ("droop", 22., 0.7),
+            ("tint", 0.85, 0.),
+            ("tones", 0.35, 0.),
+        ],
+        &[
+            ("texture", "toothed"),
+            ("color", "#4d7434"),
+            ("autumn", "#c4572b"),
+            ("cycle", "late"),
+            ("style", "card"),
+            ("mode", "interval"),
         ],
         &[],
     );
-    let boughs = part(
-        &mut m,
-        (Branch, "Boughs", trunk),
-        "interval",
-        &[
-            ("interval", 0.27, 0.),
-            ("first", 0.22, 0.),
-            ("angle", 46., 0.2),
-            ("length", 3.6, 0.25),
-            ("gravity", 0.06, 1.),
-            ("gnarl", 20., 0.),
-            ("radius", 0., 0.),
-            ("radius_share", 0.36, 0.),
-            ("sides", 7., 0.),
-        ],
-        &[("length", &[[0., 0.75], [0.25, 1.], [1., 0.18]])],
-    );
-    let twigs = part(
-        &mut m,
-        (Branch, "Hanging twigs", boughs),
-        "interval",
-        &[
-            ("interval", 0.1, 0.),
-            ("first", 0.2, 0.),
-            ("angle", 48., 0.3),
-            ("length", 1.25, 0.35),
-            ("gravity", 0.75, 0.25),
-            ("gnarl", 14., 0.),
-            ("radius", 0.005, 0.),
-            ("sides", 4., 0.),
-        ],
-        &[],
-    );
-    let leaves = part(
-        &mut m,
-        (Leaf, "Leaves", twigs),
-        "interval",
-        &[
-            ("interval", 0.045, 0.),
-            ("first", 0.1, 0.),
-            ("angle", 60., 0.3),
-            ("size", 0.085, 0.2),
-            ("width", 0.75, 0.1),
-            ("sky", 0.25, 0.),
-            ("droop", 30., 0.6),
-        ],
-        &[],
-    );
-    choose(&mut m, trunk, &[("color", "#d9d5cb")]);
-    choose(&mut m, boughs, &[("color", "#a39a8d")]);
-    choose(&mut m, twigs, &[("color", "#5b4336"), ("cards", "far")]);
-    choose(&mut m, leaves, &[("outline", "drop"), ("color", "#83a548")]);
-    photo(&mut m, trunk, "patchy", 0.6, Some(1.));
-    photo(&mut m, boughs, "smooth", 0.6, Some(1.));
-    photo(&mut m, leaves, "toothed", 0.9, None);
-    m
-}
-
-fn spruce() -> Model {
-    use Kind::{Branch, Leaf};
-    let mut m = Model::new("Spruce");
-    let root = m.root();
-    let trunk = part(
-        &mut m,
-        (Branch, "Trunk", root),
-        "count",
-        &[
-            ("angle", 0., 0.),
-            ("length", 13., 0.08),
-            ("radius", 0.2, 0.),
-            ("gnarl", 3., 0.),
-            ("flare", 0.45, 0.),
-            ("flare_height", 0.3, 0.),
-            ("sides", 14., 0.),
-        ],
-        &[],
-    );
-    let boughs = part(
-        &mut m,
-        (Branch, "Whorls", trunk),
-        "interval",
-        &[
-            ("interval", 0.36, 0.),
-            ("together", 6., 0.),
-            ("first", 0.09, 0.),
-            ("last", 0.985, 0.),
-            ("spiral", 31., 0.),
-            ("angle", 92., 0.08),
-            ("length", 2.9, 0.14),
-            ("gravity", 0.08, 0.6),
-            ("gnarl", 9., 0.),
-            ("radius", 0., 0.),
-            ("radius_share", 0.26, 0.),
-            ("sides", 5., 0.),
-        ],
-        &[
-            ("length", &[[0., 1.], [1., 0.07]]),
-            ("angle", &[[0., 1.], [1., 0.5]]),
-        ],
-    );
-    let twigs = part(
-        &mut m,
-        (Branch, "Twigs", boughs),
-        "interval",
-        &[
-            ("interval", 0.12, 0.),
-            ("together", 2., 0.),
-            ("spiral", 14., 0.),
-            ("first", 0.12, 0.),
-            ("angle", 52., 0.12),
-            ("length", 0.62, 0.2),
-            ("gravity", 0.12, 0.),
-            ("gnarl", 8., 0.),
-            ("radius", 0.004, 0.),
-            ("sides", 3., 0.),
-        ],
-        &[("length", &[[0., 0.8], [0.3, 1.], [1., 0.3]])],
-    );
-    let leaves = part(
-        &mut m,
-        (Leaf, "Needles", twigs),
-        "interval",
-        &[
-            ("interval", 0.026, 0.),
-            ("together", 3., 0.),
-            ("angle", 50., 0.2),
-            ("size", 0.065, 0.2),
-            ("width", 0.16, 0.),
-            ("fold", 0., 0.),
-            ("droop", 0., 0.),
-            ("sky", 0.2, 0.),
-            ("stalk", 0., 0.),
-        ],
-        &[],
-    );
-    choose(&mut m, trunk, &[("color", "#6d5546")]);
-    choose(&mut m, boughs, &[("color", "#69503f")]);
-    choose(&mut m, twigs, &[("color", "#6d543c"), ("cards", "far")]);
-    choose(
-        &mut m,
-        leaves,
-        &[("outline", "needle"), ("color", "#3d5f3a")],
-    );
-    photo(&mut m, trunk, "scaly", 0.4, Some(1.));
-    photo(&mut m, boughs, "scaly", 0.5, Some(1.));
-    m
-}
-
-fn shrub() -> Model {
-    use Kind::{Branch, Leaf};
-    let mut m = Model::new("Shrub");
-    let root = m.root();
-    let stems = part(
-        &mut m,
-        (Branch, "Stems", root),
-        "count",
-        &[
-            ("count", 11., 0.),
-            ("angle", 34., 0.6),
-            ("length", 1.7, 0.25),
-            ("radius", 0.022, 0.2),
-            ("gnarl", 28., 0.),
-            ("gravity", -0.1, 1.),
-            ("sides", 7., 0.),
-        ],
-        &[],
-    );
-    let twigs = part(
-        &mut m,
-        (Branch, "Twigs", stems),
-        "interval",
-        &[
-            ("interval", 0.09, 0.),
-            ("first", 0.2, 0.),
-            ("angle", 46., 0.25),
-            ("length", 0.55, 0.35),
-            ("gnarl", 24., 0.),
-            ("radius", 0.005, 0.),
-            ("sides", 4., 0.),
-        ],
-        &[("length", &[[0., 1.], [1., 0.45]])],
-    );
-    let leaves = part(
-        &mut m,
-        (Leaf, "Leaves", twigs),
-        "interval",
-        &[
-            ("interval", 0.036, 0.),
-            ("together", 2., 0.),
-            ("spiral", 90., 0.),
-            ("angle", 55., 0.2),
-            ("size", 0.062, 0.25),
-            ("width", 0.55, 0.1),
-            ("sky", 0.45, 0.),
-        ],
-        &[],
-    );
-    choose(&mut m, twigs, &[("cards", "far")]);
-    choose(&mut m, leaves, &[("color", "#6a9440")]);
-    photo(&mut m, stems, "smooth", 0.4, Some(1.));
-    photo(&mut m, leaves, "round", 0.6, None);
     m
 }
 

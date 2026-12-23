@@ -39,8 +39,20 @@ impl Eye {
         Self {
             yaw: 0.6,
             pitch: 0.12,
-            distance: radius * 1.18 / (FOV * 0.5).tan(),
-            target: low.midpoint(high),
+            distance: radius * 1.32 / (FOV * 0.5).tan(),
+            // A little higher in the view, as controls lie over its lower edge.
+            target: low.midpoint(high) - Vec3::Y * radius * 0.1,
+        }
+    }
+    /// The whole plant as large as a picture of this shape allows, width compared to height.
+    pub fn portrait(bounds: [[f32; 3]; 2], aspect: f32) -> Self {
+        let size = Vec3::from(bounds[1]) - Vec3::from(bounds[0]);
+        let wide = size.x.max(size.z) * 0.5 / aspect;
+        let radius = (size.y * 0.5).max(wide).max(0.02) + size.x.min(size.z) * 0.06;
+        Self {
+            distance: radius * 1.06 / (FOV * 0.5).tan() + size.x.max(size.z) * 0.3,
+            target: Vec3::from(bounds[0]).midpoint(Vec3::from(bounds[1])),
+            ..Self::framing(bounds)
         }
     }
     /// Right, up and forward.
@@ -147,6 +159,8 @@ pub struct Options {
     pub strength: Signal<f64>,
     /// Direction of the sun in degrees.
     pub sun: Signal<f64>,
+    /// A calm backdrop in place of the sky and the ground, for the pictures of the library.
+    pub portrait: Signal<bool>,
     pub tools: Tools,
     time: Signal<f32>,
 }
@@ -161,6 +175,7 @@ impl Options {
             wind: signal(false),
             strength: signal(0.5),
             sun: signal(75.),
+            portrait: signal(false),
             tools: Tools::new(),
             time: signal(0.),
         }
@@ -188,6 +203,7 @@ struct Scene {
     leaves: bool,
     shadows: bool,
     ground: bool,
+    portrait: bool,
 }
 impl PartialEq for Scene {
     fn eq(&self, o: &Self) -> bool {
@@ -199,7 +215,7 @@ impl PartialEq for Scene {
         let rest = |s: &Self| {
             (
                 (s.eye, s.sun, s.time, s.wind),
-                (s.marked, s.leaves, s.shadows, s.ground),
+                (s.marked, s.leaves, s.shadows, s.ground, s.portrait),
             )
         };
         same && rest(self) == rest(o)
@@ -237,6 +253,7 @@ pub fn viewer(document: Document, options: Options) -> Element {
                 leaves: o.leaves.get(),
                 shadows: o.shadows.get(),
                 ground: o.ground.get(),
+                portrait: o.portrait.get(),
             }
         },
         move |scene, frame| draw(&mut resources, scene, frame),
@@ -951,7 +968,11 @@ fn draw(resources: &mut Option<Resources>, scene: &Scene, frame: GpuFrame<'_>) {
             scene.time,
             scene.marked.map_or(-1., |i| i as f32),
             radius,
-            flag(scene.ground),
+            if scene.portrait {
+                2.
+            } else {
+                flag(scene.ground)
+            },
         ],
     };
     queue.write_buffer(&res.uniforms, 0, bytemuck::bytes_of(&uniforms));

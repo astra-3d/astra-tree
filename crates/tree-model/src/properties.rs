@@ -113,7 +113,12 @@ const MESH: &str = "Segments";
 const CARD: &str = "Cards";
 const WIND: &str = "Wind";
 const LOOK: &str = "Look";
+const YEAR: &str = "Seasons";
 
+/// Values of `cycle` for leaves, blobs and canopies: when in the year there are any.
+pub const CYCLES: &[&str] = &["leaf", "evergreen", "blossom", "late", "fruit", "straw"];
+/// The same for fronds, which are mostly grass.
+pub const BLADES: &[&str] = &["straw", "evergreen", "leaf"];
 /// Values of `mode`: as many as asked for, one group at every interval, or all at the tip.
 pub const MODES: &[&str] = &["count", "interval", "tip"];
 /// Values of `crown`: the outline that the ends of branches follow, from the lowest to the
@@ -1703,6 +1708,39 @@ const BLOB_LOOK: [Property; 4] = [
     ),
 ];
 
+/// What the seasons do to leaves, blossoms and fruit. Only seen in a certain season.
+const SEASONS: [Property; 3] = [
+    Property::of(
+        (YEAR, "cycle", "Cycle"),
+        Holds::Choice(CYCLES),
+        "When there are any. Leaves turn and fall, evergreens stay, blossoms are there in spring, late leaves come after them, fruit is there in summer and autumn, and straw dries but stays.",
+    ),
+    AUTUMN,
+    SUMMER,
+];
+/// The same for fronds.
+const BLADE_SEASONS: [Property; 3] = [
+    Property::of(
+        (YEAR, "cycle", "Cycle"),
+        Holds::Choice(BLADES),
+        "Straw dries in winter but stays, evergreens keep their colour, and leaves turn and fall.",
+    ),
+    AUTUMN,
+    SUMMER,
+];
+const AUTUMN: Property = Property::of(
+    (YEAR, "autumn", "Autumn colour"),
+    Holds::Color("#c9862c"),
+    "What leaves turn to before they fall.",
+);
+const SUMMER: Property = Property::of(
+    (YEAR, "summer", "Summer colour"),
+    Holds::Color("#55803a"),
+    "The colour in summer of leaves that are made in another one, as a red maple.",
+);
+/// The properties that show only in a certain [`Season`](crate::Season).
+pub const OF_THE_SEASON: &[&str] = &["cycle", "autumn", "summer"];
+
 /// The properties that change the surface of a plant only. Its skeleton stays the same.
 pub const OF_THE_SURFACE: &[&str] = &[
     "shading",
@@ -1772,22 +1810,22 @@ pub const OF_THE_SURFACE: &[&str] = &[
 
 /// Everything that can be set on a generator of this kind, in the order of the editor.
 pub fn properties(kind: Kind) -> impl Iterator<Item = &'static Property> + Clone {
-    let tables: [&'static [Property]; 4] = match kind {
-        Kind::Tree => [&TREE, &[], &[], &[]],
-        Kind::Branch => [&PLACEMENT, &ANGLE, &BRANCH, &BARK_LOOK],
-        Kind::Vine => [&VINE, &BARK_LOOK, &[], &[]],
-        Kind::Frond => [&FROND, &FROND_LOOK, &[], &[]],
-        Kind::Leaf => [&PLACEMENT, &ANGLE, &LEAF, &LEAF_LOOK],
-        Kind::Blob => [&PLACEMENT, &ANGLE, &BLOB, &BLOB_LOOK],
-        Kind::Canopy => [&CANOPY, &CANOPY_LOOK, &[], &[]],
-        Kind::Cap => [&CAP, &WOOD_LOOK, &[], &[]],
-        Kind::Knot => [&PLACEMENT, &KNOT, &KNOT_LOOK, &[]],
-        Kind::Shell => [&SHELL, &SHELL_LOOK, &[], &[]],
-        Kind::Fin => [&PLACEMENT, &FIN, &FIN_LOOK, &[]],
-        Kind::Zone => [&PLACEMENT, &ZONE, &[], &[]],
-        Kind::Mesh => [&PLACEMENT, &ANGLE, &OWN, &OWN_LOOK],
+    let tables: [&'static [Property]; 5] = match kind {
+        Kind::Tree => [&TREE, &[], &[], &[], &[]],
+        Kind::Branch => [&PLACEMENT, &ANGLE, &BRANCH, &BARK_LOOK, &[]],
+        Kind::Vine => [&VINE, &BARK_LOOK, &[], &[], &[]],
+        Kind::Frond => [&FROND, &FROND_LOOK, &BLADE_SEASONS, &[], &[]],
+        Kind::Leaf => [&PLACEMENT, &ANGLE, &LEAF, &LEAF_LOOK, &SEASONS],
+        Kind::Blob => [&PLACEMENT, &ANGLE, &BLOB, &BLOB_LOOK, &SEASONS],
+        Kind::Canopy => [&CANOPY, &CANOPY_LOOK, &SEASONS, &[], &[]],
+        Kind::Cap => [&CAP, &WOOD_LOOK, &[], &[], &[]],
+        Kind::Knot => [&PLACEMENT, &KNOT, &KNOT_LOOK, &[], &[]],
+        Kind::Shell => [&SHELL, &SHELL_LOOK, &[], &[], &[]],
+        Kind::Fin => [&PLACEMENT, &FIN, &FIN_LOOK, &[], &[]],
+        Kind::Zone => [&PLACEMENT, &ZONE, &[], &[], &[]],
+        Kind::Mesh => [&PLACEMENT, &ANGLE, &OWN, &OWN_LOOK, &[]],
         // It has a target instead of settings.
-        Kind::Reference => [&[]; 4],
+        Kind::Reference => [&[]; 5],
     };
     tables.into_iter().flatten()
 }

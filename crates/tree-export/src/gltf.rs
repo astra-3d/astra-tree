@@ -291,9 +291,18 @@ mod tests {
         (serde_json::from_slice(&file[20..20 + text]).unwrap(), data)
     }
 
+    /// With leaves that wear their photo themselves.
+    fn shrub() -> tree_model::Model {
+        let mut model = (EXAMPLES[3].model)();
+        let leaves = model.generators().last().unwrap().id;
+        let g = model.generator_mut(leaves).unwrap();
+        assert!(g.settings.remove("style").is_some());
+        model
+    }
+
     #[test]
     fn files_describe_what_they_hold() {
-        let model = (EXAMPLES[3].model)();
+        let model = shrub();
         let plant = grow(&model, Limits::default());
         let levels = Quality::LEVELS.map(|q| mesh(&model, &plant, q));
         let file = glb(&levels.each_ref(), "A \"shrub\"").unwrap();
@@ -336,7 +345,7 @@ mod tests {
         // Every level with cards brings a picture for their colour and one for their relief,
         // and all levels share those of the textures.
         let with_cards = levels.iter().filter(|m| m.atlas.is_some()).count();
-        assert!((1..4).contains(&with_cards));
+        assert!((1..5).contains(&with_cards), "{with_cards}");
         let used = materials(&levels.each_ref());
         let textures = used.iter().filter(|m| m.texture.is_some()).count();
         assert_eq!(textures, 2);
@@ -352,7 +361,7 @@ mod tests {
 
     #[test]
     fn one_quality_keeps_its_name() {
-        let model = (EXAMPLES[3].model)();
+        let model = shrub();
         let mesh = mesh(&model, &grow(&model, Limits::default()), Quality::High);
         let file = glb(&[&mesh], "Shrub").unwrap();
         let (json, _) = read(&file);

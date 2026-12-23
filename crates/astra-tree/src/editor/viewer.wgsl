@@ -404,6 +404,16 @@ fn behind(v: Back) -> Behind {
     let ray = normalize(far.xyz / far.w - scene.eye.xyz);
     let sky = mix(vec3(0.36, 0.4, 0.45), vec3(0.13, 0.19, 0.29), pow(max(ray.y, 0.), 0.55));
     let distance = -scene.eye.y / ray.y;
+    if scene.now.w == 2. {
+        let glow = exp(-dot(v.at, v.at) * 1.1);
+        var wall = mix(vec3(0.016, 0.021, 0.024), vec3(0.052, 0.064, 0.068), glow);
+        if ray.y < -1e-4 && distance > 0. {
+            let p = scene.eye.xyz + ray * distance;
+            let near = exp(-dot(p.xz, p.xz) / (scene.now.z * scene.now.z * 0.5));
+            wall *= mix(1., 0.45 + 0.55 * sunlit(p, vec3(0., 1., 0.)), near);
+        }
+        return Behind(shown(wall), 1.);
+    }
     if scene.now.w == 0. || ray.y >= -1e-4 || distance < 0. {
         return Behind(shown(sky), 1.);
     }

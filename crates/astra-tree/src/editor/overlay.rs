@@ -6,7 +6,7 @@ use super::hand::{self, Act, Tool, Tools};
 use super::parts::{Look, Paint, Pins, Press, button};
 use super::stamp::{self, Thing};
 use super::viewer::{self, Options};
-use super::{Panels, close_button, icons, strip_button};
+use super::{Panels, close_button, icons, life, strip_button};
 use astra::reactive::Signal;
 use astra::ui::{Element, EventCx};
 use astra::widgets::{ColorPicker, Icon, Slider};
@@ -578,6 +578,11 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
             .unlabelled(),
     );
     let nowhere = |r: Rect| Rect::from_xywh(r.x(), r.max.y, 0., 0.);
+    // The tools explain themselves in the same place, and show the plant as it was made.
+    layout = layout.at(
+        move |r| if t.on() { nowhere(r) } else { life::place(r) },
+        life::panel(document),
+    );
     for (i, thing) in Thing::ALL.into_iter().enumerate() {
         let texts = (thing.name(), thing.about(), thing.icon());
         layout = layout.at(

@@ -26,6 +26,7 @@
 mod curve;
 pub mod examples;
 mod form;
+pub mod life;
 mod limb;
 pub mod material;
 mod model;
@@ -37,6 +38,7 @@ mod touch;
 
 pub use curve::Curve;
 pub use form::{Form, MAX_FORM, Shared};
+pub use life::{Life, Season};
 pub use limb::{Limb, MAX_LIMBS};
 pub use model::{
     Generator, GeneratorId, Kind, MAX_GENERATORS, MAX_MATERIALS, Model, ModelError, Setting, Value,

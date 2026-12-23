@@ -1,6 +1,6 @@
 use crate::material::{Material, MaterialId};
 use crate::properties::{Holds, Property, parse_color, properties, property};
-use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared, Stamp, Touch};
+use crate::{Curve, Life, Limb, MAX_PICTURES, Picture, Shared, Stamp, Touch};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -354,6 +354,9 @@ pub struct Model {
     /// Another seed makes another plant of the same kind.
     #[serde(default)]
     pub seed: u32,
+    /// Its age, its health and the season it is seen in.
+    #[serde(default, skip_serializing_if = "is_normal")]
+    pub life: Life,
     /// The id for the next generator.
     next: u32,
     /// Parents come before their children.
@@ -361,6 +364,10 @@ pub struct Model {
     /// Surfaces that people made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     materials: Vec<Material>,
+}
+
+fn is_normal(life: &Life) -> bool {
+    *life == Life::default()
 }
 
 /// More than a model for people needs, and few enough to handle quickly.
@@ -427,6 +434,7 @@ impl Model {
             format: Self::VERSION,
             name: name.into(),
             seed: 1,
+            life: Life::default(),
             next: 1,
             generators: vec![tree],
             materials: Vec::new(),
@@ -733,6 +741,9 @@ impl Model {
         let wrong = |why| Err(ModelError::Hierarchy(why));
         if self.generators.first().is_none_or(|g| g.kind != Kind::Tree) {
             return wrong("it does not start with a tree");
+        }
+        if !self.life.is_sound() {
+            return wrong("its age, health or snow is out of range");
         }
         let mut seen = BTreeMap::new();
         if self.pictures().len() > MAX_PICTURES {

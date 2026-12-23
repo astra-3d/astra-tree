@@ -158,8 +158,11 @@ impl Field {
             {
                 return field.clone();
             }
+            // As the viewport shows it while there is a tool in the hand.
+            let mut made = (**model).clone();
+            made.life = tree_model::Life::default();
             let field = Rc::new(Self {
-                plant: grow(model, Limits::default()),
+                plant: grow(&made, Limits::default()),
                 scale: model.generators()[0].number("scale").max(1e-6),
             });
             *last = Some((model.clone(), field.clone()));
@@ -458,7 +461,11 @@ mod tests {
     #[test]
     fn the_brush_finds_twigs_and_leaves() {
         for (name, twigs, to) in [
-            ("Sakura", false, &["Blossoms", "Young leaves"][..]),
+            (
+                "Sakura",
+                false,
+                &["Blossoms", "Young leaves", "Summer leaves"][..],
+            ),
             ("Sakura", true, &["Twigs"]),
             ("Palm", true, &[]),
         ] {
@@ -470,7 +477,7 @@ mod tests {
         let m = example("Sakura");
         let blossoms = targets(&m, None, (false, true))[0];
         assert_eq!(targets(&m, Some(blossoms), (false, true)), [blossoms]);
-        assert_eq!(targets(&m, Some(m.root()), (false, true)).len(), 2);
+        assert_eq!(targets(&m, Some(m.root()), (false, true)).len(), 3);
         // Every example that has leaves can be brushed.
         for e in EXAMPLES {
             let m = (e.model)();

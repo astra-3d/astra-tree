@@ -217,6 +217,17 @@ Puts a model from an OBJ file on every place. The file becomes a part of the mod
 
 Preset: Own mesh.
 
+## Age and seasons
+
+The panel at the bottom of the viewport shows the plant at another time. Nothing in the hierarchy changes, so *Grown* and *As made* always bring back what you built.
+
+- **Age** goes from 10 % to 150 % of a grown plant. Young ones are smaller and slimmer, with fewer limbs, no roots that stand out, and leaves that are large for their size. Old ones have thicker trunks and gaps.
+- **Health** takes leaves away, lets them hang and turn brown, and greys the bark. At 0 a tree is dead wood; grass and flowers stay as straw.
+- **Season** follows two or three settings that leaves, fronds, blobs and canopies have in their group *Seasons*. *Cycle* says how they live through the year: *leaf* falls in winter, *evergreen* stays, *blossom* is there in spring, *late* comes after the blossoms, *fruit* from summer on, *straw* dries. *Autumn* and *Summer* are their colours then; summer only matters for leaves that are not green as made.
+- **Snow** lies on trunks and thick limbs, and whitens leaves.
+
+The model keeps the time that is chosen, and exports have it too. While you work with a tool in the viewport, it shows the plant as it was made, as that is what the tool changes.
+
 ## Recipes
 
 | Plant | Generators |

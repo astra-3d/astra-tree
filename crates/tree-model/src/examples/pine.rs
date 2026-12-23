@@ -551,6 +551,7 @@ pub fn pine() -> Model {
         &[
             ("style", "card"),
             ("texture", "needles"),
+            ("cycle", "evergreen"),
             ("mode", "interval"),
         ],
         &[],
