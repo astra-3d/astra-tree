@@ -4,7 +4,7 @@ As of 23 December 2026.
 
 ## Works
 
-- **Generators.** All fourteen kinds with every setting in [settings.md](settings.md), 49 presets, fourteen examples. Every plant can be smooth, faceted or made of cubes. Meshes from OBJ files.
+- **Generators.** All fourteen kinds with every setting in [settings.md](settings.md), 50 presets, fourteen examples. Every plant can be smooth, faceted or made of cubes. Meshes from OBJ files.
 - **Textures.** Six barks, moss and eight sets of leaves (colour, relief, holes), with a tint, in the viewport, in the pictures of cards and in both exports. Pictures of your own as PNG or JPEG.
 - **Editor.** Library with search and groups that fold; hierarchy with connecting, moving, copying, deleting, hiding and a picker; details with sliders, variance, curves, colours and reset; materials as nodes on a page of their own; undo for everything; a viewport with sun, shadows, ground, wind, and marking of what a generator made; tools to select many points or limbs, with a lasso too, and to draw, move, rotate, stretch, thicken, smooth, copy and cut them, and to roll them around themselves; a brush for the density, colour, size and direction of twigs and leaves; five qualities; open and save.
 - **Export.** glTF with one level or all four, with colours, light, wind, textures and the pictures of cards; OBJ with its materials and pictures. With and without a window.

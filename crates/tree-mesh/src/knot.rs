@@ -41,10 +41,11 @@ impl KnotMaker {
         }
     }
 
-    /// Adds a knot. `bark` is the colour of the branch, `wood` that of the middle.
+    /// Adds a knot. `bark` is the colour of the branch, `wood` that of the middle. Without a mesh
+    /// for the inside, the wood wears the picture of the bark.
     pub fn add(
         &self,
-        (out, inside): (&mut Mesh, &mut Mesh),
+        (out, inside): (&mut Mesh, Option<&mut Mesh>),
         (part, mark): (&Part, &Mark),
         skin: &Skin,
         (bark, wood): ([u8; 4], [u8; 4]),
@@ -106,21 +107,29 @@ impl KnotMaker {
             .collect();
         sheet(out, &rows, true, |_, _| true);
         let (floor, dome, dark) = match self.form {
-            Form::Hollow => (0.02, 0., 0.22),
+            Form::Hollow => (0.02, 0., 0.1),
             _ => (0.45, 0.2, 1.),
         };
-        let mut rows = vec![ring(INNER, self.rise * 0.75, wood)];
-        for t in steps((self.rings / 2).max(1)) {
+        // Dark where the collar lies over it, and uneven like old wood.
+        let shade = |row: Vec<Vertex>, i: usize, much: f32| -> Vec<Vertex> {
+            let tone = |side: usize| {
+                let at = Vec3::new((side % self.sides) as f32 * 0.7, i as f32 * 0.9, 3.);
+                much * (0.85 + 0.35 * noise(key ^ 2, at + Vec3::splat(64.)))
+            };
+            let row = row.into_iter().enumerate().map(|(side, mut v)| {
+                for c in &mut v.color[..3] {
+                    *c = (f32::from(*c) * tone(side)).clamp(0., 255.) as u8;
+                }
+                v
+            });
+            row.collect()
+        };
+        let mut rows = vec![shade(ring(INNER, self.rise * 0.75, wood), 0, 0.45)];
+        for (i, t) in steps((self.rings / 2).max(1)).enumerate() {
             let deep = 1. + (dark - 1.) * (0.6 + 0.4 * t);
-            let [r, g, b, a] = wood;
-            let color = [r, g, b].map(|c| (f32::from(c) * deep) as u8);
             let h = self.rise * (floor + dome * smooth(t));
-            rows.push(ring(
-                INNER * 0.88 * (1. - t),
-                h,
-                [color[0], color[1], color[2], a],
-            ));
+            rows.push(shade(ring(INNER * 0.88 * (1. - t), h, wood), i + 1, deep));
         }
-        sheet(inside, &rows, true, |_, _| true);
+        sheet(inside.unwrap_or(out), &rows, true, |_, _| true);
     }
 }

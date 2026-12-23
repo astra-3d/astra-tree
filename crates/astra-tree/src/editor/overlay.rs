@@ -4,6 +4,7 @@ use super::design::{At, DOCK, Face, Pen};
 use super::document::Document;
 use super::hand::{self, Act, Tool, Tools};
 use super::parts::{Look, Paint, Pins, Press, button};
+use super::stamp::{self, Thing};
 use super::viewer::{self, Options};
 use super::{Panels, close_button, icons, strip_button};
 use astra::reactive::Signal;
@@ -62,6 +63,31 @@ fn row(r: Rect) -> Rect {
     let first = palette(r).0;
     let acts: f32 = (0..ACTS.len()).map(|i| act_width(r, i) + 2.).sum();
     Rect::from_xywh(first.max.x + 8., first.y(), acts + SOFT + 6., HEIGHT)
+}
+/// How wide a button for a stamp is, and the slider for their size after them.
+fn stamp_width(r: Rect, i: usize) -> f32 {
+    const WIDE: [f32; 6] = [62., 64., 78., 104., 62., 140.];
+    match (tight(r), i) {
+        (true, 5) => 74.,
+        (true, _) => 28.,
+        _ => WIDE[i],
+    }
+}
+/// The place of one of them, or of all.
+fn stamp_at(r: Rect, i: Option<usize>) -> Rect {
+    let first = palette(r).0;
+    let x = |i: usize| (0..i).map(|i| stamp_width(r, i) + 2.).sum::<f32>();
+    let (left, y) = (first.max.x + 8., first.y());
+    match i {
+        // With a gap before the slider, and its name if there is room.
+        Some(5) => {
+            let name = if tight(r) { 0. } else { 34. };
+            let wide = stamp_width(r, 5) - name;
+            Rect::from_xywh(left + 9. + x(5) + name, y + 3., wide, HEIGHT - 6.)
+        }
+        Some(i) => Rect::from_xywh(left + 3. + x(i), y + 3., stamp_width(r, i), HEIGHT - 6.),
+        None => Rect::from_xywh(left, y, x(6) + 10., HEIGHT),
+    }
 }
 /// The settings of the brush.
 #[derive(Clone, Copy, PartialEq)]
@@ -428,6 +454,13 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
                 frame(pen, palette(r).0);
                 if t.on() {
                     say(pen, r, &hand::hint(document, t));
+                    if t.tool.get() == Tool::Stamp {
+                        frame(pen, stamp_at(r, None));
+                        if !tight(r) {
+                            let (b, ink) = (stamp_at(r, Some(5)), pen.ink());
+                            pen.text(b.x() - 30., b.center().y, "Size", Face::Small, ink);
+                        }
+                    }
                     if t.tool.get() == Tool::Brush {
                         let mode = t.brush.mode.get();
                         frame(pen, brush_row(r, 0, mode));
@@ -545,6 +578,38 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
             .unlabelled(),
     );
     let nowhere = |r: Rect| Rect::from_xywh(r.x(), r.max.y, 0., 0.);
+    for (i, thing) in Thing::ALL.into_iter().enumerate() {
+        let texts = (thing.name(), thing.about(), thing.icon());
+        layout = layout.at(
+            move |r| {
+                if t.tool.get() == Tool::Stamp {
+                    stamp_at(r, Some(i))
+                } else {
+                    nowhere(r)
+                }
+            },
+            sets(texts, t.stamps.thing, thing),
+        );
+    }
+    let sizes = stamp::SIZES.0..=stamp::SIZES.1;
+    layout = layout.at(
+        move |r| {
+            if t.tool.get() == Tool::Stamp {
+                stamp_at(r, Some(5))
+            } else {
+                nowhere(r)
+            }
+        },
+        Slider::new(
+            "Size compared to the branch ([ and ])",
+            t.stamps.size,
+            sizes,
+        )
+        .precision(0)
+        .step(1.)
+        .unit("%")
+        .unlabelled(),
+    );
     for of in Setting::all() {
         layout = layout.at(
             move |r| {

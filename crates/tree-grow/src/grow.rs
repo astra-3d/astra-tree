@@ -3,7 +3,7 @@ use crate::{Blob, Branch, Canopy, Frond, Item, Leaf, Mark, Part, Plant, Point, S
 use glam::{Quat, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use tree_model::{Curve, Effect, Generator, GeneratorId, Kind, Model, Touch};
+use tree_model::{Curve, Effect, Generator, GeneratorId, Kind, Model, Stamp, Touch};
 
 /// Where growing stops, as models can come from anyone and small numbers can ask for billions
 /// of leaves.
@@ -202,6 +202,9 @@ pub fn grow(model: &Model, limits: Limits) -> Plant {
                     Kind::Shell | Kind::Canopy => cover(&mut plant, g, &stage, &hosts, limits),
                     Kind::Cap => close(&mut plant, g, &stage, &hosts, limits),
                     _ => populate(&mut plant, g, &stage, &hosts, limits),
+                }
+                if repeat == 0 && job.salt.is_none() && !g.stamped.is_empty() {
+                    stamp(&mut plant, g, &stage, &hosts, limits);
                 }
                 if repeat < repeats {
                     hosts = self::hosts(&plant, from..plant.parts.len());
@@ -469,28 +472,7 @@ impl Brushed {
         }
         let (size, comb) = (self.size(base), self.comb(base));
         if size != 1. {
-            let away = |p: &mut Vec3| *p = base + (*p - base) * size;
-            match shape {
-                Shape::Branch(b) => {
-                    b.length *= size;
-                    b.radius *= size;
-                    for p in &mut points[b.first as usize..] {
-                        away(&mut p.position);
-                        p.radius *= size;
-                    }
-                }
-                // It stays on the bark.
-                Shape::Leaf(l) => l.size *= size,
-                Shape::Blob(b) => {
-                    away(&mut b.position);
-                    b.size *= size;
-                }
-                Shape::Mesh(m) => {
-                    away(&mut m.position);
-                    m.size *= size;
-                }
-                _ => {}
-            }
+            enlarge(points, shape, base, size);
         }
         let much = comb.length().min(1.);
         if much < 1e-3 {
@@ -526,6 +508,87 @@ impl Brushed {
             Shape::Mesh(m) => lean(&mut m.rotation, &mut m.position),
             _ => {}
         }
+    }
+}
+
+/// Numbers of stamped parts start here, above all others.
+const STAMPS: u64 = 1 << 40;
+
+/// The key of a stamped part.
+pub fn stamped(g: &Generator, stamp: &Stamp) -> u64 {
+    child(child(stamp.on, name(g)), STAMPS + u64::from(stamp.number))
+}
+
+/// Makes the parts that were put on certain places. Those whose branch is gone are left out.
+fn stamp(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
+    let maker = Maker::new(g, stage);
+    for s in &g.stamped {
+        if plant.is_full(limits) {
+            return;
+        }
+        let host = hosts.iter().find(|h| h.key == s.on && h.length > 0.);
+        let Some(host) = host else { continue };
+        let on = seat(plant, host, s.place);
+        let key = stamped(g, s);
+        let branch = g.kind == Kind::Branch;
+        let mut seat = Seat {
+            key,
+            within: s.place,
+            on,
+            // Branches lean to where their X axis is turned from.
+            around: s.around + if branch { FRAC_PI_2 } else { 0. },
+            phase: host.phase,
+        };
+        if seat.on.swing < (seat.on.radius * 0.5).min(0.02) {
+            seat.on.swing = 0.;
+            seat.phase = share(key, salt("wind"));
+        }
+        let mut shape = maker.make(&mut plant.points, &seat, host);
+        match &mut shape {
+            Shape::Knot(m) | Shape::Fin(m) => {
+                let width = s.size.min(on.radius * 2.);
+                m.size *= width / m.size.x.max(1e-6);
+            }
+            Shape::Branch(b) => {
+                let size = s.size * 0.5 / b.radius;
+                enlarge(&mut plant.points, &mut shape, on.position, size);
+            }
+            _ => {}
+        }
+        plant.parts.push(Part {
+            generator: stage.index,
+            parent: host.part,
+            key,
+            place: s.place,
+            phase: seat.phase,
+            shape,
+        });
+    }
+}
+
+/// Makes a part that starts at `base` larger. Its points are the last ones.
+fn enlarge(points: &mut [Point], shape: &mut Shape, base: Vec3, size: f32) {
+    let away = |p: &mut Vec3| *p = base + (*p - base) * size;
+    match shape {
+        Shape::Branch(b) => {
+            b.length *= size;
+            b.radius *= size;
+            for p in &mut points[b.first as usize..] {
+                away(&mut p.position);
+                p.radius *= size;
+            }
+        }
+        // It stays on the bark.
+        Shape::Leaf(l) => l.size *= size,
+        Shape::Blob(b) => {
+            away(&mut b.position);
+            b.size *= size;
+        }
+        Shape::Mesh(m) => {
+            away(&mut m.position);
+            m.size *= size;
+        }
+        _ => {}
     }
 }
 
@@ -2048,5 +2111,62 @@ mod tests {
             assert_eq!(new.parts[i].key, part.key);
         }
         assert!(seen > 3, "{seen}");
+    }
+
+    #[test]
+    fn stamps_are_where_they_were_put() {
+        let (mut m, [trunk, _, _]) = example();
+        let before = plant(&m);
+        let host = before.parts[0];
+        let put = |number, place, around: f32, size| Stamp {
+            on: host.key,
+            number,
+            place,
+            around,
+            size,
+        };
+        let mut ids = Vec::new();
+        for (kind, name) in [(Kind::Knot, "Knots"), (Kind::Branch, "Stubs")] {
+            let id = m.add(kind, name, trunk).unwrap();
+            let g = m.generator_mut(id).unwrap();
+            g.set_number("count", 0.);
+            g.stamped = vec![put(0, 0.3, 1., 0.05), put(1, 0.6, -2., 0.08)];
+            ids.push(id);
+        }
+        assert_eq!(Model::from_json(&m.to_json()).unwrap(), m);
+        let after = plant(&m);
+        assert_eq!(after.parts.len(), before.parts.len() + 4);
+        for id in ids {
+            let g = m.generator(id).unwrap();
+            for s in &g.stamped {
+                let part = after.parts.iter().find(|p| p.key == stamped(g, s)).unwrap();
+                assert_eq!((part.parent, part.place), (Some(0), s.place));
+                let on = after.sample(&after.parts[0], s.place).unwrap();
+                let out = Vec3::new(s.around.cos(), s.around.sin(), 0.);
+                match part.shape {
+                    Shape::Knot(k) => {
+                        assert_eq!(k.around, s.around);
+                        assert!((k.size.x - s.size).abs() < 1e-5);
+                    }
+                    Shape::Branch(b) => {
+                        assert!((b.radius - s.size * 0.5).abs() < 1e-5);
+                        let way = after.sample(part, 0.1).unwrap().position - on.position;
+                        let way = on.rotation.conjugate() * way;
+                        let flat = Vec3::new(way.x, way.y, 0.).normalize();
+                        assert!(flat.dot(out) > 0.9, "{flat} {out}");
+                    }
+                    _ => panic!("nothing else was stamped"),
+                }
+            }
+        }
+        // Others stay where they are, and without the branch there are none.
+        let g = m.generator_mut(trunk).unwrap();
+        g.seed += 1;
+        assert_eq!(plant(&m).parts.len(), before.parts.len());
+        m.generator_mut(trunk).unwrap().seed -= 1;
+        let leaf = m.generators().iter().find(|g| g.kind == Kind::Leaf);
+        let leaf = leaf.unwrap().id;
+        m.generator_mut(leaf).unwrap().stamped = vec![put(0, 0.5, 0., 0.1)];
+        assert!(Model::from_json(&m.to_json()).is_err());
     }
 }

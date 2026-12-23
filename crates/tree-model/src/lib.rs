@@ -32,6 +32,7 @@ mod model;
 mod picture;
 pub mod presets;
 pub mod properties;
+mod stamp;
 mod touch;
 
 pub use curve::Curve;
@@ -41,4 +42,5 @@ pub use model::{
     Generator, GeneratorId, Kind, MAX_GENERATORS, MAX_MATERIALS, Model, ModelError, Setting, Value,
 };
 pub use picture::{MAX_PICTURES, Picture};
+pub use stamp::{MAX_STAMPS, Stamp};
 pub use touch::{Effect, MAX_TOUCHES, Touch};

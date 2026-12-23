@@ -260,6 +260,9 @@ fn sheet(
     if !g.brushed.is_empty() {
         out.push(brushed(document, g, sizes));
     }
+    if !g.stamped.is_empty() {
+        out.push(stamped(document, g, sizes));
+    }
     for (title, items) in sections {
         let shown = !folds.contains(title);
         out.push(fold(title, None, shown, folded, sizes.section));
@@ -338,6 +341,17 @@ fn brushed(document: Document, g: &Generator, sizes: Sizes) -> Element {
     let about = "The brush changed them in some places";
     let reset = move |_: &mut EventCx<'_>| super::brush::reset(document, Some(id));
     from_file("Brushed", about, name, reset, sizes)
+}
+/// How many were stamped, and a button that takes them away.
+fn stamped(document: Document, g: &Generator, sizes: Sizes) -> Element {
+    let id = g.id;
+    let name = match g.stamped.len() {
+        1 => "1 part. Click to remove".to_string(),
+        n => format!("{n} parts. Click to remove"),
+    };
+    let about = "Parts that were put on the bark by hand";
+    let reset = move |_: &mut EventCx<'_>| super::stamp::clear(document, id);
+    from_file("Stamped", about, name, reset, sizes)
 }
 /// A button with the name of a file, which asks for another.
 fn from_file(

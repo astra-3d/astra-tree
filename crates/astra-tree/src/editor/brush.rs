@@ -141,14 +141,14 @@ pub fn targets(
     }
 }
 
-/// What the brush can reach.
-struct Field {
-    plant: Plant,
-    scale: f32,
+/// The plant without a surface, which the brush and stamps can reach.
+pub struct Field {
+    pub plant: Plant,
+    pub scale: f32,
 }
 impl Field {
     /// Kept until something else is asked for, as the pointer asks with every move.
-    fn of(model: &Rc<Model>) -> Rc<Self> {
+    pub fn of(model: &Rc<Model>) -> Rc<Self> {
         thread_local! {
             static LAST: RefCell<Option<(Rc<Model>, Rc<Field>)>> = const { RefCell::new(None) };
         }

@@ -165,6 +165,8 @@ struct Under {
     part: u32,
     skin: Skin,
     color: [u8; 4],
+    /// It has a picture of bark.
+    dressed: bool,
 }
 /// Pictures of layered bark that the branches of a generator share, by its place in the model.
 type Strips = BTreeMap<u32, (Photo, [f32; 3])>;
@@ -348,6 +350,7 @@ impl<'a> Builder<'a> {
             part: index,
             skin,
             color: bark.color(&Paint::new(g), on.key),
+            dressed: painted(g) || g.texture().is_some(),
         });
     }
     /// The form of a sculpted trunk, with its knots.
@@ -492,7 +495,8 @@ impl<'a> Builder<'a> {
             (Maker::Knot(maker), Shape::Knot(mark)) => {
                 if let Some(under) = &self.under {
                     let colors = (under.color, self.paint.tint(part.key));
-                    maker.add((out, &mut self.wood), (part, &mark), &under.skin, colors);
+                    let wood = (!under.dressed).then_some(&mut self.wood);
+                    maker.add((out, wood), (part, &mark), &under.skin, colors);
                 }
             }
             (Maker::Shell(maker), Shape::Shell(range)) => {
@@ -527,6 +531,51 @@ fn sculpted(generators: &[Generator], plant: &Plant, index: usize) -> bool {
         && g.kind == Kind::Branch
         && Form::wanted(g)
         && earlier != Some(part.generator)
+}
+
+/// The place on the bark of a branch that is closest to `p`: along it from 0 to 1, and around
+/// it in radians, as marks on it are given.
+pub fn locate(
+    model: &Model,
+    plant: &Plant,
+    index: usize,
+    p: Vec3,
+    quality: Quality,
+) -> Option<(f32, f32)> {
+    let part = plant.parts.get(index)?;
+    let Shape::Branch(branch) = part.shape else {
+        return None;
+    };
+    let g = &model.generators()[part.generator as usize];
+    let spine = plant.spine(part);
+    let mut skin = Skin::new(&Bark::new(g, quality), &branch, spine);
+    if sculpted(model.generators(), plant, index) {
+        skin = skin.on(Form::new(g, part.key, (&branch, spine), quality));
+    }
+    let gap = |i: &usize| spine[*i].position.distance_squared(p);
+    let near = (0..spine.len()).min_by(|a, b| gap(a).total_cmp(&gap(b)))?;
+    let on = &spine[near];
+    let off = on.rotation.conjugate() * (p - on.position);
+    let last = (spine.len() - 1) as f32;
+    let mut best = (near as f32 / last, libm::atan2f(off.y, off.x));
+    let far = |(place, angle): (f32, f32)| skin.at(place, angle).position.distance_squared(p);
+    let mut least = far(best);
+    let (mut along, mut turn) = (1. / last, 0.4);
+    // Each time a smaller step to all sides, for as long as that comes closer.
+    for _ in 0..16 {
+        for _ in 0..8 {
+            let around = [(along, 0.), (-along, 0.), (0., turn), (0., -turn)];
+            let tries = around.map(|by| ((best.0 + by.0).clamp(0., 1.), best.1 + by.1));
+            let next = tries.map(|at| (far(at), at));
+            let next = next.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+            if next.0 >= least {
+                break;
+            }
+            (least, best) = next;
+        }
+        (along, turn) = (along * 0.5, turn * 0.5);
+    }
+    Some((best.0, libm::remainderf(best.1, std::f32::consts::TAU)))
 }
 
 /// What parts are made of when they are no cards.
@@ -1330,5 +1379,45 @@ mod tests {
             s.spawn(|| check("Oak"));
             check("Sakura");
         });
+    }
+
+    /// Whoever clicks on a trunk gets the place that they clicked, also at its wide foot.
+    #[test]
+    fn places_on_bark_are_found() {
+        for name in ["Sakura", "Birch"] {
+            let example = EXAMPLES.iter().find(|e| e.name == name).unwrap();
+            let model = (example.model)();
+            let plant = grow(&model, Limits::default());
+            let mesh = super::finished(&model, &plant, Quality::High, true);
+            let bark = mesh.sections.iter().find(|s| s.generator == 1).unwrap();
+            assert_eq!(plant.parts[0].generator, 1);
+            let high = mesh.bounds[1][1];
+            let mut seen = 0;
+            for t in mesh.indices[bark.range()]
+                .chunks(3)
+                .step_by(bark.range().len() / 3 / 90 + 1)
+            {
+                let [a, b, c] = corners(&mesh, t);
+                let p = (a + b + c) / 3.;
+                if p.y < 0.1 || p.y > high * 0.5 {
+                    continue;
+                }
+                let (place, around) = locate(&model, &plant, 0, p, Quality::High).unwrap();
+                let g = &model.generators()[1];
+                let Shape::Branch(branch) = plant.parts[0].shape else {
+                    panic!("it is a trunk");
+                };
+                let spine = plant.spine(&plant.parts[0]);
+                let mut skin = Skin::new(&Bark::new(g, Quality::High), &branch, spine);
+                if sculpted(model.generators(), &plant, 0) {
+                    let key = plant.parts[0].key;
+                    skin = skin.on(Form::new(g, key, (&branch, spine), Quality::High));
+                }
+                let gap = skin.at(place, around).position.distance(p);
+                assert!(gap < 0.08, "{name}: {gap} at {p}");
+                seen += 1;
+            }
+            assert!(seen > 5, "{name}: {seen}");
+        }
     }
 }

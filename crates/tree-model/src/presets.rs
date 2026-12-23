@@ -41,7 +41,7 @@ pub fn preset(name: &str) -> Option<&'static Preset> {
 }
 
 /// All presets, from the ground up. Numbers are a key, a value and a variance.
-pub const PRESETS: [Preset; 49] = [
+pub const PRESETS: [Preset; 50] = [
     Preset {
         name: "Trunk",
         about: "One upright stem with a flared foot.",
@@ -179,6 +179,29 @@ pub const PRESETS: [Preset; 49] = [
             ("length", 1.8, 0.25),
             ("radius", 0., 0.),
             ("radius_share", 0.75, 0.),
+        ],
+        across: &[],
+        along: &[],
+    },
+    Preset {
+        name: "Broken branches",
+        about: "Short stubs of branches that a storm took.",
+        kind: Kind::Branch,
+        choices: &[],
+        numbers: &[
+            ("count", 3., 0.),
+            ("first", 0.3, 0.),
+            ("last", 0.8, 0.),
+            ("angle", 62., 0.25),
+            ("length", 0.9, 0.3),
+            ("radius", 0.06, 0.2),
+            ("gnarl", 14., 0.),
+            ("bends", 2., 0.),
+            ("gravity", -0.05, 0.),
+            ("flare", 0.9, 0.),
+            ("flare_height", 0.12, 0.),
+            ("broken", 1., 0.),
+            ("broken_at", 0.45, 0.35),
         ],
         across: &[],
         along: &[],
@@ -691,7 +714,7 @@ pub const PRESETS: [Preset; 49] = [
         name: "Shelf mushrooms",
         about: "Level half discs, in rows up the trunk.",
         kind: Kind::Fin,
-        choices: &[],
+        choices: &[("color", "#6b5140"), ("under", "#a8987c")],
         numbers: &[
             ("count", 9.0, 0.0),
             ("first", 0.1, 0.0),
@@ -699,6 +722,7 @@ pub const PRESETS: [Preset; 49] = [
             ("spiral", 24.0, 0.6),
             ("size", 0.1, 0.5),
             ("size_share", 0.35, 0.0),
+            ("rings", 9.0, 0.0),
         ],
         across: &[],
         along: &[],

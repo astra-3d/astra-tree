@@ -73,3 +73,6 @@
 | 2026-12-23 | B is the brush and P draws. | As in programs for pictures. |
 | 2026-12-23 | The brush also changes colour, size and direction, with dabs of the same kind. | One tool to learn, and one list in the file. |
 | 2026-12-23 | Coloured leaves on cards use a picture without a colour, and get theirs from the corners. | Corners can only darken a picture, so pink blossoms could not become yellow. A picture for each colour would take room from the others. |
+| 2026-12-23 | Stamps are ordinary knots, fins and branches with a fixed place, in generators of their own. | They have all settings, wind, levels and export already, and changing them does not touch those that grow by chance. |
+| 2026-12-23 | Burls on sculpted trunks are covered with bark. The knots of the oak are scars now. | A burl looked like a hole. |
+| 2026-12-23 | Wood within knots on limbs wears the bark of the limb, darkened. | A plain colour looked like a button that was glued on. |

@@ -22,7 +22,7 @@ pub mod trace;
 use std::collections::BTreeMap;
 
 pub use glam::{Mat3, Quat, Vec2, Vec3};
-pub use grow::{Limits, grow};
+pub use grow::{Limits, grow, stamped};
 
 /// A plant before it has a surface.
 #[derive(Clone, Debug, Default, PartialEq)]

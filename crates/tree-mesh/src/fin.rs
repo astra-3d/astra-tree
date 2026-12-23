@@ -103,8 +103,11 @@ impl FinMaker {
         let height = if under { -0.3 * body } else { body }
             - libm::sinf(self.curl) * mark.size.y * v * v
             + self.lumps * 0.15 * width * wave * v * v;
-        // Rings of growth, darker towards the root.
-        let ring = 0.8 + 0.2 * v + 0.1 * noise(key, Vec3::new(v * 9., 0., 9.));
+        // Rings of growth from a dark root to a pale rim, a little uneven around it.
+        let year = noise(key, Vec3::new(v * 9. + 0.5 * wave, 0., 9.));
+        let pale = ((v - 0.86) / 0.14).clamp(0., 1.);
+        let ring = 0.42 + 0.4 * v + 0.45 * year + 0.75 * pale;
+        let ring = ring.max(0.25);
         let [red, green, blue, a] = color;
         let shade = |x: u8| (f32::from(x) * if under { 1. } else { ring }).min(255.) as u8;
         Vertex {

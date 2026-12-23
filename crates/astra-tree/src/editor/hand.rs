@@ -3,6 +3,7 @@ use super::brush::{Brush, COMES, GOES, Mode, Stroke};
 use super::document::Document;
 use super::icons;
 use super::parts::Paint;
+use super::stamp::{self, Stamps};
 use super::strokes::{
     Board, Change, Pad, Picks, Wood, anywhere, bearer, has_leaves, single, whole,
 };
@@ -36,9 +37,10 @@ pub enum Tool {
     Thick,
     Cut,
     Brush,
+    Stamp,
 }
 impl Tool {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::View,
         Self::Select,
         Self::Lasso,
@@ -49,6 +51,7 @@ impl Tool {
         Self::Thick,
         Self::Cut,
         Self::Brush,
+        Self::Stamp,
     ];
     /// Its name with its key.
     pub fn name(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Tool {
             Self::Thick => "Thickness (T)",
             Self::Cut => "Cut (C)",
             Self::Brush => "Brush for twigs and leaves (B)",
+            Self::Stamp => "Stamp on bark (K)",
         }
     }
     fn key(self) -> &'static str {
@@ -77,6 +81,7 @@ impl Tool {
             Self::Thick => "t",
             Self::Cut => "c",
             Self::Brush => "b",
+            Self::Stamp => "k",
         }
     }
     pub fn icon(self) -> Icon {
@@ -91,11 +96,15 @@ impl Tool {
             Self::Thick => icons::THICKNESS,
             Self::Cut => icons::SCISSORS,
             Self::Brush => icons::BRUSH,
+            Self::Stamp => icons::STAMP,
         }
     }
     /// Whether the points of limbs are shown that are not chosen, to choose among them.
     fn shows(self, board: &Board) -> bool {
-        !matches!(self, Self::View | Self::Draw | Self::Cut | Self::Brush) && !board.is_crowded()
+        !matches!(
+            self,
+            Self::View | Self::Draw | Self::Cut | Self::Brush | Self::Stamp
+        ) && !board.is_crowded()
     }
 }
 
@@ -107,6 +116,8 @@ pub struct Tools {
     pub reach: Signal<f64>,
     /// How the brush is set.
     pub brush: Brush,
+    /// How stamps are set.
+    pub stamps: Stamps,
     /// What is chosen, of the limbs of a generator.
     picks: Signal<Option<(tree_model::GeneratorId, Picks)>>,
     /// The limb under the pointer.
@@ -126,6 +137,7 @@ impl Tools {
             tool: signal(Tool::View),
             reach: signal(25.),
             brush: Brush::new(),
+            stamps: Stamps::new(),
             picks: signal(None),
             hovered: signal(None),
             line: signal(Rc::default()),
@@ -143,7 +155,9 @@ impl Tools {
             self.tool.set_if_changed(tool);
             self.hovered.set_if_changed(None);
             self.brush.at.set_if_changed(None);
-            if matches!(tool, Tool::View | Tool::Brush) {
+            self.stamps.at.set_if_changed(None);
+            self.stamps.chosen.set_if_changed(None);
+            if matches!(tool, Tool::View | Tool::Brush | Tool::Stamp) {
                 self.picks.set_if_changed(None);
             }
         });
@@ -211,6 +225,8 @@ enum Drag {
     Region(Point, bool),
     Work(Box<Work>),
     Paint(Box<Stroke>),
+    /// A stamp that was pressed there, and whether it has moved.
+    Stamp(Point, bool),
 }
 
 /// The pointer while it holds a tool.
@@ -235,6 +251,11 @@ impl Hand {
         let lens = Lens::new(eye, cx.rect());
         if t.tool.get_untracked() == Tool::Brush
             && let Some(used) = self.paint((document, options), &lens, cx, event)
+        {
+            return used;
+        }
+        if t.tool.get_untracked() == Tool::Stamp
+            && let Some(used) = self.stamp((document, options), &lens, cx, event)
         {
             return used;
         }
@@ -324,6 +345,68 @@ impl Hand {
             _ => None,
         }
     }
+    /// The same for stamps.
+    fn stamp(
+        &mut self,
+        (document, options): (Document, Options),
+        lens: &Lens,
+        cx: &mut EventCx<'_>,
+        event: &Event,
+    ) -> Option<bool> {
+        let t = options.tools;
+        match event {
+            Event::PointerDown {
+                position,
+                button: PointerButton::Primary,
+                ..
+            } => {
+                let Some(spot) = stamp::under(document, lens, *position) else {
+                    t.stamps.chosen.set_if_changed(None);
+                    return Some(false);
+                };
+                let eye = untrack(|| options.eye(document));
+                options.eye.set_if_changed(Some(eye));
+                let holds = stamp::press((document, t), &spot, cx.modifiers().alt);
+                self.drag = holds.then_some(Drag::Stamp(*position, false));
+                Some(true)
+            }
+            Event::PointerMove { position } => {
+                let spot = stamp::under(document, lens, *position);
+                t.stamps.at.set_if_changed(spot);
+                cx.set_cursor(if spot.is_some() {
+                    CursorIcon::Crosshair
+                } else {
+                    CursorIcon::Default
+                });
+                if let Some(Drag::Stamp(from, moved)) = &mut self.drag {
+                    *moved |= apart(*from, *position) >= STILL;
+                    return Some(true);
+                }
+                Some(false)
+            }
+            Event::PointerLeave => {
+                t.stamps.at.set_if_changed(None);
+                Some(false)
+            }
+            Event::PointerUp {
+                button: PointerButton::Primary,
+                position,
+                ..
+            } => {
+                let Some(Drag::Stamp(_, moved)) = self.drag.take() else {
+                    return Some(false);
+                };
+                if let (true, Some(of)) = (moved, t.stamps.chosen.get_untracked())
+                    && let Some(spot) = stamp::under(document, lens, *position)
+                {
+                    stamp::shift(document, of, &spot);
+                }
+                Some(true)
+            }
+            Event::PointerDown { .. } => Some(false),
+            _ => None,
+        }
+    }
     fn pressed(
         &mut self,
         (document, t): (Document, Tools),
@@ -361,7 +444,7 @@ impl Hand {
             i == 0 && board.ground && board.limbs[l].on.is_none() && picks.len() == 1
         };
         match tool {
-            Tool::View | Tool::Brush => return false,
+            Tool::View | Tool::Brush | Tool::Stamp => return false,
             Tool::Draw => {
                 if held.shift {
                     return false;
@@ -545,7 +628,7 @@ impl Hand {
                     t.region.set(Rc::new(line));
                 }
             }
-            Some(Drag::Paint(_)) => return true,
+            Some(Drag::Paint(_) | Drag::Stamp(..)) => return true,
             Some(Drag::Work(mut work)) => {
                 if work.last == work.from && apart(work.from, p) < STILL * 0.5 {
                     return true;
@@ -596,6 +679,7 @@ impl Hand {
                     t.pick(document, combined(old, found, held));
                 }
             }
+            Drag::Stamp(..) => {}
             Drag::Paint(_) => {
                 if let Some(draft) = t.draft.get_untracked() {
                     document.step(|m| {
@@ -853,7 +937,15 @@ pub fn key(document: Document, t: Tools, k: &KeyEvent, held: Modifiers) -> bool 
     }
     let on = untrack(|| t.on());
     let some = untrack(|| !t.picks(document).is_empty());
+    let stamp = t.stamps.chosen.get_untracked();
     match &k.key {
+        Key::Named(NamedKey::Escape) if stamp.is_some() => t.stamps.chosen.set(None),
+        Key::Named(NamedKey::Delete | NamedKey::Backspace) if stamp.is_some() => {
+            t.stamps.chosen.set(None);
+            if let Some(stamp) = stamp {
+                stamp::remove(document, stamp);
+            }
+        }
         Key::Named(NamedKey::Escape) if some => t.pick(document, Picks::new()),
         Key::Named(NamedKey::Escape) if on => t.take(Tool::View),
         Key::Named(NamedKey::Delete | NamedKey::Backspace) if some => {
@@ -872,6 +964,10 @@ pub fn key(document: Document, t: Tools, k: &KeyEvent, held: Modifiers) -> bool 
                     t.pick(document, all.collect());
                 }
                 ("d", true) if some => act(document, t, Act::Duplicate),
+                ("[", false) if t.tool.get_untracked() == Tool::Stamp => {
+                    t.stamps.resize(1. / 1.15);
+                }
+                ("]", false) if t.tool.get_untracked() == Tool::Stamp => t.stamps.resize(1.15),
                 ("[", false) if t.tool.get_untracked() == Tool::Brush => t.brush.resize(1. / 1.15),
                 ("]", false) if t.tool.get_untracked() == Tool::Brush => t.brush.resize(1.15),
                 ("x", false) if t.tool.get_untracked() == Tool::Brush => {
@@ -895,6 +991,9 @@ pub fn key(document: Document, t: Tools, k: &KeyEvent, held: Modifiers) -> bool 
 
 /// What to do next, for the line at the bottom.
 pub fn hint(document: Document, t: Tools) -> String {
+    if t.tool.get() == Tool::Stamp {
+        return "Click the bark to put one there  ·  Drag one to move it  ·  Delete or Alt and click takes it away  ·  [ and ] change the size".into();
+    }
     if t.tool.get() == Tool::Brush {
         let [first, second] = match t.brush.mode.get() {
             Mode::Density => ["more", "fewer"].map(|n| format!("for {n}")),
@@ -925,7 +1024,7 @@ pub fn hint(document: Document, t: Tools) -> String {
         (Pad::Ready(b), Tool::Draw) if b.limbs.is_empty() && b.ground => {
             "Drag upwards from the ground to draw a trunk"
         }
-        (_, Tool::View | Tool::Brush) => "",
+        (_, Tool::View | Tool::Brush | Tool::Stamp) => "",
         (_, Tool::Select) => {
             "Drag a point to bend, or a limb to move it  ·  Drag beside them to choose many  ·  Shift adds  ·  Right button turns the view"
         }
@@ -968,6 +1067,25 @@ pub fn overlay(document: Document, options: Options) -> Element {
         let lens = Lens::new(options.eye(document), r);
         let (calm, lit) = (pen.tones.accent_text, pen.tones.selection);
         let dark = Color::BLACK.with_alpha(0.65);
+        if t.tool.get() == Tool::Stamp {
+            let list = pen.cx.list();
+            list.push_clip(r);
+            let mut ring = |places: Vec<Vec3>, ink| {
+                let line: Vec<Point> = places.into_iter().filter_map(|p| lens.see(p)).collect();
+                list.polyline(&line, 4., dark);
+                list.polyline(&line, 2., ink);
+            };
+            if let Some(places) =
+                (t.stamps.chosen.get()).and_then(|of| stamp::ring_of(&document.model.get(), of))
+            {
+                ring(places, lit);
+            }
+            if let Some(spot) = t.stamps.at.get() {
+                ring(spot.ring(t.stamps.width(&spot)), Color::WHITE);
+            }
+            list.pop_clip();
+            return;
+        }
         if t.tool.get() == Tool::Brush {
             pen.cx.list().push_clip(r);
             for mark in t.brush.marks.get().iter() {

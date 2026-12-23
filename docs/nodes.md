@@ -79,6 +79,7 @@ The tools at the left of the viewport make and change them with the pointer:
 | Thickness | T | Drag to the right for thicker wood |
 | Cut | C | Click a limb to cut it off there, with all that is drawn beyond |
 | Brush | B | Paint density, colour, size or the way they grow on leaves and twigs, see below |
+| Stamp | K | Put a burl, scar, hollow, mushrooms or a broken stub on the bark, see below |
 
 Everything that is chosen is changed at once. With *Select* and *Lasso*, Shift adds to it, and Alt with a region takes away; `Cmd/Ctrl A` chooses all limbs of the generator. *Soft* says how far a limb bends around a point, in percent of its length; Alt moves the points alone. *Thinner*, *Thicker* (`-`, `+`), *Smooth*, *Duplicate* (`Cmd/Ctrl D`) and *Delete* are in the row above. Escape lets go of all, then of the tool. The second button turns the plant with every tool.
 
@@ -97,7 +98,9 @@ Colours are in the corners of the mesh, so glTF files have them; most programs d
 
 ![A side of Sakura in autumn, with the brush](images/brush.png)
 
-The tools work on the limbs of one generator. A click on a limb of another one goes there. With more than 300 points, only those of the chosen limbs are shown; a lasso reaches the others too.
+**Stamp.** Click any bark, whatever is selected: the ring shows where it goes and how wide it gets. *Size* (`[` and `]`) is in percent of the branch there. Drag one to move it along branches of the same generator; Delete, or Alt and a click, takes it away. Each kind has a generator of its own under that of the branch (*Placed hollows* and so on), made with the first one, so its form and colours can be changed in the details like those of any other. They are kept as places on their branch (`stamped`, up to 1,024 for each generator), and go along when it is bent or rolled; without that branch they are not there. On sculpted trunks burls, scars and hollows are part of the form.
+
+The other tools work on the limbs of one generator. A click on a limb of another one goes there. With more than 300 points, only those of the chosen limbs are shown; a lasso reaches the others too.
 
 Limbs that grew by chance are taken over with the first change, in the same places and with the same twigs. Limbs that grow on a bent one move with it, also those of other generators. At most 256 can be drawn for each generator, so this is for trunks and boughs, not for twigs. A new limb lies as far from the camera as the place it starts from; turn the plant to bend it in depth. *Drawn* in the details removes all of them, and limbs grow by chance again.
 

@@ -885,7 +885,7 @@ fn oak() -> Model {
             ("rise", 0.2, 0.),
             ("stretch", 1.15, 0.2),
         ],
-        &[("form", "burl"), ("mode", "count")],
+        &[("form", "scar"), ("mode", "count")],
         &[],
     );
     let boughs = grown(

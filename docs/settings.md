@@ -21,7 +21,7 @@ Every setting of every kind of generator. A test writes this file from `crates/t
 
 ## Branch
 
-In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fork, Twig cards, Fiddlehead, Stalks, Facing cards.
+In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fork, Broken branches, Twig cards, Fiddlehead, Stalks, Facing cards.
 
 | Section | Setting | In files | Default | Values | | What it does |
 |---|---|---|---|---|---|---|

@@ -35,7 +35,7 @@ mod shell;
 mod skin;
 
 pub use atlas::Atlas;
-pub use build::{MAX_VERTICES, mesh};
+pub use build::{MAX_VERTICES, locate, mesh};
 pub use preview::{Preview, previews};
 use tree_texture::Photo;
 

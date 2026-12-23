@@ -1,6 +1,6 @@
 use crate::material::{Material, MaterialId};
 use crate::properties::{Holds, Property, parse_color, properties, property};
-use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared, Touch};
+use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared, Stamp, Touch};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -40,6 +40,10 @@ pub enum Kind {
     Mesh,
 }
 impl Kind {
+    /// Whether its parts can be put on certain places.
+    pub fn is_stamped(self) -> bool {
+        matches!(self, Self::Branch | Self::Knot | Self::Fin)
+    }
     /// Every kind.
     pub const ALL: [Self; 14] = [
         Self::Tree,
@@ -207,6 +211,10 @@ pub struct Generator {
     /// Kinds that grow once on every parent have none of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub brushed: Vec<Touch>,
+    /// Parts that were put on certain places, beside those that grow by chance. Only for a
+    /// [`Kind::Branch`], [`Kind::Knot`] or [`Kind::Fin`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stamped: Vec<Stamp>,
     /// For branches and leaves, the surface that they wear in place of their texture. Leaves
     /// that are drawn have no picture to paint, and look as without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -408,6 +416,7 @@ impl Model {
             picture: None,
             drawn: Vec::new(),
             brushed: Vec::new(),
+            stamped: Vec::new(),
             material: None,
             seed: 0,
             hidden: false,
@@ -470,6 +479,7 @@ impl Model {
             picture: None,
             drawn: Vec::new(),
             brushed: Vec::new(),
+            stamped: Vec::new(),
             material: None,
             seed: id.0,
             hidden: false,
@@ -760,6 +770,10 @@ impl Model {
             }
             Limb::check(&g.drawn).or_else(wrong)?;
             Touch::check(&g.brushed).or_else(wrong)?;
+            if !g.stamped.is_empty() && !g.kind.is_stamped() {
+                return wrong("something else has stamps");
+            }
+            Stamp::check(&g.stamped).or_else(wrong)?;
             if let Some(picture) = &g.picture
                 && (g.takes_picture() != Some(picture.is_leaf()) || picture.photo().is_err())
             {

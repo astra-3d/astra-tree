@@ -59,6 +59,8 @@ struct Knot {
     rise: f32,
     /// How deep and dark its middle is, from 0 to 1.
     hole: f32,
+    /// Bark goes on over it, and no wood is seen.
+    whole: bool,
 }
 impl Knot {
     /// Where a place is, compared to the knot's own half width and height.
@@ -73,6 +75,9 @@ impl Knot {
     fn swell(&self, d: f32) -> f32 {
         if d > 1.6 {
             return 0.;
+        }
+        if self.whole {
+            return self.rise * self.half[0] * 2. * step(1.25, 0.1, d);
         }
         // A broad foot, a thick lip, and a dent within it.
         let foot = 0.5 * step(1.6, 0.6, d);
@@ -203,8 +208,9 @@ impl Form {
             hole: match g.choice("form") {
                 "hollow" => 1.,
                 "scar" => 0.45,
-                _ => 0.2,
+                _ => 0.,
             },
+            whole: g.choice("form") == "burl",
         });
     }
 
@@ -1350,6 +1356,9 @@ impl Palette<'_> {
             let uneven = noise(knot.key, Vec3::new(x, y, 0.) * 1.6 + Vec3::splat(64.));
             let d = (x * x + y * y).sqrt() * (1. + 0.18 * uneven);
             near_knot = near_knot.max(step(1.7, 0.8, d));
+            if knot.whole {
+                continue;
+            }
             // Bark ends where it stands lower than the wood.
             let size = (knot.half[0] / 0.1).min(2.);
             let inside = step(-0.06, 0.1, 0.62 - d - high / (0.05 * size) * 0.12);
@@ -1365,17 +1374,32 @@ impl Palette<'_> {
                 knot.key ^ 4,
                 Vec3::new(angle * 3.5, d * 1.5, 0.) + Vec3::splat(200.),
             );
+            // Fibres run to the middle, and grey patches are where rain gets.
+            let fibre = noise(
+                knot.key ^ 5,
+                Vec3::new(angle * 9. + 1.5 * fine, d * 7., 0.) + Vec3::splat(400.),
+            );
+            let grain = noise(
+                knot.key ^ 6,
+                Vec3::new(x * 38., y * 38., 0.) + Vec3::splat(500.),
+            );
             let rings = libm::sinf(d * 34. + 2.5 * uneven + 0.8 * fine);
             let crack = step(0.32, 0.6, split) * step(0.1, 0.3, d);
             let hole = step(0.4, 0.14, d + 0.06 * fine) * (0.5 + 0.5 * knot.hole);
-            let wood = [0.21, 0.15, 0.1].map(|c| c * (0.85 + 0.2 * rings + 0.25 * fine));
+            let tone = 0.8 + 0.22 * rings + 0.3 * fine + 0.22 * fibre + 0.35 * grain;
+            let grey = (0.45 + 0.8 * uneven).clamp(0., 1.);
+            let wood = [[0.115, 0.1], [0.076, 0.084], [0.047, 0.069]]
+                .map(|[fresh, old]| (fresh + (old - fresh) * grey) * tone.max(0.15));
             toward(&mut color, wood, inside);
             toward(
                 &mut color,
                 [0.012, 0.009, 0.007],
                 (hole + 0.8 * crack) * inside,
             );
-            let level = (0.0022 * rings + 0.002 * fine - 0.008 * crack - 0.03 * hole) * size;
+            let level = (0.0022 * rings + 0.002 * fine + 0.0008 * fibre + 0.0012 * grain
+                - 0.008 * crack
+                - 0.03 * hole)
+                * size;
             high += (level - 0.004 * size - high) * inside;
             rough += (0.75 - rough) * inside;
             open += (1. - 0.75 * hole - open) * inside;

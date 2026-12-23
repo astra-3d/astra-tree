@@ -116,6 +116,10 @@ impl Lens {
         let (x, y) = (p.x - self.middle.x, self.middle.y - p.y);
         forward + (right * x + up * y) / self.focus
     }
+    /// The eye, and the way of length 1 that is seen at a point.
+    pub fn through(&self, p: Point) -> (Vec3, Vec3) {
+        (self.eye, self.ray(p).normalize())
+    }
     /// What is seen at a point, as far away as `other`.
     pub fn beside(&self, p: Point, other: Vec3) -> Option<Vec3> {
         let depth = self.depth(other);

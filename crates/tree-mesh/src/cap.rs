@@ -95,6 +95,17 @@ impl CapMaker {
             let h = self.depth * (1. - (1. - t) * (1. - t));
             floor.push(ring(f, h, 1., wood));
         }
+        // Torn wood is darker where it is deep, and no two fibres are the same.
+        for (i, row) in floor.iter_mut().enumerate() {
+            for (side, v) in row.iter_mut().enumerate() {
+                let side = (side % skin.sides) as f32;
+                let at = Vec3::new(side * 0.83, i as f32 * 0.6, 7.) + Vec3::splat(64.);
+                let tone = 1. + self.splinters.min(1.) * (0.6 * noise(key ^ 1, at) - 0.2);
+                for c in &mut v.color[..3] {
+                    *c = (f32::from(*c) * tone).clamp(0., 255.) as u8;
+                }
+            }
+        }
         sheet(inside, &floor, true, |_, _| true);
     }
 }

@@ -14,6 +14,7 @@ mod library;
 mod materials;
 mod overlay;
 mod parts;
+mod stamp;
 mod strokes;
 pub mod viewer;
 
