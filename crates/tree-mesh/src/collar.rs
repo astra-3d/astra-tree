@@ -1,5 +1,8 @@
-//! Collars: where a thick branch leaves its parent, bark runs over from one to the other in a
-//! curve, and not into a sharp corner.
+//! Collars: where a branch leaves its parent, the bark of the parent runs up on it in a curve and
+//! ends there in a ragged edge. It goes on in the picture of the parent, so there is no seam where
+//! it starts.
+use crate::noise::noise;
+use crate::sculpt::Chart;
 use crate::skin::{Skin, Spot};
 use crate::{Quality, Vertex};
 use std::f32::consts::TAU;
@@ -11,10 +14,24 @@ pub struct Ground<'a> {
     /// The parent where the branch grows, and which place that is.
     pub on: Point,
     pub place: f32,
+    /// How the picture lies on it, if the skin does not know.
+    pub chart: Option<&'a Chart>,
 }
 impl Ground<'_> {
     /// The bark under or over a place.
     fn under(&self, p: Vec3) -> Spot {
+        self.find(p).0
+    }
+    /// Where the bark under or over a place is in the picture.
+    fn uv(&self, p: Vec3) -> [f32; 2] {
+        let (on, place, angle) = self.find(p);
+        match self.chart {
+            Some(chart) => chart.uv(angle, place * self.skin.length),
+            None => on.uv,
+        }
+    }
+    /// The bark there, its place along the parent and the angle around it.
+    fn find(&self, p: Vec3) -> (Spot, f32, f32) {
         let off = self.on.rotation.conjugate() * (p - self.on.position);
         let mut place = self.place + off.z / self.skin.length;
         let mut angle = libm::atan2f(off.y, off.x);
@@ -29,7 +46,7 @@ impl Ground<'_> {
             place = (place + off.dot(on.along) / self.skin.length).clamp(0., 1.);
             on = self.skin.at(place, angle);
         }
-        on
+        (on, place, angle)
     }
     fn normal(&self, p: Vec3, reach: f32) -> Vec3 {
         let on = self.under(p);
@@ -65,15 +82,17 @@ impl Root {
 fn rows(radius: f32, quality: Quality) -> Option<usize> {
     let (least, rows) = match quality {
         Quality::Cinematic => (0.01, 8),
-        Quality::High => (0.06, 2),
-        Quality::Medium => (0.1, 1),
+        Quality::High if radius < 0.09 => (0.042, 1),
+        Quality::High => (0.09, 2),
+        Quality::Medium => (0.06, 1),
         Quality::Low | Quality::Billboard => return None,
     };
     (radius >= least).then_some(rows)
 }
 
 /// The rows of a collar from the bark of the parent up to that of the branch, or None where
-/// there is no room for one. `wide` is how far it reaches on both, in radii.
+/// there is no room for one. `wide` is how far it reaches on both, in radii, and `color` is that
+/// of the parent.
 pub fn collar(
     ground: &Ground,
     (own, sides, radius): (&Skin, usize, f32),
@@ -82,6 +101,8 @@ pub fn collar(
     quality: Quality,
 ) -> Option<Vec<Vec<Vertex>>> {
     let count = rows(radius, quality)?;
+    // Few sides would make a tent of it. Twice as many still lie on those of the branch.
+    let sides = if sides < 5 { 2 * sides } else { sides };
     let wide = wide * radius;
     // Not at the end of the parent, where nothing is around the branch.
     let margin = 2. * radius / ground.skin.length;
@@ -165,22 +186,33 @@ pub fn collar(
         // A little under both, as neither is as round as it should be.
         let foot_normal = ground.normal(foot.position, 0.2 * radius);
         let from = foot.position - foot_normal * (0.05 * radius);
-        let top = (high + root.reach / own.length).min(0.9);
+        // Bark ends at another height on every side.
+        let (sin, cos) = libm::sincosf(root.angle);
+        let ragged = noise(
+            part.key ^ 41,
+            Vec3::new(cos, sin, 0.) * 3.7 + Vec3::splat(50.),
+        );
+        let climb = root.reach * (0.6 + 0.75 * ragged).max(0.15);
+        let top = (high + climb / own.length).min(0.9);
         let to = own.at(top, angle);
-        let end = to.position - to.out * (0.02 * radius);
-        // The picture is that of the branch, and goes on down to the foot as large as it is there.
-        let long = from.distance(corner.position) + corner.position.distance(end);
-        let ahead = own.at(top + 0.05, angle).uv;
-        let climb = [0, 1].map(|i| (ahead[i] - to.uv[i]) / (0.05 * own.length) * long);
+        let end = to.position - to.out * (0.05 * radius);
+        // It takes what the picture has under the branch, but not up to the middle of that,
+        // where all sides meet.
+        let most = root.reach + 0.5 * radius;
+        let (mut before, mut long) = (from, 0.);
         for (row, out) in out.iter_mut().enumerate() {
             let s = row as f32 / count as f32;
             let (a, b, c) = ((1. - s) * (1. - s), 2. * s * (1. - s), s * s);
             let lean = Quat::from_rotation_arc(foot_normal, to.out);
             let normal = Quat::IDENTITY.slerp(lean, s) * foot_normal;
+            let position = from * a + corner.position * b + end * c;
+            long += position.distance(before);
+            before = position;
+            let back = long.min(most);
             out.push(Vertex {
-                position: (from * a + corner.position * b + end * c).to_array(),
+                position: position.to_array(),
                 normal: normal.to_array(),
-                uv: [0, 1].map(|i| to.uv[i] - climb[i] * (1. - s)),
+                uv: ground.uv(foot.position - root.away * back),
                 color,
                 turn: [0.; 2],
                 wind: [0., foot.swing + (to.swing - foot.swing) * s, 0., part.phase],

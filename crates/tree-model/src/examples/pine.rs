@@ -432,7 +432,7 @@ pub fn pine() -> Model {
             ("root_height", 0.5, 0.),
             ("uneven", 0.45, 0.),
             ("dirt", 0.15, 0.),
-            ("tiling", 2., 0.),
+            ("tiling", 2.4, 0.),
             ("sides", 28., 0.),
         ],
         &[("texture", "pine"), ("body", "sculpted")],
@@ -475,7 +475,7 @@ pub fn pine() -> Model {
     let limbs = grown(
         &mut m,
         (Kind::Branch, "Limbs", trunk),
-        &[("sides", 9., 0.), ("tiling", 1., 0.), ("flare", 0.15, 0.)],
+        &[("sides", 9., 0.), ("tiling", 0.8, 0.), ("flare", 0.15, 0.)],
         &[("texture", "pine"), ("body", "sculpted")],
         &[],
     );
@@ -488,6 +488,7 @@ pub fn pine() -> Model {
         &[
             ("interval", 0.15, 0.),
             ("first", 0.42, 0.),
+            ("tiling", 0.8, 0.),
             ("angle", 58., 0.25),
             ("length", 0.72, 0.35),
             ("gravity", -0.3, 0.4),

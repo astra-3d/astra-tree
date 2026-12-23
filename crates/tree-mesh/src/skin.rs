@@ -3,8 +3,8 @@
 //! At a low quality a round trunk has few sides, so what follows the ideal circle would float
 //! above some places and vanish under others. Everything here asks for the triangles instead.
 use crate::bark::{Bark, Lay, around};
-use crate::sculpt::Form;
-use crate::{Mesh, Vertex};
+use crate::sculpt::{Chart, Form};
+use crate::{Mesh, Quality, Vertex};
 use std::f32::consts::TAU;
 use tree_grow::{Branch, Point, Vec3};
 
@@ -59,6 +59,10 @@ impl Skin {
     pub fn on(mut self, form: Form) -> Self {
         self.form = Some(form);
         self
+    }
+    /// How its picture lies on a sculpted trunk, which has one of its own.
+    pub fn chart(&self, quality: Quality) -> Option<Chart> {
+        self.form.as_ref().map(|f| f.chart(quality))
     }
     /// How much bark repeats over a length of one radius of the tip.
     pub fn turns(&self) -> f32 {
@@ -181,7 +185,7 @@ pub fn sheet(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Quality, mesh};
+    use crate::mesh;
     use tree_grow::{Limits, Shape, grow};
     use tree_model::{Kind, Model};
 

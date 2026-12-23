@@ -420,6 +420,16 @@ impl Attachments {
 /// A picture, `size` pixels wide, with smaller and smaller copies. Pixels that are empty do not count, so
 /// foliage keeps its colour at a distance; how full a pixel is becomes the average.
 fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) -> wgpu::TextureView {
+    shrinking(gpu, size, pixels, true)
+}
+/// The same with or without transparency in the last channel. It is a number like the others if
+/// not.
+fn shrinking(
+    gpu: (&wgpu::Device, &wgpu::Queue),
+    size: u32,
+    pixels: &[[u8; 4]],
+    clear: bool,
+) -> wgpu::TextureView {
     let mut data: Vec<u8> = pixels.as_flattened().to_vec();
     let mut levels = 1;
     let mut last = pixels.to_vec();
@@ -435,12 +445,19 @@ fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) ->
                 let four = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
                 let full: u32 = four.iter().map(|p| p[3]).sum();
                 let mean = |c: usize| {
+                    if !clear {
+                        return four.iter().map(|p| p[c]).sum::<u32>() / 4;
+                    }
                     let weighed: u32 = four.iter().map(|p| p[c] * p[3]).sum();
                     let plain: u32 = four.iter().map(|p| p[c]).sum();
                     weighed.checked_div(full).unwrap_or(plain / 4)
                 };
                 // A little fuller than the average, or thin twigs would vanish.
-                let alpha = (full * 9 / 32).min(255);
+                let alpha = if clear {
+                    (full * 9 / 32).min(255)
+                } else {
+                    full / 4
+                };
                 next.push([mean(0), mean(1), mean(2), alpha].map(|v| v as u8));
             }
         }
@@ -490,26 +507,26 @@ fn pictures(
             picture(gpu, a.size, &a.color),
             picture(gpu, a.size, &a.normal),
             None,
-            [1., 1.],
+            [1., 1., 0.],
         ),
         Shown::Texture(t) => (
             picture(gpu, t.side() as u32, &t.color_pixels()),
             picture(gpu, t.side() as u32, &t.normal_pixels()),
-            (t.surface_pixels()).map(|s| picture(gpu, t.side() as u32, &s)),
-            [1. / t.level, 1.],
+            (t.surface_pixels()).map(|s| shrinking(gpu, t.side() as u32, &s, false)),
+            [1. / t.level, 1., t.deep],
         ),
         Shown::Nothing => (
             picture(gpu, 1, &[[255; 4]]),
             picture(gpu, 1, &[[128, 128, 255, 255]]),
             None,
-            [1., 0.],
+            [1., 0., 0.],
         ),
     };
     // In the light, and rough.
     let surface = surface.unwrap_or_else(|| picture(gpu, 1, &[[255, 230, 0, 128]]));
     let look = (gpu.0).create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("Look of a texture"),
-        contents: bytemuck::cast_slice(&[look[0], look[1], 0., 0_f32]),
+        contents: bytemuck::cast_slice(&[look[0], look[1], look[2], 0_f32]),
         usage: wgpu::BufferUsages::UNIFORM,
     });
     gpu.0.create_bind_group(&wgpu::BindGroupDescriptor {

@@ -15,9 +15,10 @@ struct Scene {
 @group(1) @binding(0) var pictures: texture_2d<f32>;
 @group(1) @binding(1) var bumps: texture_2d<f32>;
 @group(1) @binding(2) var smooth_sampler: sampler;
-/// How much brighter it is than its picture, and whether there is one.
+/// How much brighter it is than its picture, whether there is one, and how deep its relief is
+/// compared to its width.
 @group(1) @binding(3) var<uniform> look: vec4<f32>;
-/// The light that gets to a place, and how rough it is.
+/// The light that gets to a place, how rough it is, nothing, and its height.
 @group(1) @binding(4) var surfaces: texture_2d<f32>;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_sampler: sampler_comparison;
@@ -153,6 +154,81 @@ fn embossed(v: Out, bump: vec3<f32>, much: f32) -> vec3<f32> {
     return normalize(v.normal) * max(bump.z, 0.2)
         + (across * turn * bump.x + along * turn * bump.y) * much;
 }
+/// Where bark is seen that stands out, and how much of the sun its surroundings let through.
+struct Relief {
+    uv: vec2<f32>,
+    sun: f32,
+}
+/// Follows the view into the relief of a picture until it meets the bark, and goes back from there
+/// towards the sun. Flakes hide what is behind them, without a triangle more.
+fn relief(v: Out) -> Relief {
+    let flat_uv = vec2(v.uv.x, 1. - v.uv.y);
+    let dx = dpdx(v.position);
+    let dy = dpdy(v.position);
+    let du = dpdx(flat_uv);
+    let dv = dpdy(flat_uv);
+    let area = du.x * dv.y - du.y * dv.x;
+    if look.z <= 0. || abs(area) < 1e-14 {
+        return Relief(flat_uv, 1.);
+    }
+    let n = normalize(v.normal);
+    // Metres on the bark for the width and the height of the picture.
+    let across = (dx * dv.y - dy * du.y) / area;
+    let along = (dy * du.x - dx * dv.x) / area;
+    // The foot of a trunk is far wider than the rest, but its bark is not deeper.
+    let deep = look.z * min(length(across), length(along) * 0.6);
+    let to_eye = scene.eye.xyz - v.position;
+    // Nobody sees it where it is smaller than some pixels.
+    let near = smoothstep(1.5, 5., deep / max(min(length(dx), length(dy)), 1e-6))
+        * smoothstep(0.08, 0.3, dot(normalize(to_eye), n));
+    if near <= 0. {
+        return Relief(flat_uv, 1.);
+    }
+    let a = cross(along, n);
+    let b = cross(n, across);
+    let to_u = a / dot(a, across);
+    let to_v = b / dot(b, along);
+    let view = normalize(to_eye);
+    // How far the picture moves on the way from the highest to the lowest place.
+    let way = -view / max(dot(view, n), 0.3) * deep * near;
+    let shift = vec2(dot(way, to_u), dot(way, to_v));
+    // The mesh lies a bit above the middle of the relief.
+    const LEVEL = 0.6;
+    let start = flat_uv - shift * (1. - LEVEL);
+    let steps = mix(24., 10., max(dot(view, n), 0.));
+    var depth = 0.;
+    var gap_before = 0.;
+    var gap = 0.;
+    var low = 0.;
+    loop {
+        low = 1. - textureSampleGrad(surfaces, smooth_sampler, start + shift * depth, du, dv).a;
+        gap = depth - low;
+        if gap >= 0. || depth >= 1. {
+            break;
+        }
+        gap_before = gap;
+        depth += 1. / steps;
+    }
+    let back = clamp(gap / max(gap - gap_before, 1e-5), 0., 1.);
+    depth = max(depth - back / steps, 0.);
+    let uv = start + shift * depth;
+
+    // What stands between here and the sun.
+    let up = dot(scene.sun.xyz, n);
+    var sun = 1.;
+    if up > 0.02 && depth > 0.02 {
+        let ray = scene.sun.xyz / max(up, 0.25) * deep * near;
+        let climb = vec2(dot(ray, to_u), dot(ray, to_v)) * depth;
+        var over = 0.;
+        for (var i = 1; i <= 8; i++) {
+            let t = (f32(i) - 0.5) / 8.;
+            let high = textureSampleGrad(surfaces, smooth_sampler, uv + climb * t, du, dv).a;
+            over = max(over, (high - (1. - depth * (1. - t))) * (1. - t));
+        }
+        sun = 1. - 0.85 * near * smoothstep(0.02, 0.16, over);
+    }
+    return Relief(uv, sun);
+}
 /// How much of the light a rough surface throws back like a mirror.
 fn shine(n: vec3<f32>, look: vec3<f32>, rough: f32) -> f32 {
     let half = normalize(look + scene.sun.xyz);
@@ -166,14 +242,15 @@ fn shine(n: vec3<f32>, look: vec3<f32>, rough: f32) -> f32 {
     let edge = 0.04 + 0.96 * pow(1. - max(dot(half, look), 0.), 5.);
     return spread * hidden * edge * nl;
 }
-/// `surface` has the light that gets there, and the roughness.
-fn closed(v: Out, base: vec3<f32>, normal: vec3<f32>, surface: vec2<f32>) -> vec4<f32> {
+/// `surface` has the light that gets there, the roughness, and how much sun its relief lets
+/// through.
+fn closed(v: Out, base: vec3<f32>, normal: vec3<f32>, surface: vec3<f32>) -> vec4<f32> {
     let n = normalize(normal);
     let look = normalize(scene.eye.xyz - v.position);
     let open = surface.x;
     // The sun does not reach the ground of cracks either, unless it stands right above.
     let into = mix(smoothstep(0.1, 0.75, open), 1., 0.25);
-    let sun = sunlit(v.position, normalize(v.normal)) * into;
+    let sun = sunlit(v.position, normalize(v.normal)) * into * surface.z;
     let bright = max(dot(n, scene.sun.xyz), 0.) * sun;
     let glint = shine(n, look, surface.y) * sun;
     let sky = around(n, v.color.a * open);
@@ -187,18 +264,21 @@ fn solid(v: Out) -> @location(0) vec4<f32> {
     let picture = linear(textureSample(pictures, smooth_sampler, uv).rgb) * look.x;
     let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
     let normal = mix(normalize(v.normal), embossed(v, bump, 1.), look.y);
-    return closed(v, linear(v.color.rgb) * mix(vec3(1.), picture, look.y), normal, textureSample(surfaces, smooth_sampler, uv).rg);
+    return closed(v, linear(v.color.rgb) * mix(vec3(1.), picture, look.y), normal, vec3(textureSample(surfaces, smooth_sampler, uv).rg, 1.));
 }
 @fragment
 fn bark(v: Out) -> @location(0) vec4<f32> {
-    let uv = vec2(v.uv.x, 1. - v.uv.y);
-    let picture = linear(textureSample(pictures, smooth_sampler, uv).rgb) * look.x;
-    let bump = textureSample(bumps, smooth_sampler, uv).xyz * 2. - 1.;
+    let du = dpdx(vec2(v.uv.x, 1. - v.uv.y));
+    let dv = dpdy(vec2(v.uv.x, 1. - v.uv.y));
+    let seen = relief(v);
+    let picture = linear(textureSampleGrad(pictures, smooth_sampler, seen.uv, du, dv).rgb) * look.x;
+    let bump = textureSampleGrad(bumps, smooth_sampler, seen.uv, du, dv).xyz * 2. - 1.;
     let normal = mix(normalize(v.normal), embossed(v, bump, 1.), look.y);
     // Plain bark has furrows along the branch.
     let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
     let grain = mix(vec3(0.72 + 0.5 * rough), picture, look.y);
-    return closed(v, linear(v.color.rgb) * grain, normal, textureSample(surfaces, smooth_sampler, uv).rg);
+    let surface = textureSampleGrad(surfaces, smooth_sampler, seen.uv, du, dv).rg;
+    return closed(v, linear(v.color.rgb) * grain, normal, vec3(surface, seen.sun));
 }
 
 fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {

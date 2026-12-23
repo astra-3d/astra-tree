@@ -122,6 +122,31 @@ struct Grid<'a> {
     turns: Vec<Vec<f32>>,
     columns: usize,
 }
+/// Where places on the bark of a trunk are in its picture.
+pub struct Chart {
+    heights: Vec<f32>,
+    turns: Vec<Vec<f32>>,
+}
+impl Chart {
+    /// Angles may go on over a whole turn, and the picture does as well.
+    pub fn uv(&self, angle: f32, height: f32) -> [f32; 2] {
+        let last = self.heights.len() - 1;
+        let above = self.heights.partition_point(|h| *h <= height);
+        let r = above.clamp(1, last) - 1;
+        let (low, high) = (self.heights[r], self.heights[r + 1]);
+        let s = ((height - low) / (high - low).max(1e-9)).clamp(0., 1.);
+        let turn = angle / TAU;
+        let (whole, part) = (turn.floor(), turn - turn.floor());
+        let across = |row: &[f32]| {
+            let c = row.partition_point(|t| *t <= part).max(1) - 1;
+            let next = row.get(c + 1).copied().unwrap_or(1.);
+            let t = (part - row[c]) / (next - row[c]).max(1e-9);
+            (c as f32 + t.clamp(0., 1.)) / row.len() as f32
+        };
+        let (a, b) = (across(&self.turns[r]), across(&self.turns[r + 1]));
+        [whole + a + (b - a) * s, (r as f32 + s) / last as f32]
+    }
+}
 /// The cells that a hollow takes from the grid. Columns may go on over the seam.
 struct Hole {
     /// The middle of the hollow, in columns and rows.
@@ -659,18 +684,29 @@ impl Form {
             .collect()
     }
 
-    /// The triangles, with the picture's mean colour.
-    /// The bark of the finest one has the depth of its picture.
-    pub fn mesh(&self, quality: Quality, phase: f32, color: [u8; 3], relief: &Relief) -> Mesh {
-        let (columns, rows) = match quality {
+    /// Columns and rows of its triangles.
+    fn corners(quality: Quality) -> (usize, usize) {
+        match quality {
             Quality::Cinematic => (COLUMNS, 896),
             Quality::High => (80, 48),
             Quality::Medium => (48, 26),
             Quality::Low | Quality::Billboard => (28, 14),
-        };
-        let (heights, count) = (self.heights(rows + 1), rows);
+        }
+    }
+    /// How its picture lies on it.
+    pub fn chart(&self, quality: Quality) -> Chart {
+        let (columns, rows) = Self::corners(quality);
+        let heights = self.heights(rows + 1);
+        let turns = in_rows(heights.len(), |r| vec![self.turns(heights[r], columns)]);
+        Chart { heights, turns }
+    }
+
+    /// The triangles, with the picture's mean colour.
+    /// The bark of the finest one has the depth of its picture.
+    pub fn mesh(&self, quality: Quality, phase: f32, color: [u8; 3], relief: &Relief) -> Mesh {
+        let (columns, count) = Self::corners(quality);
         let color = [color[0], color[1], color[2], 255];
-        let turns: Vec<Vec<f32>> = heights.iter().map(|h| self.turns(*h, columns)).collect();
+        let Chart { heights, turns } = self.chart(quality);
         let rows: Vec<Vec<Vertex>> = (heights.iter().enumerate())
             .map(|(r, &height)| {
                 let turns = &turns[r];
@@ -1399,7 +1435,12 @@ pub fn paint(
         })
         .collect();
     let mean = mean.map(|m| (stored(m.min(1.)) * 255.).round() as u8);
-    let deep = range / middle[WIDE];
+    // The finest trunk has its relief in the mesh, and nothing has to look as if it had.
+    let deep = if quality == Quality::Cinematic && !form.endless {
+        0.
+    } else {
+        range / middle[WIDE]
+    };
     let texture = Texture::made(
         "trunk",
         side,

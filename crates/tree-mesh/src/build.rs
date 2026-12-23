@@ -12,10 +12,11 @@ use crate::knot::KnotMaker;
 use crate::leaf::{FrondMaker, LeafMaker};
 use crate::own::OwnMaker;
 use crate::paint::Paint;
-use crate::sculpt::{Form, Layer, paint};
+use crate::sculpt::{Chart, Form, Layer, paint};
 use crate::shell::ShellMaker;
 use crate::skin::{Skin, sheet};
 use crate::{Mesh, Quality, Section, Surface, shade};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_grow::chance::{child, salt, share};
 use tree_grow::{Part, Plant, Quat, Shape, Vec3};
@@ -168,6 +169,14 @@ struct Under {
     color: [u8; 4],
     /// It has a picture of bark.
     dressed: bool,
+    /// How its picture lies on it, once that is asked for. Only sculpted ones have one.
+    chart: OnceCell<Option<Chart>>,
+}
+/// Bark of a parent that runs up on its branches.
+struct Joint {
+    /// The place of the parent in the plant.
+    on: u32,
+    bark: Mesh,
 }
 /// Pictures of layered bark that the branches of a generator share, by its place in the model.
 type Strips = BTreeMap<u32, (Photo, [f32; 3])>;
@@ -279,8 +288,10 @@ struct Builder<'a> {
     wood: Mesh,
     /// The share of parts that stay, and how much larger that makes them.
     keep: (f32, f32),
-    /// Sculpted trunks, which have a picture each.
-    bodies: Vec<(Mesh, Photo)>,
+    /// Sculpted trunks with their place in the plant. They have a picture each.
+    bodies: Vec<(u32, Mesh, Photo)>,
+    /// What belongs to the bark of parents.
+    joints: Vec<Joint>,
     /// Where a picture is taken from. Leaves turn towards it, or many would be slivers in it.
     viewer: Option<Vec3>,
 }
@@ -324,6 +335,7 @@ impl<'a> Builder<'a> {
             wood: Mesh::default(),
             keep: (share, 1. / share.sqrt()),
             bodies: Vec::new(),
+            joints: Vec::new(),
             viewer: None,
         }
     }
@@ -352,6 +364,7 @@ impl<'a> Builder<'a> {
             skin,
             color: bark.color(&Paint::new(g), on.key),
             dressed: painted(g) || g.texture().is_some(),
+            chart: OnceCell::new(),
         });
     }
     /// The form of a sculpted trunk, with its knots.
@@ -406,7 +419,8 @@ impl<'a> Builder<'a> {
             self.quality,
         );
         let mesh = form.mesh(self.quality, part.phase, photo.mean, &relief);
-        self.bodies.push((mesh, Photo::Own(photo.into())));
+        self.bodies
+            .push((index as u32, mesh, Photo::Own(photo.into())));
     }
     /// Cuts the hollows of a branch into its bark, or what covers that: the triangles from
     /// `start` on.
@@ -477,19 +491,27 @@ impl<'a> Builder<'a> {
                 {
                     let own = Skin::new(bark, &branch, spine);
                     let place = part.place;
+                    let chart = (under.chart).get_or_init(|| under.skin.chart(self.quality));
                     let ground = Ground {
                         skin: &under.skin,
                         on,
                         place,
+                        chart: chart.as_ref(),
                     };
-                    let look = (0.7 * bark.blend, bark.color(&self.paint, part.key));
+                    let look = (0.7 * bark.blend, under.color);
                     let own = (&own, bark.sides, branch.radius);
                     rows = collar(&ground, own, part, look, self.quality);
                 }
                 // One that has a collar needs no light of its parent.
                 let on = on.filter(|_| rows.is_none());
-                if let Some(rows) = rows {
-                    sheet(out, &rows, true, |_, _| true);
+                if let (Some(rows), Some(on)) = (rows, part.parent) {
+                    if self.joints.last().is_none_or(|j| j.on != on) {
+                        let bark = Mesh::default();
+                        self.joints.push(Joint { on, bark });
+                    }
+                    if let Some(joint) = self.joints.last_mut() {
+                        sheet(&mut joint.bark, &rows, true, |_, _| true);
+                    }
                 }
                 let start = out.indices.len();
                 bark.add(
@@ -759,6 +781,9 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
         at = run.end;
         runs.entry(parts[0].generator).or_default().push(run);
     }
+    let mut joints = Vec::new();
+    // The sections of sculpted trunks, by their place in the plant.
+    let mut bodies: BTreeMap<u32, usize> = BTreeMap::new();
     for (index, runs) in runs {
         let generator = &generators[index as usize];
         let mut builder = Builder::new(model, &strips, index, quality);
@@ -818,7 +843,9 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
                 indices,
             });
         }
-        for (body, photo) in builder.bodies {
+        joints.append(&mut builder.joints);
+        for (part, body, photo) in builder.bodies {
+            bodies.insert(part, out.sections.len());
             let first = out.vertices.len() as u32;
             let start = out.indices.len() as u32;
             out.vertices.extend(body.vertices);
@@ -831,8 +858,44 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
             });
         }
     }
+    join(&mut out, plant, joints, &bodies);
     out.bounds = bounds(&out);
     out
+}
+
+/// Adds bark that runs up on branches to the sections of the parents.
+fn join(out: &mut Mesh, plant: &Plant, joints: Vec<Joint>, bodies: &BTreeMap<u32, usize>) {
+    let mut more: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+    for mut joint in joints {
+        let body = bodies.get(&joint.on).copied();
+        let of = plant.parts[joint.on as usize].generator;
+        let section = body.or_else(|| {
+            let bark = |s: &Section| s.generator == of && s.surface == Surface::Bark;
+            out.sections.iter().position(bark)
+        });
+        let Some(section) = section else { continue };
+        if body.is_some() {
+            // A body has the mean colour of its picture.
+            let at = out.sections[section].indices.start as usize;
+            let color = out.vertices[out.indices[at] as usize].color;
+            joint.bark.vertices.iter_mut().for_each(|v| v.color = color);
+        }
+        let first = out.vertices.len() as u32;
+        out.vertices.append(&mut joint.bark.vertices);
+        let own = more.entry(section).or_default();
+        own.extend(joint.bark.indices.iter().map(|i| first + i));
+    }
+    // From the last one on, so that places before it stay.
+    for (section, own) in more.into_iter().rev() {
+        let end = out.sections[section].indices.end;
+        let count = own.len() as u32;
+        out.indices.splice(end as usize..end as usize, own);
+        out.sections[section].indices.end += count;
+        for later in &mut out.sections[section + 1..] {
+            later.indices.start += count;
+            later.indices.end += count;
+        }
+    }
 }
 
 /// The pictures for a look, or for the one most like it: the first of them, and how many.
@@ -1012,6 +1075,8 @@ fn photograph(
             }
         }
         builder.add(&mut shot.mesh, plant, i, open.contains(&(i as u32)));
+        // Too small to be seen in a picture.
+        builder.joints.clear();
         let surface = surface(builder.generator);
         let texture = texture(model.generators(), plain, builder.generator);
         let end = shot.mesh.indices.len() as u32;
@@ -1090,6 +1155,52 @@ mod tests {
             let least = if name == "Oak" { 2_000_000 } else { 500_000 };
             assert!(count(Quality::Cinematic) > least, "{name}");
         }
+    }
+
+    /// The bark of a trunk goes on in its own picture where it runs up on a branch.
+    #[test]
+    fn collars_start_without_a_seam() {
+        let example = EXAMPLES.iter().find(|e| e.name == "Pine");
+        let model = (example.unwrap().model)();
+        let plant = grow(&model, Limits::default());
+        let mesh = mesh(&model, &plant, Quality::High);
+        let trunk = &mesh.sections[0];
+        assert_eq!(trunk.generator, 1);
+        let phase = plant.parts[0].phase;
+        let triangles = mesh.indices[trunk.range()].as_chunks::<3>().0;
+        let corner = |i: &u32| &mesh.vertices[*i as usize];
+        let (body, collars): (Vec<&[u32; 3]>, Vec<&[u32; 3]>) = triangles
+            .iter()
+            .partition(|t| corner(&t[0]).wind[3] == phase);
+        assert!(collars.len() > 100, "{}", collars.len());
+        // Where one of its corners is just under the bark, both show the same place.
+        let mut found = 0;
+        for v in collars.iter().copied().flatten().map(corner) {
+            let p = Vec3::from(v.position);
+            for t in &body {
+                let [a, b, c] = [0, 1, 2].map(|i| corner(&t[i]));
+                let [x, y, z] = [a, b, c].map(|v| Vec3::from(v.position));
+                let n = (y - x).cross(z - x);
+                let size = n.length();
+                if size < 1e-9 || (p - x).dot(n / size).abs() > 0.01 {
+                    continue;
+                }
+                let part = |q: Vec3, r: Vec3| (r - q).cross(p - q).dot(n) / (size * size);
+                let share = [part(y, z), part(z, x), part(x, y)];
+                if share.iter().any(|s| *s < 0.) {
+                    continue;
+                }
+                found += 1;
+                for i in 0..2 {
+                    let on = a.uv[i] * share[0] + b.uv[i] * share[1] + c.uv[i] * share[2];
+                    let off = v.uv[i] - on;
+                    // Around the trunk it may be a whole turn further.
+                    let off = if i == 0 { off - off.round() } else { off };
+                    assert!(off.abs() < 0.02, "{i}: {off}");
+                }
+            }
+        }
+        assert!(found > 100, "{found}");
     }
 
     /// Bark of a slender trunk would be blurred in a square picture.

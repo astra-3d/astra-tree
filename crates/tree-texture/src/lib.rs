@@ -46,7 +46,8 @@ pub struct Texture {
     pub level: f32,
     /// Width compared to the height, of a leaf or of a picture of bark.
     pub wide: f32,
-    /// How deep bark is, from its lowest to its highest, compared to the width of the picture.
+    /// How deep bark is, from its lowest to its highest, compared to the width of the
+    /// picture. None if a mesh has that depth already.
     pub deep: f32,
     side: usize,
     source: Source,
