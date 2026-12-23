@@ -66,7 +66,7 @@ pub const PARTS: &[&str] = &["edge", "tip", "middle"];
 pub const COMBINES: &[&str] = &["both", "either", "without"];
 
 const NODE: &str = "Node";
-const SCAN: [Property; 5] = [
+const SCAN: [Property; 6] = [
     Property::of((NODE, "scan", "Scan"), Holds::Choice(SCANS), "The surface."),
     Property::number(
         (NODE, "tint", "Tint"),
@@ -79,6 +79,13 @@ const SCAN: [Property; 5] = [
         (NODE, "color", "Colour"),
         Holds::Color("#6e5741"),
         "The colour that the tint brings.",
+    ),
+    Property::number(
+        (NODE, "even", "Evenness"),
+        0.0,
+        (0.0, 1.0),
+        (2, ""),
+        "How much differences between its colours fade. At 1 only light and dark are left.",
     ),
     Property::number(
         (NODE, "size", "Size"),

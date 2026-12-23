@@ -242,7 +242,7 @@ pub fn find(name: &str) -> Option<Photo> {
 }
 
 impl Texture {
-    /// Pixels along each side of its pictures.
+    /// Pixels along each side of its pictures. Those of slender trunks are higher than wide.
     pub fn side(&self) -> usize {
         self.side
     }

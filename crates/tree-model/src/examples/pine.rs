@@ -297,73 +297,86 @@ fn bark() -> Material {
             (
                 Step::Scan,
                 &[],
-                &[("tint", 0.72), ("depth", 1.5), ("size", 0.65)],
-                &[("scan", "pine"), ("color", "#ad5a2f")],
+                &[("tint", 1.), ("even", 0.75), ("depth", 1.6), ("size", 0.65)],
+                &[("scan", "pine"), ("color", "#a75f33")],
             ),
-            (
-                Step::Noise,
-                &[],
-                &[("size", 0.12), ("amount", 0.45), ("soft", 0.5)],
-                &[],
-            ),
-            (
-                Step::Adjust,
-                &[("layer", 1), ("mask", 2)],
-                &[("light", 1.4), ("colorful", 1.1)],
-                &[],
-            ),
-            // 4: grey flakes that are still on it, on its highest places.
+            // 2: the same with its old, grey surface.
             (
                 Step::Scan,
                 &[],
-                &[("tint", 0.8), ("depth", 1.2), ("size", 0.65)],
-                &[("scan", "pine"), ("color", "#8b6d5a")],
+                &[("tint", 1.), ("even", 0.7), ("depth", 1.6), ("size", 0.65)],
+                &[("scan", "pine"), ("color", "#7d685a")],
+            ),
+            // 3: that is still on the highest flakes, in some places and more often further down.
+            (
+                Step::Place,
+                &[("layer", 1)],
+                &[("amount", 0.42), ("soft", 0.35)],
+                &[("where", "ridges")],
             ),
             (
                 Step::Noise,
                 &[],
-                &[("size", 0.1), ("amount", 0.38), ("soft", 0.3)],
+                &[("size", 0.45), ("amount", 0.45), ("soft", 1.)],
                 &[],
             ),
             (
+                Step::Place,
+                &[],
+                &[("amount", 0.8), ("soft", 0.9)],
+                &[("where", "foot")],
+            ),
+            (
+                Step::Combine,
+                &[("first", 4), ("second", 5)],
+                &[],
+                &[("how", "either")],
+            ),
+            (
+                Step::Combine,
+                &[("first", 3), ("second", 6)],
+                &[],
+                &[("how", "both")],
+            ),
+            (
                 Step::Blend,
-                &[("first", 3), ("second", 4), ("mask", 5)],
-                &[("share", 0.75), ("soft", 0.15)],
+                &[("first", 1), ("second", 2), ("mask", 7)],
+                &[("share", 0.9), ("soft", 0.5)],
                 &[],
             ),
-            // 7: the lower bark.
+            // 9: the lower bark.
             (
                 Step::Scan,
                 &[],
                 &[("tint", 0.75), ("depth", 2.4), ("size", 0.95)],
-                &[("scan", "furrowed"), ("color", "#6e6157")],
+                &[("scan", "furrowed"), ("color", "#62554a")],
             ),
             (
                 Step::Place,
                 &[],
-                &[("amount", 0.72), ("soft", 0.5)],
+                &[("amount", 0.65), ("soft", 0.7)],
                 &[("where", "foot")],
             ),
             (
                 Step::Blend,
-                &[("first", 6), ("second", 7), ("mask", 8)],
+                &[("first", 8), ("second", 9), ("mask", 10)],
                 &[("share", 1.), ("soft", 0.12)],
                 &[],
             ),
-            // 10: dark cracks.
+            // 12: dark cracks.
             (
                 Step::Place,
-                &[("layer", 9)],
+                &[("layer", 11)],
                 &[("amount", 0.36), ("soft", 0.5)],
                 &[("where", "cracks")],
             ),
             (
                 Step::Adjust,
-                &[("layer", 9), ("mask", 10)],
+                &[("layer", 11), ("mask", 12)],
                 &[("light", 0.5)],
                 &[],
             ),
-            // 12: moss on the roots and in the cracks above them.
+            // 14: moss on the roots and in the cracks above them.
             (
                 Step::Scan,
                 &[],
@@ -384,13 +397,13 @@ fn bark() -> Material {
             ),
             (
                 Step::Combine,
-                &[("first", 13), ("second", 14)],
+                &[("first", 15), ("second", 16)],
                 &[],
                 &[("how", "both")],
             ),
             (
                 Step::Settle,
-                &[("on", 11), ("top", 12), ("mask", 15)],
+                &[("on", 13), ("top", 14), ("mask", 17)],
                 &[("amount", 0.62), ("thick", 10.)],
                 &[],
             ),

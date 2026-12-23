@@ -32,6 +32,7 @@ enum Work {
         base: [f32; 3],
         size: f32,
         depth: f32,
+        even: f32,
     },
     Plain {
         color: [f32; 3],
@@ -78,6 +79,10 @@ fn reach(v: f32, amount: f32, soft: f32) -> f32 {
     let wide = 0.01 + 0.4 * soft;
     let edge = (1. + wide) - amount * (1. + 2. * wide);
     step(edge - wide, edge + wide, v)
+}
+
+fn grey([r, g, b]: [f32; 3]) -> f32 {
+    r * 0.21 + g * 0.72 + b * 0.07
 }
 
 impl Graph {
@@ -132,6 +137,11 @@ impl Graph {
                         base,
                         size,
                         depth,
+                        even: if n.step == Step::Scan {
+                            n.number("even")
+                        } else {
+                            0.
+                        },
                     };
                     (scan, deep)
                 }
@@ -349,8 +359,11 @@ impl<'a, L: Fn(&Tile, f32) -> Mixed, const N: usize> Place<'a, L, N> {
                 base,
                 size,
                 depth,
+                even,
             } => {
                 let mut m = (self.lay)(tile, *size);
+                let grey = grey(m.color);
+                m.color = m.color.map(|c| c + (grey - c) * even);
                 (0..3).for_each(|k| m.color[k] *= base[k]);
                 m.high *= DEPTH * depth;
                 m
@@ -419,7 +432,7 @@ impl<'a, L: Fn(&Tile, f32) -> Mixed, const N: usize> Place<'a, L, N> {
             }
             Work::Adjust([layer, by], [bright, colorful, depth, rough]) => {
                 let from = self.layer(*layer).unwrap_or(NOTHING);
-                let grey = from.color[0] * 0.21 + from.color[1] * 0.72 + from.color[2] * 0.07;
+                let grey = grey(from.color);
                 let to = Mixed {
                     color: (from.color).map(|c| (grey + (c - grey) * colorful).max(0.) * bright),
                     rough: (from.rough * rough).min(1.),
@@ -566,6 +579,7 @@ mod tests {
         choose(&mut m, both, "how", "either");
         for n in [first, second] {
             set(&mut m, n, "tint", 0.5);
+            set(&mut m, n, "even", 0.4);
         }
         set(&mut m, adjust, "light", 0.8);
         for (to, key, from) in [

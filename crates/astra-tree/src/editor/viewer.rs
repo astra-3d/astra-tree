@@ -417,17 +417,19 @@ impl Attachments {
     }
 }
 
-/// A square picture with smaller and smaller copies. Pixels that are empty do not count, so
+/// A picture, `size` pixels wide, with smaller and smaller copies. Pixels that are empty do not count, so
 /// foliage keeps its colour at a distance; how full a pixel is becomes the average.
 fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) -> wgpu::TextureView {
     let mut data: Vec<u8> = pixels.as_flattened().to_vec();
     let mut levels = 1;
     let mut last = pixels.to_vec();
     let mut side = size as usize;
-    while side > 1 && side.is_multiple_of(2) {
+    let tall = pixels.len() / side;
+    let mut rows = tall;
+    while side > 1 && side.is_multiple_of(2) && rows.is_multiple_of(2) {
         let half = side / 2;
-        let mut next = Vec::with_capacity(half * half);
-        for y in 0..half {
+        let mut next = Vec::with_capacity(half * rows / 2);
+        for y in 0..rows / 2 {
             for x in 0..half {
                 let at = |i: usize, j: usize| last[(2 * y + j) * side + 2 * x + i].map(u32::from);
                 let four = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
@@ -444,7 +446,7 @@ fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) ->
         }
         data.extend(next.as_flattened());
         last = next;
-        side = half;
+        (side, rows) = (half, rows / 2);
         levels += 1;
     }
     gpu.0
@@ -454,7 +456,7 @@ fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) ->
                 label: Some("Pictures of cards"),
                 size: wgpu::Extent3d {
                     width: size,
-                    height: size,
+                    height: tall as u32,
                     depth_or_array_layers: 1,
                 },
                 mip_level_count: levels,

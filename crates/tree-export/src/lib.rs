@@ -32,9 +32,9 @@ pub use gltf::glb;
 pub use wavefront::obj;
 
 /// Pictures as PNG, with rows from the top.
-fn png(size: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
+fn png(wide: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, size, size);
+    let mut encoder = png::Encoder::new(&mut out, wide, pixels.len() as u32 / wide);
     let clear = pixels.iter().any(|p| p[3] < 255);
     let solid: Vec<u8> = if clear {
         encoder.set_color(png::ColorType::Rgba);

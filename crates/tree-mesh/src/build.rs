@@ -1092,6 +1092,25 @@ mod tests {
         }
     }
 
+    /// Bark of a slender trunk would be blurred in a square picture.
+    #[test]
+    fn slender_trunks_have_slender_pictures() {
+        for (name, times) in [("Pine", 4), ("Oak", 1)] {
+            let example = EXAMPLES.iter().find(|e| e.name == name);
+            let model = (example.unwrap().model)();
+            let plant = grow(&model, Limits::default());
+            let mesh = mesh(&model, &plant, Quality::Low);
+            let trunk = mesh.sections.iter().find_map(|s| s.texture.as_ref());
+            let trunk = trunk.expect("the trunk comes first");
+            let side = trunk.side();
+            for pixels in [trunk.color_pixels(), trunk.normal_pixels()] {
+                assert_eq!(pixels.len(), side * side * times, "{name}");
+            }
+            let same = trunk.surface_pixels().map(|p| p.len());
+            assert_eq!(same, Some(side * side * times), "{name}");
+        }
+    }
+
     use super::*;
     use std::collections::HashMap;
     use tree_grow::{Limits, grow};

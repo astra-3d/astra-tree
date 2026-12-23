@@ -1229,10 +1229,14 @@ pub struct Relief {
 impl Relief {
     /// `u` and `v` go from 0 to 1, the second one up.
     pub fn at(&self, u: f32, v: f32) -> f32 {
-        let place = |x: f32| ((x * self.side as f32) as usize).min(self.side - 1);
-        self.high[place(1. - v) * self.side + place(u.fract())]
+        let place = |x: f32, count: usize| ((x * count as f32) as usize).min(count - 1);
+        let row = place(1. - v, self.high.len() / self.side);
+        self.high[row * self.side + place(u.fract(), self.side)]
     }
 }
+
+/// How much higher than wide a trunk is that gets a slender picture.
+const SLENDER: f32 = 2.5;
 
 /// Mixes the picture of a body. `color` is what the bark has on average.
 pub fn paint(
@@ -1248,15 +1252,23 @@ pub fn paint(
         Quality::Medium => 1024,
         Quality::Low | Quality::Billboard => 512,
     };
-    let side = if form.endless { side / 2 } else { side };
-    let rows = if form.endless {
-        side + side / OVER
-    } else {
-        side
-    };
     let cover = TAU * form.radius / g.number("tiling").max(0.1);
     let net = Net::new(form, layers, cover);
     let middle = net.values[NET / 2 * NET + NET / 2];
+    // Slender trunks get a picture that is four times as high as wide, with as many pixels, or
+    // bark would be blurred along them.
+    let (side, tall) = if form.endless {
+        (side / 2, side / 2)
+    } else if middle[TALL] > SLENDER * middle[WIDE] {
+        (side / 2, side * 2)
+    } else {
+        (side, side)
+    };
+    let rows = if form.endless {
+        tall + tall / OVER
+    } else {
+        tall
+    };
     let halvings = |photo: Option<&Photo>, metres: f32| {
         let pixels = photo.map_or(1., |p| p.side() as f32) / metres * middle[TALL] / rows as f32;
         (0..4)
@@ -1321,7 +1333,7 @@ pub fn paint(
         let edge = near(0).min(0.).abs().min(0.5);
         (open.clamp(0.08, 1.), edge)
     };
-    let finished: Vec<[f32; 3]> = in_rows(side, |y| {
+    let finished: Vec<[f32; 3]> = in_rows(tall, |y| {
         let row = (0..side).map(|x| {
             let i = y * side + x;
             let (open, edge) = shade(i);
@@ -1341,27 +1353,27 @@ pub fn paint(
     let table: Vec<u8> = (0..=4096)
         .map(|i| (stored(i as f32 / 4096.) * 255.).round() as u8)
         .collect();
-    let normal = in_rows(side, |y| {
+    let normal = in_rows(tall, |y| {
         let net = |x: usize| {
-            let row = (side - 1 - y) * (NET - 1) / side;
+            let row = (tall - 1 - y) * (NET - 1) / tall;
             &palette.net.values[row * NET + x * (NET - 1) / side]
         };
         let row = (0..side).map(|x| {
             let at = |x: usize, y: usize| high[y * side + x];
             let slow = net(x);
             // Metres that this pixel is wide and high.
-            let (wide, tall) = (slow[WIDE] / side as f32, slow[TALL] / rows as f32);
+            let (wide, long) = (slow[WIDE] / side as f32, slow[TALL] / rows as f32);
             let dx = at((x + 1) % side, y) - at((x + side - 1) % side, y);
             let dy = if form.endless {
-                at(x, (y + side - 1) % side) - at(x, (y + 1) % side)
+                at(x, (y + tall - 1) % tall) - at(x, (y + 1) % tall)
             } else {
-                at(x, y.saturating_sub(1)) - at(x, (y + 1).min(side - 1))
+                at(x, y.saturating_sub(1)) - at(x, (y + 1).min(tall - 1))
             };
             let slope = |d: f32, size: f32| (d / (2. * size.max(1e-5))).clamp(-3., 3.);
             // Up on the bark is not quite up in the picture.
             let across = slope(dx, wide);
             let shift = slow[SHIFT] / rows as f32;
-            let along = slope(dy - across * 2. * shift, tall);
+            let along = slope(dy - across * 2. * shift, long);
             let n = Vec3::new(-across, -along, 1.);
             let n = n.normalize_or(Vec3::Z) * 127.5 + Vec3::splat(127.5);
             [n.x as u8, n.y as u8, n.z as u8, 255]
@@ -1370,7 +1382,7 @@ pub fn paint(
     });
     let (low, top) = (high.iter()).fold((f32::MAX, f32::MIN), |(a, b), h| (a.min(*h), b.max(*h)));
     let range = (top - low).max(1e-6);
-    let surface = in_rows(side, |y| {
+    let surface = in_rows(tall, |y| {
         let row = (0..side).map(|x| {
             let i = y * side + x;
             let open = shade(i).0 * mixed[i].open;
@@ -1407,9 +1419,10 @@ pub fn paint(
 /// The mean of the pixels up to `far` away to all sides. It goes on around the trunk.
 pub fn blurred(from: &[f32], side: usize, far: usize, endless: bool) -> Vec<f32> {
     let part = 1. / (2 * far + 1) as f32;
-    let once = |from: &[f32], around: bool| -> Vec<f32> {
+    let once = |from: &[f32], side: usize, around: bool| -> Vec<f32> {
         // Each row becomes a column, so the second time brings them back.
-        let rows = in_rows(side, |y| {
+        let tall = from.len() / side;
+        let rows = in_rows(tall, |y| {
             let row = &from[y * side..][..side];
             let at = |x: isize| {
                 let x = if around {
@@ -1429,9 +1442,9 @@ pub fn blurred(from: &[f32], side: usize, far: usize, endless: bool) -> Vec<f32>
                 })
                 .collect()
         });
-        in_rows(side, |x| (0..side).map(|y| rows[y * side + x]).collect())
+        in_rows(side, |x| (0..tall).map(|y| rows[y * side + x]).collect())
     };
-    once(&once(from, true), endless)
+    once(&once(from, side, true), from.len() / side, endless)
 }
 
 /// Lays the rows that go beyond the upper end over the first ones below. Of both, what stands

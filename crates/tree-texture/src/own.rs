@@ -427,7 +427,8 @@ fn cells(leaf: &Raw) -> (Vec<[u8; 4]>, f32) {
 
 impl Texture {
     /// Bark that a program painted, in rows from the top: colours divided by their `mean`, which
-    /// is as bright as `level` in them, normals, and what [`Texture::surface_pixels`] gives. It covers what it is for only once.
+    /// is as bright as `level` in them, normals, and what [`Texture::surface_pixels`] gives. It
+    /// covers what it is for only once. They are `side` pixels wide, and as high as there are rows.
     pub fn made(
         name: &'static str,
         side: usize,
