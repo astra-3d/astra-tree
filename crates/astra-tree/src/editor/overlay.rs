@@ -1,29 +1,42 @@
 //! The viewport and the controls that lie on top of it.
 use super::design::{At, DOCK, Face, Pen};
 use super::document::Document;
-use super::parts::{Paint, Pins, Press};
+use super::parts::{Look, Paint, Pins, Press, button};
 use super::viewer::{self, Options};
-use super::{Panels, close_button, icons, strip_button};
+use super::{Panels, close_button, icons, strip_button, strokes};
 use astra::reactive::Signal;
-use astra::ui::Element;
+use astra::ui::{Element, EventCx};
 use astra::widgets::{Icon, Slider};
 use astra::{Color, Point, Rect, Size};
 
 const HEIGHT: f32 = 28.;
 const INSET: f32 = 12.;
-/// The blocks from left to right: what is shown, the wind, the sun, and the camera.
-const WIDTHS: [f32; 4] = [348., 214., 154., 124.];
-const NARROW: [f32; 4] = [124., 120., 32., 32.];
+/// The blocks from left to right: what is shown, the wind, the sun, the camera, and drawing.
+const WIDTHS: [f32; 5] = [348., 210., 134., 108., 72.];
+const NARROW: [f32; 5] = [124., 120., 0., 32., 32.];
+/// What can be done with a limb that was chosen.
+const TOOLS: [(&str, Icon, f32); 3] = [
+    ("Thinner", icons::THIN, 74.),
+    ("Thicker", icons::THICK, 76.),
+    ("Delete", icons::TRASH, 70.),
+];
 
 /// Whether there is no room for the full texts.
 fn narrow(r: Rect) -> bool {
-    r.width() < WIDTHS.iter().sum::<f32>() + 3. * 8. + 2. * INSET
+    r.width() < WIDTHS.iter().sum::<f32>() + 4. * 8. + 2. * INSET
 }
 /// The place of a block over the viewport `r`.
 fn block(r: Rect, i: usize) -> Rect {
     let widths = if narrow(r) { NARROW } else { WIDTHS };
-    let x: f32 = widths[..i].iter().map(|w| w + 8.).sum();
+    let before = widths[..i].iter().filter(|w| **w > 0.);
+    let x: f32 = before.map(|w| w + 8.).sum();
     Rect::from_xywh(r.x() + INSET + x, r.y() + DOCK + INSET, widths[i], HEIGHT)
+}
+/// The row below the blocks, for the chosen limb.
+fn tools(r: Rect) -> Rect {
+    let first = block(r, 0);
+    let wide = TOOLS.iter().map(|t| t.2 + 2.).sum::<f32>() + 4.;
+    Rect::from_xywh(first.x(), first.max.y + 8., wide, HEIGHT)
 }
 fn frame(pen: &mut Pen<'_, '_>, r: Rect) {
     let t = pen.tones;
@@ -58,10 +71,48 @@ fn switch(name: &'static str, icon: Icon, on: Signal<bool>) -> Element {
     .tip()
 }
 
+/// A line at the bottom that says what to do.
+fn say(pen: &mut Pen<'_, '_>, r: Rect, text: &str) {
+    // As wide as there is room beside the axes.
+    let wide = (text.chars().count() as f32 * 5.4 + 28.).min(r.width() - 220.);
+    if wide < 120. {
+        return;
+    }
+    let b = Rect::from_xywh(
+        (r.center().x - wide / 2.).round(),
+        r.max.y - INSET - HEIGHT,
+        wide,
+        HEIGHT,
+    );
+    frame(pen, b);
+    let ink = pen.ink();
+    pen.fit(
+        b.x() + 14.,
+        b.center().y,
+        wide - 28.,
+        text,
+        Face::Small,
+        ink,
+    );
+}
+/// A button of the row for the chosen limb.
+fn tool(i: usize, document: Document, options: Options) -> Element {
+    let (name, icon, wide) = TOOLS[i];
+    let s = options.strokes;
+    let act = move |_: &mut EventCx<'_>| match i {
+        0 => strokes::thicken(document, s, 1. / strokes::THICKER),
+        1 => strokes::thicken(document, s, strokes::THICKER),
+        _ => strokes::remove(document, s),
+    };
+    let size = Size::new(wide, HEIGHT - 6.);
+    button(name, icon, name, false, Look::Bare, size, act).into()
+}
+
 pub fn viewport(document: Document, options: Options, panels: Panels) -> Element {
+    let s = options.strokes;
     let camera = Press::new(
         "Show the whole plant",
-        Size::new(124., HEIGHT),
+        Size::new(108., HEIGHT),
         |pen, state| {
             let r = pen.rect();
             frame(pen, r);
@@ -81,6 +132,10 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
         .at(
             |r| Rect::new(r.x(), r.y() + DOCK, r.max.x, r.max.y),
             viewer::viewer(document, options),
+        )
+        .at(
+            |r| Rect::new(r.x(), r.y() + DOCK, r.max.x, r.max.y),
+            strokes::overlay(document, options),
         )
         .at(
             |r| Rect::from_xywh(r.x(), r.y(), r.width(), DOCK),
@@ -105,14 +160,20 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
         )
         .at(
             |r| r,
-            Paint::with(|pen| {
+            Paint::with(move |pen| {
                 let r = pen.rect();
-                for i in 0..3 {
+                for i in [0, 1, 2, 4] {
                     let b = block(r, i);
                     if i == 2 && narrow(r) {
                         continue;
                     }
                     frame(pen, b);
+                }
+                if s.on.get() {
+                    say(pen, r, &strokes::hint(document, s));
+                    if s.picked(document).is_some() {
+                        frame(pen, tools(r));
+                    }
                 }
                 if !narrow(r) {
                     let (sun, b) = (pen.tones.warning, block(r, 2));
@@ -140,7 +201,17 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
             switch(name, icon, on),
         );
     }
-    layout
+    let draw = button(
+        "Draw limbs with the pointer",
+        icons::PENCIL,
+        "Draw",
+        false,
+        Look::Bare,
+        Size::new(66., HEIGHT - 6.),
+        move |_| strokes::toggle(options),
+    )
+    .on(s.on);
+    layout = layout
         .at(
             |r| {
                 let b = block(r, 1);
@@ -174,8 +245,22 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
                 .unit("°")
                 .unlabelled(),
         )
-        .at(|r| block(r, if narrow(r) { 2 } else { 3 }), camera.tip())
-        .build()
+        .at(|r| block(r, 3), camera.tip())
+        .at(|r| block(r, 4).inflate(-3., -3.), draw.tip());
+    for i in 0..TOOLS.len() {
+        layout = layout.at(
+            move |r| {
+                if s.picked(document).is_none() {
+                    return Rect::from_xywh(r.x(), r.max.y, 0., 0.);
+                }
+                let row = tools(r);
+                let x: f32 = TOOLS[..i].iter().map(|t| t.2 + 2.).sum();
+                Rect::from_xywh(row.x() + 3. + x, row.y() + 3., TOOLS[i].2, HEIGHT - 6.)
+            },
+            tool(i, document, options),
+        );
+    }
+    layout.build()
 }
 
 /// Which way the axes point. Up is Y, as in glTF.

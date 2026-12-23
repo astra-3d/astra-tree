@@ -13,6 +13,7 @@ It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework
 ## What it does
 
 - **Fourteen kinds of generators** that grow on each other, with 49 presets and fifteen example plants: branches, vines, fronds, leaves and blobs; canopies, which make one chunky crown of a whole branch; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
+- **Limbs by hand.** Press *Draw*, then drag from the wood for a new limb, or drag a point to bend one. Twigs and leaves grow on it by themselves, and what was there stays.
 - **Three styles for every plant**: smooth, faceted for a low-poly look, or made of blocks for voxel worlds. One switch turns the same oak from one into the other.
 - **One model, five qualities.** Cinematic, High, Medium, Low and Billboard come from the same skeleton, so a plant keeps its shape. The oak has a million triangles for film and 16 as a billboard.
 - **Cards by a switch.** Set a branch to *cards*, and the program draws its twigs into pictures and uses them instead of leaves. There is nothing to export and import again.
@@ -39,6 +40,7 @@ cargo run --release -- --help
 |---|---|
 | Turn, move, zoom | Drag, drag with Shift or another button, scroll |
 | See the whole plant | Double-click |
+| Draw and bend limbs | *Draw*, then as the line at the bottom says; [all of it](docs/nodes.md#branch) |
 
 | In the hierarchy | Input |
 |---|---|

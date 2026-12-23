@@ -13,6 +13,7 @@
 //!                                            render offscreen to a PNG, no window; each
 //!                                            --click first clicks at a logical point,
 //!                                            then --hover moves the pointer once
+//!            [--drag X,Y,X,Y]...            like --click, but moves the pointer before letting go
 //!            [--look YAW,PITCH,DISTANCE,X,Y,Z]  from here, towards this place, in radians and m
 //! ```
 //!
@@ -67,7 +68,8 @@ struct Args {
     scale: f32,
     frames: Option<u64>,
     idle: Option<f64>,
-    clicks: Vec<Point>,
+    /// Where the button goes down, and where it is let go.
+    clicks: Vec<[Point; 2]>,
     hover: Option<Point>,
     look: Option<Eye>,
     window_buttons: bool,
@@ -167,16 +169,24 @@ fn parse_args() -> Result<Args, String> {
                 if arg == "--hover" {
                     args.hover = Some(point)
                 } else {
-                    args.clicks.push(point)
+                    args.clicks.push([point; 2])
                 }
+            }
+            "--drag" => {
+                let v = value()?;
+                let all: Vec<f32> = v.split(',').filter_map(|n| n.parse().ok()).collect();
+                let [a, b, c, d] = all[..] else {
+                    return Err(format!("--drag expects X,Y,X,Y, got {v}"));
+                };
+                args.clicks.push([Point::new(a, b), Point::new(c, d)]);
             }
             "--window-buttons" => args.window_buttons = true,
             "--help" | "-h" => {
                 return Err(
                     "usage: astra-tree [MODEL.astree | --example NAME] [--quality NAME] [--seed N]
        [--export OUT.glb|OUT.obj [--levels]] [--frames N | --idle SECONDS]
-       [--screenshot PATH [--size WxH] [--scale S] [--click X,Y]... [--hover X,Y]
-       [--window-buttons]]"
+       [--screenshot PATH [--size WxH] [--scale S] [--click X,Y]... [--drag X,Y,X,Y]...
+       [--hover X,Y] [--window-buttons]]"
                         .into(),
                 );
             }
@@ -320,13 +330,23 @@ fn screenshot(args: &Args, model: Model, path: &PathBuf) -> Result<(), String> {
     });
     ui.frame(std::time::Duration::ZERO);
     let mut click_frame = None;
-    for &position in clicks {
-        ui.handle_input(InputEvent::PointerMove(position));
+    for &[from, to] in clicks {
+        ui.handle_input(InputEvent::PointerMove(from));
         for pressed in [true, false] {
             ui.handle_input(InputEvent::PointerButton {
                 button: PointerButton::Primary,
                 pressed,
             });
+            if pressed && from != to {
+                // In an arc, as a hand moves.
+                for i in 1..=32 {
+                    let t = i as f32 / 32.;
+                    let (by, rise) = (to - from, (t * std::f32::consts::PI).sin() * 0.12);
+                    let x = from.x + by.x * t + by.y * rise;
+                    let y = from.y + by.y * t - by.x.abs() * rise;
+                    ui.handle_input(InputEvent::PointerMove(Point::new(x, y)));
+                }
+            }
         }
         let start = std::time::Instant::now();
         ui.frame(std::time::Duration::ZERO);

@@ -136,7 +136,7 @@ impl<'a> Plan<'a> {
     }
 }
 /// A name for a generator and its seed, from which those of its parts are made.
-fn name(g: &Generator) -> u64 {
+pub(crate) fn name(g: &Generator) -> u64 {
     child(u64::from(g.id.0), u64::from(g.seed))
 }
 
@@ -446,16 +446,25 @@ fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits:
     let Maker::Branch(maker) = Maker::new(g, stage) else {
         return;
     };
-    let family = child(host.key, stage.own);
     let start = plant.parts.len();
     for (i, limb) in g.drawn.iter().enumerate() {
         if plant.is_full(limits) {
             return;
         }
-        let key = child(family, i as u64);
         let path = smooth(&limb.points);
         let parent = limb.on.map(|on| (start + usize::from(on)) as u32);
-        let parent = parent.or(host.part);
+        let parent = parent.or_else(|| nearest(plant, hosts, path[0].0));
+        let key = match (limb.number, parent) {
+            // As if it had grown there by chance.
+            (Some(number), Some(on)) => {
+                let family = child(plant.parts[on as usize].key, stage.own);
+                child(family, u64::from(number))
+            }
+            (number, _) => {
+                let number = number.map_or(i as u64, u64::from);
+                child(child(host.key, stage.own), number)
+            }
+        };
         // It swings with the nearest place on its parent.
         let (mut place, mut swing, mut phase) = (0., 0., share(key, salt("wind")));
         if let Some(on) = parent.map(|p| plant.parts[p as usize]) {
@@ -480,29 +489,47 @@ fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits:
     }
 }
 
+/// The parent among `hosts` that passes closest to a place, unless they are the ground.
+fn nearest(plant: &Plant, hosts: &[Host], place: Vec3) -> Option<u32> {
+    let gap = |part: u32| {
+        let spine = plant.spine(&plant.parts[part as usize]);
+        let gaps = spine.iter().map(|p| p.position.distance_squared(place));
+        gaps.fold(f32::INFINITY, f32::min)
+    };
+    let parts = hosts.iter().filter_map(|h| h.part);
+    if hosts.len() < 2 {
+        return parts.min();
+    }
+    let gaps = parts.map(|part| (gap(part), part));
+    gaps.min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, part)| part)
+}
+
+/// A place between the points `i` and `i + 1` of a smooth path, and the radius there.
+pub(crate) fn between(points: &[[f32; 4]], i: usize, t: f32) -> glam::Vec4 {
+    let last = points.len() - 1;
+    let at = |i: usize| glam::Vec4::from(points[i]);
+    let (a, b) = (at(i), at(i + 1));
+    // The ends go on as they came.
+    let before = if i > 0 { at(i - 1) } else { a * 2. - b };
+    let after = if i + 2 <= last { at(i + 2) } else { b * 2. - a };
+    let (u, v) = ((b - before) * 0.5, (after - a) * 0.5);
+    let (t2, t3) = (t * t, t * t * t);
+    let mut p = a * (2. * t3 - 3. * t2 + 1.)
+        + u * (t3 - 2. * t2 + t)
+        + b * (3. * t2 - 2. * t3)
+        + v * (t3 - t2);
+    // Thickness never swings past what was drawn.
+    p.w = p.w.clamp(a.w.min(b.w), a.w.max(b.w));
+    p
+}
+
 /// A smooth path through points, with even steps, and the radius along it.
 fn smooth(points: &[[f32; 4]]) -> Vec<(Vec3, f32)> {
     const FINE: usize = 24;
-    let last = points.len() - 1;
-    let at = |i: usize| glam::Vec4::from(points[i]);
-    let mut fine = vec![at(0)];
-    for i in 0..last {
-        let (a, b) = (at(i), at(i + 1));
-        // The ends go on as they came.
-        let before = if i > 0 { at(i - 1) } else { a * 2. - b };
-        let after = if i + 2 <= last { at(i + 2) } else { b * 2. - a };
-        let (u, v) = ((b - before) * 0.5, (after - a) * 0.5);
-        for k in 1..=FINE {
-            let t = k as f32 / FINE as f32;
-            let (t2, t3) = (t * t, t * t * t);
-            let mut p = a * (2. * t3 - 3. * t2 + 1.)
-                + u * (t3 - 2. * t2 + t)
-                + b * (3. * t2 - 2. * t3)
-                + v * (t3 - t2);
-            // Thickness never swings past what was drawn.
-            p.w = p.w.clamp(a.w.min(b.w), a.w.max(b.w));
-            fine.push(p);
-        }
+    let mut fine = vec![glam::Vec4::from(points[0])];
+    for i in 0..points.len() - 1 {
+        fine.extend((1..=FINE).map(|k| between(points, i, k as f32 / FINE as f32)));
     }
     let mut far = vec![0.];
     for w in fine.windows(2) {
@@ -1190,10 +1217,12 @@ mod tests {
         m.generator_mut(twig).unwrap().drawn = vec![
             Limb {
                 on: None,
+                number: None,
                 points: points.clone(),
             },
             Limb {
                 on: Some(0),
+                number: None,
                 points: on,
             },
         ];
@@ -1215,6 +1244,7 @@ mod tests {
         // On the ground too.
         m.generator_mut(trunk).unwrap().drawn = vec![Limb {
             on: None,
+            number: None,
             points: vec![[0., 0., 0., 0.3], [0.5, 5., 0., 0.1]],
         }];
         let p = plant(&m);

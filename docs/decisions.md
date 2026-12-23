@@ -61,3 +61,6 @@
 | 2026-12-23 | The last eight painted pictures of leaves are kept. | Leaves do not change when a branch does, so nobody waits for them again. |
 | 2026-12-23 | Nodes are painted for their pictures on a thread of their own, on a flat piece of bark or one leaf. | The tree does not wait for them. A made-up piece with a foot, an upper side and hollows shows every mask, which a trunk seen from one side does not. |
 | 2026-12-23 | Pictures of single leaves show the typical tint, evenly spread if there are several, and not that of the leaf that was picked. | All blossoms at High had the luck of one flower, and so another pink than at Medium and Low. |
+| 2026-12-23 | The first stroke takes over all limbs of the generator that grew by chance, as if they had been drawn. | Nobody has to begin from nothing, and a tree does not lose its crown to the first new limb. |
+| 2026-12-23 | A drawn limb keeps the number by which chance knows it. | Its twigs stay the same when it is taken over, and when others are removed. |
+| 2026-12-23 | Dragging a point bends the whole limb; Alt moves the point alone. | A single point left kinks that no wood has. |

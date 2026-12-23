@@ -1,6 +1,7 @@
 //! The plant in the viewport, in light and wind, drawn on the GPU.
 use super::document::Document;
 use super::grower::Grown;
+use super::strokes::{Hand, Strokes};
 use astra::reactive::{Signal, signal};
 use astra::render::{
     GpuFrame,
@@ -8,7 +9,7 @@ use astra::render::{
 };
 use astra::ui::{Element, Event, EventCx, Propagation};
 use astra::viewport::Viewport;
-use astra::{CursorIcon, Key, NamedKey, Point, PointerButton};
+use astra::{CursorIcon, Key, NamedKey, Point, PointerButton, Rect};
 use glam::Vec3;
 use glam::camera::rh::{
     proj::directx::{orthographic, perspective},
@@ -67,6 +68,63 @@ impl Eye {
     }
 }
 
+/// How far two points of the picture are from each other.
+pub fn apart(a: Point, b: Point) -> f32 {
+    (a.x - b.x).hypot(a.y - b.y)
+}
+
+/// Where things are in the picture, and the other way round.
+pub struct Lens {
+    eye: Vec3,
+    axes: [Vec3; 3],
+    middle: Point,
+    /// Pixels for a metre that is a metre away.
+    focus: f32,
+}
+impl Lens {
+    pub fn new(eye: Eye, view: Rect) -> Self {
+        Self {
+            eye: eye.position(),
+            axes: eye.axes(),
+            middle: view.center(),
+            focus: view.height() * 0.5 / (FOV * 0.5).tan(),
+        }
+    }
+    /// How far away something is, straight ahead.
+    pub fn depth(&self, p: Vec3) -> f32 {
+        (p - self.eye).dot(self.axes[2])
+    }
+    /// How many pixels a metre has at a depth.
+    pub fn pixels(&self, depth: f32) -> f32 {
+        self.focus / depth.max(1e-3)
+    }
+    /// Where something is seen, unless it is behind the camera.
+    pub fn see(&self, p: Vec3) -> Option<Point> {
+        let depth = self.depth(p);
+        let [right, up, _] = self.axes;
+        let (off, size) = (p - self.eye, self.pixels(depth));
+        let at = |by: Vec3| off.dot(by) * size;
+        (depth > 0.01).then(|| Point::new(self.middle.x + at(right), self.middle.y - at(up)))
+    }
+    /// The way that is seen at a point, as long as it takes to get a metre away.
+    fn ray(&self, p: Point) -> Vec3 {
+        let [right, up, forward] = self.axes;
+        let (x, y) = (p.x - self.middle.x, self.middle.y - p.y);
+        forward + (right * x + up * y) / self.focus
+    }
+    /// What is seen at a point, as far away as `other`.
+    pub fn beside(&self, p: Point, other: Vec3) -> Option<Vec3> {
+        let depth = self.depth(other);
+        (depth > 0.01).then(|| self.eye + self.ray(p) * depth)
+    }
+    /// The place at this height that is seen at a point.
+    pub fn ground(&self, p: Point, height: f32) -> Option<Vec3> {
+        let ray = self.ray(p);
+        let far = (height - self.eye.y) / ray.y;
+        (far.is_finite() && (0.01..500.).contains(&far)).then(|| self.eye + ray * far)
+    }
+}
+
 /// What the controls over the viewport change.
 #[derive(Clone, Copy)]
 pub struct Options {
@@ -81,6 +139,7 @@ pub struct Options {
     pub strength: Signal<f64>,
     /// Direction of the sun in degrees.
     pub sun: Signal<f64>,
+    pub strokes: Strokes,
     time: Signal<f32>,
 }
 impl Options {
@@ -94,6 +153,7 @@ impl Options {
             wind: signal(false),
             strength: signal(0.5),
             sun: signal(75.),
+            strokes: Strokes::new(),
             time: signal(0.),
         }
     }
@@ -145,7 +205,8 @@ pub fn viewer(document: Document, options: Options) -> Element {
         "Plant viewer",
         move |cx| {
             let o = options;
-            let wind = o.wind.get();
+            // Nobody can draw on what moves.
+            let wind = o.wind.get() && !o.strokes.on.get();
             if wind {
                 cx.request_animation();
             }
@@ -180,6 +241,7 @@ pub fn viewer(document: Document, options: Options) -> Element {
 struct Navigation {
     drag: Option<(PointerButton, Point)>,
     last: Option<Duration>,
+    hand: Hand,
 }
 impl Navigation {
     fn input(
@@ -189,6 +251,10 @@ impl Navigation {
         cx: &mut EventCx<'_>,
         event: &Event,
     ) -> Propagation {
+        if self.drag.is_none() && self.hand.input((document, options), cx, event) {
+            return Propagation::Stop;
+        }
+        let draws = options.strokes.on.get_untracked();
         let change = |by: &dyn Fn(&mut Eye)| {
             let mut eye = astra::reactive::untrack(|| options.eye(document));
             by(&mut eye);
@@ -221,7 +287,10 @@ impl Navigation {
                 };
                 let by = *position - from;
                 self.drag = Some((button, *position));
-                let pan = button != PointerButton::Primary || cx.modifiers().shift;
+                // While the first button draws, the second turns the plant from anywhere.
+                let turns =
+                    button == PointerButton::Primary || draws && button == PointerButton::Secondary;
+                let pan = !turns || cx.modifiers().shift;
                 let height = cx.rect().height().max(1.);
                 change(&|eye| {
                     if pan {
@@ -896,6 +965,32 @@ mod tests {
                 assert!(p.x.abs() < 1. && p.y.abs() < 1., "{p}");
             }
         }
+    }
+
+    #[test]
+    fn the_lens_sees_what_is_drawn() {
+        let eye = Eye {
+            yaw: 1.1,
+            pitch: 0.3,
+            distance: 9.,
+            target: Vec3::new(0.5, 3., -1.),
+        };
+        let view = Rect::from_xywh(30., 50., 800., 500.);
+        let lens = Lens::new(eye, view);
+        let [_, up, forward] = eye.axes();
+        let matrix = perspective(FOV, 1.6, 0.1, 100.) * look_to_mat4(eye.position(), forward, up);
+        for p in [Vec3::ZERO, Vec3::new(1., 4., 2.), Vec3::new(-2., 1., 0.)] {
+            let drawn = matrix.project_point3(p);
+            let at = Point::new(
+                view.center().x + drawn.x * 400.,
+                view.center().y - drawn.y * 250.,
+            );
+            assert!(apart(lens.see(p).unwrap(), at) < 0.05);
+            assert!(lens.beside(at, p).unwrap().distance(p) < 1e-3);
+        }
+        let ground = lens.ground(lens.see(Vec3::X).unwrap(), 0.).unwrap();
+        assert!(ground.distance(Vec3::X) < 1e-3);
+        assert!(lens.see(eye.position() - forward).is_none());
     }
 
     #[test]

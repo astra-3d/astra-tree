@@ -850,6 +850,7 @@ mod tests {
         let (mut m, [trunk, _, leaf]) = sample();
         let limb = |on, x: f32| Limb {
             on,
+            number: None,
             points: vec![[0., 0., 0., 0.2], [x, 2., 0., 0.1]],
         };
         m.generator_mut(trunk).unwrap().drawn = vec![limb(None, 1.), limb(Some(0), 2.)];
@@ -859,6 +860,7 @@ mod tests {
             vec![limb(None, 1e6)],
             vec![Limb {
                 on: None,
+                number: None,
                 points: vec![[0., 0., 0., 0.2]; 2],
             }],
             vec![limb(None, 1.); crate::MAX_LIMBS + 1],

@@ -12,6 +12,7 @@ mod library;
 mod materials;
 mod overlay;
 mod parts;
+mod strokes;
 pub mod viewer;
 
 use astra::layout::Axis;

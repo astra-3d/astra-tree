@@ -63,7 +63,25 @@ Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: s
 
 **Repeat** lets a generator grow on itself: *Fork* with three repeats is a whole tree from one card. Each repeat is shorter by *Shrink*.
 
-**Drawn limbs.** A generator can hold limbs with a path of their own, `drawn` in the file: points in metres with the radius there, each limb on the parent or on one before it. They take the place of those that would grow by chance, and everything else grows on them as usual, so a tree can have the skeleton of a certain one. *Sakura* is made like this. The panel says how many there are and can remove them; there is no tool to draw them in the viewport yet. References do not repeat them.
+**Drawn limbs.** A generator can hold limbs with a path of their own, `drawn` in the file: points in metres with the radius there, each limb on the parent or on one before it. They take the place of those that would grow by chance, and everything else grows on them as usual, so a tree can have the skeleton of a certain one. *Sakura* is made like this. References do not repeat them.
+
+*Draw* over the viewport makes them with the pointer, for the selected generator of branches:
+
+| | |
+| --- | --- |
+| Drag from the wood | A new limb, as thick as its length and the wood below ask for |
+| Click a limb | Choose it and show its points |
+| Drag a point | Bend the limb; what is beyond the point goes along. With Alt only the point moves. The base slides along the wood |
+| Double-click the chosen limb | One more point |
+| `+` and `-` | Thicker and thinner: the chosen point, or the whole limb |
+| Delete | Remove the chosen point, or the limb with all on it |
+| Drag beside the plant, or with the second button | Turn the plant |
+| Alt and drag from the ground | Another trunk |
+| Escape | Let go of the limb, then stop drawing |
+
+Limbs that grew by chance are taken over with the first change, in the same places and with the same twigs. Limbs that grow on a bent one move with it, also those of other generators. At most 256 can be drawn for each generator, so this is for trunks and boughs, not for twigs. A new limb lies as far from the camera as the place it starts from; turn the plant to bend it in depth. *Drawn* in the details removes all of them, and limbs grow by chance again.
+
+![Bending a limb of Sakura](images/drawing.png)
 
 **The joint.** A branch starts inside its parent. Near the joint its normals change into those of the parent, so light runs across the seam (*Blend*). It is a shading trick and costs no triangles; from very near one can still see the edge. Real welding is planned.
 

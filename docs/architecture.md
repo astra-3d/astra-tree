@@ -77,6 +77,8 @@ Curves are smooth and never leave the range between their points.
 
 Leaves that go make the others larger, so the crown stays as full. Points of a branch are left out where the line stays close enough to the full one (as Douglas and Peucker do it), so straight pieces cost little.
 
+**Drawn limbs.** `tree-grow::trace` turns limbs that grew into points of drawn ones, and bends one with all that is on it. While someone draws, only the limbs and the wood below them are grown again with every move of the pointer; the plant follows when the button is let go.
+
 **Cards.** For a generator with cards, a few of its branches are chosen, and everything on them is drawn into an atlas: colour with opacity, and normals. The drawing is done on the processor, so it works without a graphics card and gives the same picture everywhere. Every branch then becomes a small sheet of triangles that follows its bend and shows the picture of the branch most like it.
 
 **What a corner knows** (60 bytes):

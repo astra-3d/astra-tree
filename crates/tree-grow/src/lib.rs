@@ -17,6 +17,7 @@
 
 pub mod chance;
 mod grow;
+pub mod trace;
 
 pub use glam::{Mat3, Quat, Vec2, Vec3};
 pub use grow::{Limits, grow};

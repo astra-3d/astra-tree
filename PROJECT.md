@@ -27,7 +27,7 @@ A free tool with which one person can make every plant of a game or a film, and 
 | 5 | **Engines**: wind shaders and import scripts for Astra Engine, Godot, Unity and Unreal; octahedral billboards; pivots for wind in textures; collision capsules | |
 | 6 | **Joints and detail**: branches welded into one skin; hollows that cut the bark open; glTF files as meshes | |
 | 7 | **Surroundings**: growing towards light and into a given shape, around obstacles and along walls, less foliage in the shade | |
-| 8 | **By hand**: editing one part, drawing a branch, cutting | |
+| 8 | **By hand**: drawing and bending limbs: done. Editing one part, cutting: next | partly |
 | 9 | **Film**: seasons, falling leaves, growth over time, USD and Alembic with animation | |
 | 10 | **Together**: Astra Terrain scatters the plants, Astra Engine draws forests of them | |
 
