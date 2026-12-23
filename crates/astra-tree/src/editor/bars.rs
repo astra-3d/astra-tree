@@ -138,14 +138,11 @@ fn exports(document: Document) -> Vec<MenuEntry> {
     vec![
         export("Export for Godot…", Export::For(Engine::Godot)),
         export("Export for Unity…", Export::For(Engine::Unity)),
-        export(
-            "Export for Unreal Engine (not tried yet)…",
-            Export::For(Engine::Unreal),
-        ),
+        export("Export for Unreal (untested)…", Export::For(Engine::Unreal)),
         MenuEntry::separator(),
-        export("Export glTF for a game, all levels…", Export::Levels),
-        export("Export glTF at this quality…", Export::Gltf),
-        export("Export OBJ at this quality…", Export::Obj),
+        export("Export glTF, all levels…", Export::Levels),
+        export("Export glTF, this quality…", Export::Gltf),
+        export("Export OBJ, this quality…", Export::Obj),
     ]
 }
 fn edit_menu(document: Document) -> Dropdown {
