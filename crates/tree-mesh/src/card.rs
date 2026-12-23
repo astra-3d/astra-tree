@@ -35,9 +35,25 @@ fn length(part: &Part) -> f32 {
     }
 }
 
+/// The size of a part across and along its picture. A branch that bends is not as long there as
+/// its bark is, and would stick out of the plant.
+fn extent(plant: &Plant, part: &Part) -> Vec2 {
+    let long = length(part);
+    let straight = match part.shape {
+        Shape::Branch(_) => {
+            let spine = plant.spine(part);
+            let chord = spine[spine.len() - 1].position.distance(spine[0].position);
+            // One that comes back to its start has to be seen as well.
+            chord.max(0.3 * long)
+        }
+        _ => long,
+    };
+    Vec2::new(long, straight)
+}
+
 /// A picture that several parts can use.
 pub struct Picture {
-    /// The rectangle it shows, for a part of length 1.
+    /// The rectangle it shows, for a part with an extent of 1.
     range: [Vec2; 2],
     pub cell: Cell,
     /// Which parts it is for.
@@ -65,9 +81,9 @@ pub enum Full {
     Dense,
 }
 impl Picture {
-    pub fn new(shot: &Shot, of: &Part, cell: Cell, look: Look) -> Self {
+    pub fn new(shot: &Shot, plant: &Plant, of: &Part, cell: Cell, look: Look) -> Self {
         Self {
-            range: shot.frame_of().map(|v| v / length(of)),
+            range: shot.frame_of().map(|v| v / extent(plant, of)),
             cell,
             look,
         }
@@ -93,7 +109,8 @@ impl Picture {
         }
         let (origin, [side, along, up]) = frame(plant, part);
         let size = length(part) * larger;
-        let [low, high] = self.range.map(|v| v * size);
+        let extent = extent(plant, part) * larger;
+        let [low, high] = self.range.map(|v| v * extent);
         let (base, tip) = match part.shape {
             Shape::Leaf(Leaf { swing, .. }) => (swing, swing),
             _ => {
@@ -102,6 +119,29 @@ impl Picture {
             }
         };
         let color = self.color(paint, part.key);
+        // How far the middle of the branch is from the straight line to its tip, so that long
+        // ones hang and rise as they do up close. What goes sideways is in the picture.
+        let spine = match part.shape {
+            Shape::Branch(_) => plant.spine(part),
+            _ => &[],
+        };
+        let off = |y: f32| -> Vec3 {
+            let at = |i: usize| {
+                let d = spine[i].position - origin;
+                let y = d.dot(along);
+                (y, d - along * y)
+            };
+            let Some(next) = (1..spine.len()).find(|&i| at(i).0 >= y) else {
+                return Vec3::ZERO;
+            };
+            let ((from, a), (to, b)) = (at(next - 1), at(next));
+            a.lerp(b, ((y - from) / (to - from).max(1e-6)).clamp(0., 1.))
+        };
+        let most = (spine.iter())
+            .map(|p| (p.position - origin).dot(up).abs())
+            .fold(0., f32::max);
+        // What is all but straight gets a little of a bend by itself.
+        let is_bent = rows > 0 && most > 0.1 * length(part);
         for plane in 0..planes {
             let (sin, cos) = libm::sincosf(PI * plane as f32 / planes as f32);
             let across = side * cos + up * sin;
@@ -112,10 +152,26 @@ impl Picture {
             let columns = [Some(low.x), middle.then_some(0.), Some(high.x)];
             let (sink, narrow) = libm::sincosf(fold);
             // It hangs down towards its tip, so no card is seen from its edge as a whole.
-            let rows = if fold > 0. { rows } else { 1 };
+            let rows = match (is_bent, fold > 0.) {
+                // Strongly bent ones need more.
+                (true, _) if most > 0.22 * length(part) => rows + 1,
+                (true, _) => rows.max(1),
+                (_, true) => rows.max(1),
+                _ => 1,
+            };
+            // Grass is lit like the ground that it stands on, whatever side of it is seen.
+            let of_ground = part.parent.is_none();
             for row in 0..=rows {
                 let t = row as f32 / rows as f32;
-                let (y, bend) = (low.y + (high.y - low.y) * t, t * fold);
+                let y = low.y + (high.y - low.y) * t;
+                let bend = if is_bent { 0. } else { t * fold };
+                let (hang, slope) = if is_bent {
+                    let step = 0.1 * extent.y;
+                    let more = off(y + step) - off(y - step);
+                    (normal * off(y).dot(normal), more.dot(normal) / (2. * step))
+                } else {
+                    (Vec3::ZERO, 0.)
+                };
                 let (down, along_it) = libm::sincosf(bend * 0.5);
                 for x in columns.into_iter().flatten() {
                     let cell = [self.cell.low, self.cell.high];
@@ -125,10 +181,16 @@ impl Picture {
                     let out_of = normal * narrow + across * x.signum() * sink;
                     let bent = if middle && x != 0. { out_of } else { normal };
                     let bent = if rows > 1 {
-                        (bent + along * libm::sinf(bend)).normalize_or(bent)
+                        (bent + along * (libm::sinf(bend) - slope)).normalize_or(bent)
                     } else {
                         bent
                     };
+                    let bent = if of_ground {
+                        (bent * 0.8 + Vec3::Y).normalize_or(bent)
+                    } else {
+                        bent
+                    };
+                    let place = place + hang;
                     let place = if rows > 1 {
                         place + (along * along_it - normal * down) * y
                     } else {
@@ -168,7 +230,8 @@ impl Picture {
     ) {
         let (origin, [side, along, up]) = frame(plant, part);
         let size = length(part) * larger;
-        let [low, high] = self.range.map(|v| v * size);
+        let extent = extent(plant, part) * larger;
+        let [low, high] = self.range.map(|v| v * extent);
         let (half, center) = ((high - low) * 0.5, (high + low) * 0.5);
         let middle = origin + side * center.x + along * center.y;
         // It leans as far from upright as the part does, to either side.

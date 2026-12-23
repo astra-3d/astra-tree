@@ -173,12 +173,12 @@ impl Quality {
             Self::Cinematic => "Cinematic",
         }
     }
-    /// How far a mesh may leave the skeleton, compared to High.
+    /// How far a mesh may leave the skeleton.
     fn slack(self) -> f32 {
         match self {
-            Self::Billboard | Self::Low => 9.,
-            Self::Medium => 3.,
-            Self::High => 1.,
+            Self::Billboard | Self::Low => 12.,
+            Self::Medium => 4.5,
+            Self::High => 2.2,
             Self::Cinematic => 0.25,
         }
     }
@@ -186,7 +186,7 @@ impl Quality {
     fn sides(self) -> f32 {
         match self {
             Self::Billboard | Self::Low => 0.4,
-            Self::Medium => 0.65,
+            Self::Medium => 0.8,
             Self::High => 1.,
             Self::Cinematic => 1.75,
         }
@@ -194,8 +194,8 @@ impl Quality {
     /// The share of leaves that stay. They grow to cover the same area.
     fn leaves(self) -> f32 {
         match self {
-            Self::Billboard | Self::Medium => 0.6,
-            Self::Low => 0.3,
+            Self::Billboard | Self::Medium => 0.75,
+            Self::Low => 0.4,
             Self::High | Self::Cinematic => 1.,
         }
     }
@@ -208,12 +208,12 @@ impl Quality {
             Self::Cinematic => 1,
         }
     }
-    /// Width and height of the pictures of all cards together.
+    /// Width and height of the pictures of all cards together. All levels of a game have the
+    /// same ones, so nothing gets blurred with the distance, and files hold them once.
     fn atlas(self) -> usize {
         match self {
-            Self::Low => 512,
-            Self::Billboard | Self::Medium => 1024,
-            Self::High | Self::Cinematic => 2048,
+            Self::Billboard => 1024,
+            _ => 2048,
         }
     }
 }

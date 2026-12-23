@@ -6,16 +6,16 @@ An open-source editor for trees and plants, for games and film. You connect a fe
 
 It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework in pure Rust, and is the sister of [Astra Terrain](https://github.com/astra-3d/astra-terrain).
 
-![An old cherry in blossom, 36,478 triangles](docs/images/sakura.png)
+![An old cherry in blossom](docs/images/sakura.png)
 
-![An old Scots pine, 37,696 triangles](docs/images/pine.png)
+![An old Scots pine](docs/images/pine.png)
 
 ![Example plants, from realistic to low-poly](docs/images/examples.png)
 
 ## What it does
 
 - **Fourteen kinds of generators** that grow on each other, with 50 presets: branches, vines, fronds, leaves and blobs; canopies, which make one chunky crown of a whole branch; caps, knots, moss, snow, mushrooms and peeling bark that fit the trunk; zones to scatter on, references, and your own meshes. [docs/nodes.md](docs/nodes.md) explains each of them.
-- **49 plants to start from**, as pictures in the library: trees, conifers, palms and other exotic plants, bushes, grasses, flowers and stylized ones. All stay near or below 40,000 triangles at High.
+- **49 plants to start from**, as pictures in the library: trees, conifers, palms and other exotic plants, bushes, grasses, flowers and stylized ones. At High, trees have 10,000 to 22,000 triangles (three old ones up to 40,000), bushes about 2,000, and grasses a few hundred on cards.
 - **Every age and season.** Two rows of buttons turn any plant into a sapling, a young, an old, a dying or a dead one, and into spring, summer, autumn or winter, with snow if you like. Each can be exported.
 - **Limbs by hand.** Draw new limbs from the wood, bend them by their points, or choose many with a lasso and move, rotate, stretch, thicken or cut them together. A stamp puts hollows, burls, scars, mushrooms and broken stubs on the bark. A brush makes twigs and leaves denser, thinner, larger or smaller where you paint, colours them, and combs them. Twigs and leaves grow on it by themselves, and what was there stays.
 - **Three styles for every plant**: smooth, faceted for a low-poly look, or made of blocks for voxel worlds. One switch turns the same oak from one into the other.

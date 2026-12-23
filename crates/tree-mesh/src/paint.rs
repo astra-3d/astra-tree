@@ -98,9 +98,12 @@ impl Paint {
         let light = 255. * (1. - 0.3 * self.tones * (1. + signed(key, salt("tone"))) * 0.5);
         [light as u8, light as u8, light as u8, 255]
     }
-    /// Fresh wood, where a branch is broken.
+    /// The wood inside, where a branch is broken. It greys with the bark of a dead tree.
     pub fn wood(&self) -> [u8; 4] {
-        [201, 169, 122, 255]
+        let own = self.covered();
+        let [r, g, b] = [186., 150., 104.];
+        let mix = |fresh: f32, own: f32| (fresh + (own - fresh) * 0.4) as u8;
+        [mix(r, own[0]), mix(g, own[1]), mix(b, own[2]), 255]
     }
 }
 

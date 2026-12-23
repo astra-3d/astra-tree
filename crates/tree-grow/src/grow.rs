@@ -612,6 +612,13 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
     for host in hosts {
         let spine = host.part.map(|p| plant.spine(&plant.parts[p as usize]));
         let brushed = brushed.near(spine.unwrap_or(&[]));
+        // Nothing grows from the splinters of a broken branch.
+        let torn = |p: u32| matches!(plant.parts[p as usize].shape, Shape::Branch(b) if b.broken);
+        let end = if g.kind == Kind::Branch && host.part.is_some_and(torn) {
+            0.9
+        } else {
+            1.
+        };
         let family = child(host.key, stage.own);
         let many = (count.at(family, 0.) + 0.5) as usize;
         let (groups, together, step) = match mode {
@@ -643,6 +650,9 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                     place += spread * step * signed(key, salt("spread"));
                 }
                 let place = place.clamp(first, last);
+                if place > end {
+                    continue;
+                }
                 let within = if range > 0. {
                     (place - first) / range
                 } else {
@@ -2055,54 +2065,54 @@ mod tests {
     }
     const PRINTS: [(&str, u64); 49] = [
         ("Oak", 13147588050468060189),
-        ("Birch", 12078445578165404323),
-        ("Spruce", 8304317549184241660),
-        ("Shrub", 2172798060827416489),
+        ("Birch", 12049565100706042231),
+        ("Spruce", 15358357757293377578),
+        ("Shrub", 8169412398350849167),
         ("Palm", 5485258749926557531),
-        ("Grass", 4613530538325820092),
-        ("Ivy trunk", 6119931568934563910),
+        ("Grass", 7315161235383761176),
+        ("Ivy trunk", 9732858639643036581),
         ("Low-poly tree", 7083633704951937764),
         ("Chunky tree", 10410616893572304581),
         ("Block oak", 18264466842611860907),
         ("Toy pine", 13670890498431662896),
         ("Game maple", 14081707528730243635),
-        ("Old stump", 17225933548268360229),
-        ("Sunflower", 12910399767890563192),
+        ("Old stump", 12307603017096573960),
+        ("Sunflower", 4176607306172901567),
         ("Sakura", 5114639147698229644),
         ("Pine", 4109204224242773533),
         ("Red maple", 15454126746872985302),
         ("Golden ash", 12203693549676335961),
-        ("Beech", 6866065084593820197),
+        ("Beech", 7535703770740633986),
         ("Linden", 1515061148532278838),
-        ("Poplar", 5933713161887668496),
-        ("Weeping willow", 2034699374590267524),
-        ("Acacia", 8861547575664428236),
+        ("Poplar", 17287284567570515953),
+        ("Weeping willow", 3242080033342684029),
+        ("Acacia", 1903116344879454094),
         ("Olive", 18212779163363543408),
         ("Apple tree", 7092023928224032582),
-        ("Blue spruce", 7868360608120363016),
-        ("Fir", 17488178888881958973),
-        ("Larch", 13135575426537993891),
-        ("Cypress", 12303564007814295477),
+        ("Blue spruce", 5604732689383095802),
+        ("Fir", 17060084237980992908),
+        ("Larch", 8861323036874222888),
+        ("Cypress", 9942089636072621176),
         ("Banana plant", 17572253127734419483),
-        ("Bamboo", 5824554222984522659),
+        ("Bamboo", 7064493069092502762),
         ("Cactus", 9974615587311243436),
         ("Agave", 920342300214379963),
-        ("Boxwood", 14990111421352704315),
-        ("Hydrangea", 3633348923106043091),
-        ("Rose bush", 5294665033591874016),
+        ("Boxwood", 6369994323311658546),
+        ("Hydrangea", 17472436895597915248),
+        ("Rose bush", 1767867512385365266),
         ("Berry bush", 13014907747901459654),
-        ("Juniper", 14471334916526551146),
+        ("Juniper", 3460495679884041254),
         ("Lavender", 318892297141121568),
-        ("Fern", 11702450678165239875),
-        ("Meadow grass", 8663488234549840475),
-        ("Wheat", 5421094797109041084),
-        ("Reeds", 2745910616339462747),
-        ("Pampas grass", 588986406359865746),
+        ("Fern", 11095501492254815764),
+        ("Meadow grass", 459261519461579183),
+        ("Wheat", 13085726745447901515),
+        ("Reeds", 9076126998384924484),
+        ("Pampas grass", 17957243237608305129),
         ("Daisies", 18169761484919887353),
         ("Poppies", 12196812647675332045),
         ("Tulips", 2483288916122421676),
         ("Cornflowers", 14057826471402857027),
-        ("Foxglove", 17118073304731790305),
+        ("Foxglove", 12242536639069434080),
     ];
 
     /// A brush thins and thickens, and its dabs move with the wood that they are on.

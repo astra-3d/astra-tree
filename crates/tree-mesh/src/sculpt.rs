@@ -717,8 +717,8 @@ impl Form {
     fn corners(quality: Quality) -> (usize, usize) {
         match quality {
             Quality::Cinematic => (COLUMNS, 896),
-            Quality::High => (80, 48),
-            Quality::Medium => (48, 26),
+            Quality::High => (64, 38),
+            Quality::Medium => (48, 27),
             Quality::Low | Quality::Billboard => (28, 14),
         }
     }
@@ -1313,9 +1313,9 @@ pub fn paint(
 ) -> (Texture, Relief) {
     let side: usize = match quality {
         Quality::Cinematic => 4096,
-        Quality::High => 2048,
-        Quality::Medium => 1024,
-        Quality::Low | Quality::Billboard => 512,
+        // The same picture, which files hold once.
+        Quality::High | Quality::Medium => 2048,
+        Quality::Low | Quality::Billboard => 1024,
     };
     let cover = TAU * form.radius / g.number("tiling").max(0.1);
     let net = Net::new(form, layers, cover);

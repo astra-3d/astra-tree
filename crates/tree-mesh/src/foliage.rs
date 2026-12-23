@@ -29,9 +29,8 @@ pub fn picture(g: &Generator, material: &Material, quality: Quality) -> Option<P
     let photo = g.texture().filter(|t| t.leaf)?;
     let material = material.painted();
     let halvings = match quality {
-        Quality::Cinematic | Quality::High => 0,
-        Quality::Medium => 1,
-        Quality::Low | Quality::Billboard => 2,
+        Quality::Low | Quality::Billboard => 1,
+        _ => 0,
     };
     let size = g.number("size");
     let lock = || KEPT.lock().unwrap_or_else(PoisonError::into_inner);

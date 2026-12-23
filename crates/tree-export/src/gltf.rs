@@ -1,7 +1,7 @@
 use crate::material::{Material, lit, materials};
 use crate::png;
 use serde_json::{Map, Value, json};
-use tree_mesh::{Mesh, Surface, Vertex};
+use tree_mesh::{Atlas, Mesh, Surface, Vertex};
 
 const FLOAT: u32 = 5126;
 const UNSIGNED_INT: u32 = 5125;
@@ -20,6 +20,8 @@ struct File {
     views: Vec<Value>,
     accessors: Vec<Value>,
     materials: Vec<Value>,
+    /// The pictures of cards so far, and the materials that have them.
+    atlases: Vec<(Atlas, usize)>,
     textures: Vec<Value>,
     images: Vec<Value>,
 }
@@ -198,6 +200,10 @@ impl File {
         let (surface, name) = (of.surface, of.name());
         let own = surface == Surface::Card && of.texture.is_none();
         let atlas = mesh.atlas.as_ref().filter(|_| own);
+        // Levels of one plant mostly have the same pictures.
+        if let Some((_, at)) = self.atlases.iter().find(|a| Some(&a.0) == atlas) {
+            return *at;
+        }
         // Cards of every mesh have pictures of their own. The others are alike.
         let same = |m: &Value| m["name"] == name;
         if let (None, Some(i)) = (atlas, self.materials.iter().position(same)) {
@@ -248,7 +254,9 @@ impl File {
             }
         }
         self.materials.push(material);
-        self.materials.len() - 1
+        let at = self.materials.len() - 1;
+        self.atlases.extend(atlas.map(|a| (a.clone(), at)));
+        at
     }
 }
 
@@ -297,6 +305,9 @@ mod tests {
         let leaves = model.generators().last().unwrap().id;
         let g = model.generator_mut(leaves).unwrap();
         assert!(g.settings.remove("style").is_some());
+        let twigs = model.generators().iter().find(|g| g.name == "Twigs");
+        let twigs = twigs.unwrap().id;
+        (model.generator_mut(twigs).unwrap()).set_choice("cards", "far");
         model
     }
 
@@ -342,10 +353,13 @@ mod tests {
                 view["byteLength"].as_u64().unwrap()
             );
         }
-        // Every level with cards brings a picture for their colour and one for their relief,
-        // and all levels share those of the textures.
-        let with_cards = levels.iter().filter(|m| m.atlas.is_some()).count();
-        assert!((1..5).contains(&with_cards), "{with_cards}");
+        // Cards bring a picture for their colour and one for their relief, which levels share if
+        // they are the same, and all levels share those of the textures.
+        let mut atlases: Vec<_> = levels.iter().filter_map(|m| m.atlas.as_ref()).collect();
+        let all = atlases.len();
+        atlases.dedup();
+        let with_cards = atlases.len();
+        assert!(with_cards < all, "{with_cards} of {all}");
         let used = materials(&levels.each_ref());
         let textures = used.iter().filter(|m| m.texture.is_some()).count();
         assert_eq!(textures, 2);

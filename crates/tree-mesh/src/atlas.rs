@@ -64,22 +64,27 @@ type Pixel = Option<([u8; 4], [u8; 4])>;
 
 /// Draws all shots into one square texture.
 pub fn draw(shots: &[Shot], size: usize) -> (Atlas, Vec<Cell>) {
-    let columns = (1..).find(|c| c * c >= shots.len()).unwrap_or(1);
-    let rows = shots.len().div_ceil(columns).max(1);
-    let (width, height) = (size / columns, size / rows);
+    let shapes: Vec<f32> = (shots.iter())
+        .map(|s| {
+            let [low, high] = s.frame_of();
+            (high.x - low.x) / (high.y - low.y)
+        })
+        .collect();
+    let places = layout(&shapes, size);
     let mut atlas = Atlas {
         size: size as u32,
         color: vec![[0; 4]; size * size],
         normal: vec![[128, 128, 255, 255]; size * size],
     };
     let mut cells = Vec::with_capacity(shots.len());
-    let (w, h) = (width - 2 * MARGIN, height - 2 * MARGIN);
     // Pictures do not depend on each other, so the result is the same as one by one.
     let mut pictures = Vec::with_capacity(shots.len());
-    for some in shots.chunks(AT_ONCE) {
+    for (some, places) in shots.chunks(AT_ONCE).zip(places.chunks(AT_ONCE)) {
         std::thread::scope(|scope| {
-            let threads: Vec<_> = (some.iter())
-                .map(|shot| scope.spawn(move || picture(shot, [w, h])))
+            let threads: Vec<_> = (some.iter().zip(places))
+                .map(|(shot, (_, area))| {
+                    scope.spawn(move || picture(shot, area.map(|v| v - 2 * MARGIN)))
+                })
                 .collect();
             for thread in threads {
                 match thread.join() {
@@ -89,8 +94,8 @@ pub fn draw(shots: &[Shot], size: usize) -> (Atlas, Vec<Cell>) {
             }
         });
     }
-    for (i, picture) in pictures.iter().enumerate() {
-        let (x, y) = (i % columns * width, i / columns * height);
+    for (picture, &([x, y], [width, height])) in pictures.iter().zip(&places) {
+        let (w, h) = (width - 2 * MARGIN, height - 2 * MARGIN);
         for (row, pixels) in picture.chunks(w).enumerate() {
             let to = (y + MARGIN + row) * size + x + MARGIN;
             for (column, pixel) in pixels.iter().enumerate() {
@@ -108,6 +113,60 @@ pub fn draw(shots: &[Shot], size: usize) -> (Atlas, Vec<Cell>) {
         });
     }
     (atlas, cells)
+}
+
+/// Where pictures go that are this wide compared to their height: corners and sizes in pixels.
+/// Rows have the same height, and pictures in them the width that fits them, or a long stalk
+/// would get a square that shows it as wide as long.
+fn layout(shapes: &[f32], size: usize) -> Vec<([usize; 2], [usize; 2])> {
+    /// What is narrower still gets some pixels.
+    const SLENDER: f32 = 1. / 24.;
+    let shapes: Vec<f32> = (shapes.iter())
+        .map(|s| s.clamp(SLENDER, 1. / SLENDER))
+        .collect();
+    let mut widest_first: Vec<usize> = (0..shapes.len()).collect();
+    widest_first.sort_by(|a, b| shapes[*b].total_cmp(&shapes[*a]).then(a.cmp(b)));
+    let split = |count: usize| {
+        let mut rows = vec![(0., Vec::new()); count];
+        for &i in &widest_first {
+            let mut least = 0;
+            for r in 1..count {
+                if rows[r].0 < rows[least].0 {
+                    least = r;
+                }
+            }
+            rows[least].0 += shapes[i];
+            rows[least].1.push(i);
+        }
+        rows
+    };
+    // As many pixels for each length as the one gets that has the fewest.
+    let fine = |rows: &[(f32, Vec<usize>)]| {
+        let most = rows.iter().map(|r| r.0).fold(0., f32::max);
+        (1. / most).min(1. / rows.len() as f32)
+    };
+    let mut best = split(1);
+    // More rows than for squares help only pictures that are wide.
+    for count in 2..=shapes.len().min(size / (4 * MARGIN)) {
+        let rows = split(count);
+        if fine(&rows) > fine(&best) {
+            best = rows;
+        }
+    }
+    let mut out = vec![([0; 2], [size; 2]); shapes.len()];
+    let height = size / best.len();
+    for (r, (sum, row)) in best.iter().enumerate() {
+        // Each has a little for its margin, however narrow it is.
+        let least = 3 * MARGIN;
+        let free = size.saturating_sub(least * row.len()) as f32;
+        let mut x = 0;
+        for &i in row {
+            let width = least + (free * shapes[i] / sum) as usize;
+            out[i] = ([x, r * height], [width, height]);
+            x += width;
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy)]

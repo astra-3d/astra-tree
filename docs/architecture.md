@@ -71,8 +71,8 @@ Curves are smooth and never leave the range between their points.
 |---|---|---|---|---|
 | Cinematic | finest, 1.75 × sides | outline with extra rows | grown out | film, close views |
 | High | as set | full outline | grown out | near |
-| Medium | 0.65 × sides | 60%, larger, folded | pictures | some distance |
-| Low | 0.4 × sides | 30%, larger still, flat | pictures | far |
+| Medium | 0.8 × sides | 75%, larger, folded | pictures | some distance |
+| Low | 0.4 × sides | 40%, larger still, flat | pictures | far |
 | Billboard | | | | 16 triangles with two pictures of the whole plant |
 
 Leaves that go make the others larger, so the crown stays as full. Points of a branch are left out where the line stays close enough to the full one (as Douglas and Peucker do it), so straight pieces cost little.

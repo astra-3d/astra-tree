@@ -74,6 +74,8 @@ fn outline(name: &str) -> &'static [Row] {
         ],
     }
 }
+/// Leaves shorter than this, in metres, have a simpler outline in games.
+const SMALL: f32 = 0.09;
 /// Four triangles, widest a bit below the middle.
 const FOLDED: &[Row] = &[(0., 0., 0.), (0.42, 1., 0.42), (1., 0., 1.)];
 
@@ -118,6 +120,14 @@ impl LeafMaker {
                 };
                 let last = full[full.len() - 1];
                 full.windows(2).flat_map(between).chain([last]).collect()
+            }
+            // Petals and the like are too small for all of their outline to be seen.
+            Quality::High if whole && g.number("size") < SMALL && full.len() > 5 => {
+                let widest = (0..full.len()).max_by(|a, b| full[*a].1.total_cmp(&full[*b].1));
+                let widest = widest.unwrap_or(0).clamp(1, full.len() - 3);
+                [0, widest, full.len() - 2, full.len() - 1]
+                    .map(|i| full[i])
+                    .to_vec()
             }
             Quality::High if whole => full.to_vec(),
             _ => FOLDED.to_vec(),
@@ -276,7 +286,14 @@ impl FrondMaker {
         }
     }
 
-    pub fn add(&self, out: &mut Mesh, paint: &Paint, plant: &Plant, part: &Part, frond: &Frond) {
+    pub fn add(
+        &self,
+        out: &mut Mesh,
+        paint: &Paint,
+        plant: &Plant,
+        (part, frond): (&Part, &Frond),
+        viewer: Option<Vec3>,
+    ) {
         let Some(parent) = part.parent.map(|p| &plant.parts[p as usize]) else {
             return;
         };
@@ -290,7 +307,20 @@ impl FrondMaker {
                 .sample(parent, place)
                 .expect("a frond grows on a branch");
             let turn = frond.roll + PI * blade as f32 / self.blades as f32;
-            let frame = on.rotation * Quat::from_rotation_z(turn);
+            let mut frame = on.rotation * Quat::from_rotation_z(turn);
+            if let Some(viewer) = viewer {
+                /// How far blades turn to the viewer in a picture: 1 is flat.
+                const FLAT: f32 = 0.7;
+                let [side, up] = [frame * Vec3::X, frame * Vec3::Y];
+                let (across, facing) = (viewer.dot(side), viewer.dot(up));
+                let (across, facing) = if facing < 0. {
+                    (-across, -facing)
+                } else {
+                    (across, facing)
+                };
+                let off = libm::atan2f(-across, facing);
+                frame *= Quat::from_rotation_z(off * FLAT);
+            }
             let half = frond.width * 0.5 * self.width.at(t) * narrow;
             // From the middle to the edge the blade turns by the curl, in a part of a circle.
             let (reach, sign) = (s.abs(), s.signum());

@@ -174,6 +174,8 @@ struct Role {
     twig: bool,
     /// Fronds grow on it.
     frond: bool,
+    /// It grows on something that is a picture in games.
+    pictured: bool,
 }
 
 impl Model {
@@ -197,11 +199,16 @@ impl Model {
             let depth = above.map_or(0, |d| d + u32::from(g.kind == Kind::Branch));
             let (green, twig) = (is_green(g.kind), false);
             let frond = false;
+            let on = g.parent.and_then(|p| self.generator(p));
+            let pictured = on.is_some_and(|on| {
+                on.kind == Kind::Branch && on.choice("cards") != "never" || out[&on.id].pictured
+            });
             let role = Role {
                 depth,
                 green,
                 twig,
                 frond,
+                pictured,
             };
             out.insert(g.id, role);
         }
@@ -471,7 +478,15 @@ fn wither(g: &mut Generator, role: Role, life: Life, woody: bool) {
             g.set_number("gravity", g.number("gravity") + 0.9 * ill);
         }
         if ill >= 1. {
-            // Nothing is on it that would need a picture.
+            // Without leaves, a picture would be a ribbon. Bare twigs are drawn as they are, but
+            // few have small ones left, and all are simple, as there are many.
+            if role.pictured {
+                thin(g, 0.72);
+            }
+            if role.pictured || g.choice("cards") != "never" {
+                times(g, "detail", 0.3);
+                g.set_number("sides", 3.);
+            }
             g.set_choice("cards", "never");
         }
     }

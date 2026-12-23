@@ -3,6 +3,7 @@ use crate::paint::Paint;
 use crate::sculpt::STRIP;
 use crate::{Mesh, Quality, Vertex};
 use std::f32::consts::TAU;
+use tree_grow::chance::{child, salt, share};
 use tree_grow::{Branch, Part, Point, Vec3};
 use tree_model::Generator;
 
@@ -197,13 +198,18 @@ impl Bark {
         let ring = out.vertices[out.vertices.len() - (sides + 1)..].to_vec();
         let tip = spine[spine.len() - 1];
         if branch.broken {
-            self.close(inside, &ring, tip, paint.wood());
+            // On thin ones nobody would see more than the end.
+            if self.sides < 5 {
+                self.close(inside, &ring, tip, paint.wood());
+            } else {
+                splinter(inside, &ring, tip, (part.key, paint.wood()));
+            }
         } else {
             self.close(out, &ring, tip, color);
         }
     }
 
-    /// Closes the end of a branch with this last ring.
+    /// Closes the end of a branch with this last ring, whose last corner is the first again.
     fn close(&self, out: &mut Mesh, ring: &[Vertex], tip: Point, color: [u8; 4]) {
         let sides = self.sides as u32;
         let normal = (tip.rotation * Vec3::Z).to_array();
@@ -221,5 +227,65 @@ impl Bark {
         for i in 1..sides - 1 {
             out.indices.extend([first, first + i, first + i + 1]);
         }
+    }
+}
+
+/// Closes the end of a broken branch with splinters of wood around a hollow middle. `ring` are
+/// the corners of the bark there, the last of them the first one again.
+fn splinter(out: &mut Mesh, ring: &[Vertex], tip: Point, (key, wood): (u64, [u8; 4])) {
+    let axis = tip.rotation * Vec3::Z;
+    let r = tip.radius;
+    // Two for each side, as teeth that wide would look like a crown.
+    let mut rim: Vec<(Vec3, Vertex)> = Vec::new();
+    for w in ring.windows(2) {
+        let [a, b] = [w[0], w[1]].map(|v| Vec3::from(v.position));
+        rim.push((a, w[0]));
+        rim.push((a.midpoint(b), w[0]));
+    }
+    let many = rim.len();
+    let chance = |i: usize, what: &str| share(child(key, i as u64), salt(what));
+    // Wood tears along one side, which stands higher.
+    let high = chance(0, "torn") * TAU;
+    let peaks: Vec<Vec3> = (0..many)
+        .map(|i| {
+            let middle = rim[i].0.midpoint(rim[(i + 1) % many].0);
+            let turn = i as f32 / many as f32 * TAU - high;
+            let side = 0.5 + 0.5 * libm::cosf(turn);
+            let long = chance(i, "splinter");
+            let height = r * (0.12 + 0.5 * side * side + 1.1 * long * long * long);
+            let inwards = 0.72 + 0.22 * chance(i, "splinter in");
+            tip.position + (middle - tip.position) * inwards + axis * height
+        })
+        .collect();
+    let deep = tip.position - axis * (0.25 * r);
+    let mut face = |corners: [(Vec3, f32); 3], like: Vertex| {
+        let [a, b, c] = corners.map(|c| c.0);
+        let normal = (b - a).cross(c - a).normalize_or(axis);
+        let first = out.vertices.len() as u32;
+        for (place, light) in corners {
+            let off = place - tip.position;
+            let turn = libm::atan2f(
+                off.dot(tip.rotation * Vec3::Y),
+                off.dot(tip.rotation * Vec3::X),
+            );
+            let tone = |v: u8| (f32::from(v) * light).min(255.) as u8;
+            out.vertices.push(Vertex {
+                position: place.to_array(),
+                normal: normal.to_array(),
+                // Its grain runs along the branch.
+                uv: [turn / TAU, off.dot(axis) / (r * TAU)],
+                color: [tone(wood[0]), tone(wood[1]), tone(wood[2]), 255],
+                ..like
+            });
+        }
+        out.indices.extend([first, first + 1, first + 2]);
+    };
+    for i in 0..many {
+        let next = (i + 1) % many;
+        let ((a, like), (b, _)) = (rim[i], rim[next]);
+        let light = 0.85 + 0.3 * chance(i, "splinter light");
+        face([(a, 0.55), (b, 0.55), (peaks[i], light)], like);
+        face([(b, 0.55), (peaks[next], light), (peaks[i], light)], like);
+        face([(peaks[i], light), (peaks[next], light), (deep, 0.4)], like);
     }
 }

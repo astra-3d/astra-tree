@@ -89,13 +89,13 @@ fn broad(b: &Broad<'_>) -> (Model, GeneratorId, GeneratorId) {
         (Kind::Branch, "Trunk", root),
         &[trunk, b.bark, b.trunk],
     );
-    let boughs = "count 15, first 0.26, last 0.98, angle 64 0.12, angle @ 0 1 1 0.4, length 3.6 0.12, length @ 0 1 0.35 1 1 0.5, gravity -0.14 0.3, gnarl 18, bends 6, zigzag 7, radius 0, radius_share 0.5, flare 0.3, sides 7, body sculpted, tint 0.5";
+    let boughs = "count 15, first 0.26, last 0.98, angle 64 0.12, angle @ 0 1 1 0.4, length 3.6 0.12, length @ 0 1 0.35 1 1 0.5, gravity -0.14 0.3, gnarl 18, bends 6, zigzag 7, radius 0, radius_share 0.5, flare 0.3, sides 7, detail 0.7, body sculpted, tint 0.5";
     let boughs = add(
         &mut m,
         (Kind::Branch, "Boughs", trunk),
         &[boughs, b.bark, b.boughs],
     );
-    let branches = "mode interval, interval 0.42, first 0.22, angle 48 0.25, length 1.4 0.3, gravity -0.06 0.6, gnarl 20, zigzag 8, radius 0, radius_share 0.5, sides 4, detail 0.6, body sculpted, tint 0.5";
+    let branches = "mode interval, interval 0.42, first 0.22, angle 48 0.25, length 1.4 0.3, gravity -0.06 0.6, gnarl 20, zigzag 8, radius 0, radius_share 0.5, sides 4, detail 0.35, body sculpted, tint 0.5";
     let branches = add(
         &mut m,
         (Kind::Branch, "Branches", boughs),
@@ -154,7 +154,7 @@ pub fn beech() -> Model {
         trunk: "length 10, radius 0.38, first 0, ridges 0.5, reach 0.9",
         boughs: "count 19, first 0.2, crown dome, length 4 0.08, angle 64 0.1, gravity -0.2 0.2, gnarl 13",
         branches: "interval 0.46, length 1.6 0.3",
-        sprays: "interval 0.15, length 0.85 0.25",
+        sprays: "interval 0.165, length 0.92 0.25",
         shoots: "",
         leaves: "texture round, outline oval, size 0.095 0.2, width 0.7, color #47702c, autumn #b8692a",
     })
@@ -181,7 +181,7 @@ pub fn poplar() -> Model {
         bark: "texture furrowed, color #5f5748, tint 0.75",
         trunk: "length 13, radius 0.27, gnarl 4",
         boughs: "count 38, first 0.09, angle 24 0.2, angle @ 0 1 1 0.7, length 2.7 0.12, length @ 0 0.7 0.3 1 1 0.4, gravity -0.4 0.2, gnarl 9, radius_share 0.34, sides 5",
-        branches: "interval 0.42, angle 28 0.3, length 0.8 0.3, gravity -0.3",
+        branches: "interval 0.48, angle 28 0.3, length 0.8 0.3, gravity -0.3",
         sprays: "interval 0.17, angle 38 0.3, length 0.62 0.25",
         shoots: "",
         leaves: "texture round, outline drop, size 0.09 0.2, width 0.9, color #5f8c3b, autumn #e0b730",
@@ -212,14 +212,14 @@ pub fn willow() -> Model {
         (Kind::Branch, "Branches", boughs),
         &[
             bark,
-            "mode interval, interval 0.42, first 0.25, angle 52 0.25, length 1.5 0.3, gravity 0.2 0.4, gnarl 16, radius 0, radius_share 0.45, sides 4, detail 0.7",
+            "mode interval, interval 0.42, first 0.25, angle 52 0.25, length 1.5 0.3, gravity 0.2 0.4, gnarl 16, radius 0, radius_share 0.45, sides 4, detail 0.35",
         ],
     );
     let whips = add(
         &mut m,
         (Kind::Branch, "Hanging whips", branches),
         &[
-            "mode interval, interval 0.115, first 0.08, angle 60 0.3, length 2.7 0.35, gravity 0.93 0.05, gnarl 7, radius 0.006, sides 3, color #8a8a3e, cards games, pictures 4, planes 1, card_fold 30, detail 1.4, swing 0.25",
+            "mode interval, interval 0.14, first 0.08, angle 78 0.2, length 2.8 0.35, gravity 0.93 0.05, gnarl 7, radius 0.006, sides 3, color #8a8a3e, cards games, pictures 4, planes 1, card_fold 30, detail 1.4, swing 0.25",
         ],
     );
     add(
@@ -255,14 +255,14 @@ pub fn acacia() -> Model {
         (Kind::Branch, "Branches", boughs),
         &[
             bark,
-            "mode interval, interval 0.23, first 0.45, angle 56 0.2, length 1.35 0.2, gravity 0.02 0.5, gnarl 20, radius 0, radius_share 0.5, sides 4, detail 0.7",
+            "mode interval, interval 0.27, first 0.42, angle 56 0.2, length 1.4 0.2, gravity 0.02 0.5, gnarl 20, radius 0, radius_share 0.5, sides 4, detail 0.35",
         ],
     );
     let sprays = add(
         &mut m,
         (Kind::Branch, "Sprays", branches),
         &[
-            "mode interval, interval 0.105, first 0.2, angle 55 0.3, length 0.6 0.25, gravity -0.35, gnarl 20, radius 0.007, sides 3, color #5d4a36, cards games, pictures 4, planes 1, card_fold 30",
+            "mode interval, interval 0.125, first 0.2, angle 55 0.3, length 0.7 0.25, gravity -0.35, gnarl 20, radius 0.007, sides 3, color #5d4a36, cards games, pictures 4, planes 1, card_fold 30",
         ],
     );
     let shoots = add(
@@ -346,15 +346,15 @@ fn conifer(c: &Conifer<'_>) -> Model {
         (Kind::Branch, "Trunk", root),
         &[trunk, c.bark, c.trunk],
     );
-    let boughs = "mode interval, interval 0.34, together 5, spiral 31, first 0.05, last 0.985, angle 92 0.08, angle @ 0 1.06 1 0.4, length 2.7 0.13, length @ 0 1 1 0.07, gravity 0.03 0.6, gnarl 9, radius 0, radius_share 0.24, sides 3, detail 0.4, tint 0.5";
+    let boughs = "mode interval, interval 0.4, together 5, spiral 31, first 0.05, last 0.985, angle 92 0.08, angle @ 0 1.06 1 0.4, length 2.7 0.13, length @ 0 1 1 0.07, gravity 0.03 0.6, gnarl 9, radius 0, radius_share 0.24, sides 3, detail 0.13, tint 0.5";
     let boughs = add(
         &mut m,
         (Kind::Branch, "Boughs", trunk),
         &[boughs, c.bark, c.boughs],
     );
-    let twigs = "mode interval, interval 0.175, together 2, spiral 12, first 0.06, angle 56 0.12, length 0.13 0.2, length_share 0.25, length @ 0 0.75 0.3 1 1 0.35, gravity 0.14, gnarl 8, radius 0.005, sides 3, color #6d543c, cards games, pictures 4, planes 1, card_fold 24";
+    let twigs = "mode interval, interval 0.31, together 2, spiral 12, first 0.06, angle 54 0.12, length 0.28 0.2, length_share 0.28, length @ 0 0.75 0.3 1 1 0.35, gravity 0.14, gnarl 8, radius 0.005, sides 3, color #6d543c, cards games, pictures 4, planes 1, card_fold 24";
     let twigs = add(&mut m, (Kind::Branch, "Twigs", boughs), &[twigs, c.twigs]);
-    let needles = "mode interval, interval 0.045, together 2, spiral 25, first 0, angle 40 0.25, size 0.2 0.2, width 0.4, texture spray, fold 12, droop 6 0.5, sky 0.35, stalk 0, tint 0.85, tones 0.3, soft 0.6, cycle evergreen";
+    let needles = "mode interval, interval 0.062, together 2, spiral 12, first 0, angle 47 0.2, size 0.22 0.2, size @ 0 0.85 0.3 1 1 0.6, width 0.36, texture spray, fold 12, droop 6 0.5, sky 0.35, stalk 0, tint 0.85, tones 0.3, soft 0.6, cycle evergreen";
     add(
         &mut m,
         (Kind::Leaf, "Needles", twigs),
@@ -368,7 +368,7 @@ pub fn blue_spruce() -> Model {
         seed: 2,
         bark: "texture scaly, color #6b5c52",
         trunk: "length 9.5",
-        boughs: "length 2.6 0.1, interval 0.3",
+        boughs: "length 2.6 0.1, interval 0.37",
         twigs: "",
         needles: "color #6f959a, tones 0.35",
     })
@@ -379,7 +379,7 @@ pub fn fir() -> Model {
         seed: 5,
         bark: "texture scaly, color #6a5d50",
         trunk: "length 13, radius 0.23",
-        boughs: "length 2.5 0.1, interval 0.36, gravity 0.12 0.5, first 0.07",
+        boughs: "length 2.5 0.1, interval 0.44, gravity 0.12 0.5, first 0.07",
         twigs: "gravity 0.3",
         needles: "color #35563a",
     })
@@ -401,8 +401,8 @@ pub fn cypress() -> Model {
         seed: 4,
         bark: "texture ridged, color #7a6a5a",
         trunk: "length 9, radius 0.17",
-        boughs: "interval 0.2, together 5, first 0.03, angle 24 0.2, angle @ 0 1 1 0.6, length 1.3 0.12, length @ 0 0.75 0.3 1 0.8 0.7 1 0.35, gravity -0.5, radius_share 0.2",
-        twigs: "interval 0.17, together 1, spiral 137, angle 32 0.25, length 0.2 0.2, length_share 0.25, gravity -0.4",
+        boughs: "interval 0.24, together 5, first 0.03, angle 24 0.2, angle @ 0 1 1 0.6, length 1.3 0.12, length @ 0 0.75 0.3 1 0.8 0.7 1 0.35, gravity -0.5, radius_share 0.2",
+        twigs: "interval 0.18, together 1, spiral 137, angle 32 0.25, length 0.23 0.2, length_share 0.28, gravity -0.4",
         needles: "color #35532f, sky 0, angle 26 0.3",
     })
 }
@@ -438,7 +438,7 @@ pub fn fern() -> Model {
         &mut m,
         (Kind::Branch, "Ribs", root),
         &[
-            "count 17, angle 38 0.6, length 0.95 0.25, gravity 0.5 0.3, gnarl 7, radius 0.005, sides 3, color #7b7a3d",
+            "count 34, cards games, planes 1, card_fold 12, pictures 4, angle 36 0.65, length 0.95 0.25, gravity 0.5 0.3, gnarl 7, radius 0.005, sides 3, color #7b7a3d",
         ],
     );
     let side = add(
@@ -452,13 +452,13 @@ pub fn fern() -> Model {
         &mut m,
         (Kind::Frond, "Leaflets", side),
         &[
-            "width 0.04 0.05, cuts 6, fold 8, across 1, color #5d8f3c, cycle straw, tones 0.25, width ~ 0 0.8 0.3 1 1 0.15",
+            "width 0.052 0.05, cuts 9, fold 8, across 1, color #5d8f3c, cycle straw, tones 0.25, width ~ 0 0.8 0.3 1 1 0.15",
         ],
     );
     add(
         &mut m,
         (Kind::Branch, "Young ones", root),
-        &["=Fiddlehead, count 4, color #86953f, length 0.4 0.25, radius 0.006"],
+        &["=Fiddlehead, sides 4, count 4, color #86953f, length 0.4 0.25, radius 0.006"],
     );
     m
 }
@@ -533,8 +533,10 @@ pub fn bamboo() -> Model {
     );
     add(
         &mut m,
-        (Kind::Fin, "Joints", canes),
-        &["mode interval, interval 0.34, first 0.03, last 0.7, size 0.012"],
+        (Kind::Blob, "Joints", canes),
+        &[
+            "mode interval, interval 0.38, first 0.03, last 0.75, spread 0, angle 90, form ball, size 0.074, height 0.3, sink 0.5, upright 1, lumps 0, rounds 0, color #7d9140, cycle evergreen, soft 0",
+        ],
     );
     let twigs = add(
         &mut m,
@@ -570,9 +572,9 @@ fn bush(
 ) -> (Model, GeneratorId, GeneratorId) {
     let (mut m, root) = start(name, seed, 0.85);
     spread(&mut m, 0.12);
-    let base = "count 13, angle 36 0.7, length 1 0.2, radius 0.016 0.25, gravity -0.12 0.8, gnarl 24, sides 6, texture smooth, tint 0.6, color #6d5b48";
+    let base = "count 13, angle 36 0.7, length 1 0.2, radius 0.016 0.25, gravity -0.12 0.8, gnarl 24, sides 3, detail 0.3, texture smooth, tint 0.6, color #6d5b48";
     let stems = add(&mut m, (Kind::Branch, "Stems", root), &[base, stems]);
-    let base = "mode interval, interval 0.07, first 0.18, angle 48 0.3, length 0.38 0.3, gnarl 22, radius 0.004, sides 3, color #6b5a40, cards far, pictures 4, planes 2";
+    let base = "mode interval, interval 0.07, first 0.18, angle 48 0.3, length 0.38 0.3, gnarl 22, radius 0.004, sides 3, color #6b5a40, cards games, pictures 5, planes 2";
     let twigs = add(&mut m, (Kind::Branch, "Twigs", stems), &[base, twigs]);
     let base = "mode interval, interval 0.034, together 2, spiral 90, first 0.12, angle 55 0.25, size 0.055 0.25, width 0.6, style card, sky 0.45, droop 12 0.6, tint 0.85, tones 0.35";
     add(&mut m, (Kind::Leaf, "Leaves", twigs), &[base, leaves]);
@@ -582,8 +584,8 @@ pub fn boxwood() -> Model {
     bush(
         "Boxwood",
         2,
-        "count 74, angle 45 0.97, length 0.55 0.05, gravity -0.03, gnarl 7, radius 0.007, spread 0.1",
-        "interval 0.045, length 0.17 0.15, first 0.45, angle 46 0.3, cards games, planes 2",
+        "count 38, angle 45 0.97, length 0.55 0.05, gravity -0.03, gnarl 7, radius 0.007, spread 0.1",
+        "interval 0.074, length 0.26 0.15, first 0.35, angle 46 0.3",
         "texture round, outline oval, size 0.042 0.2, width 0.62, interval 0.026, color #48702f, cycle evergreen",
     )
     .0
@@ -592,8 +594,8 @@ pub fn hydrangea() -> Model {
     let (mut m, stems, _) = bush(
         "Hydrangea",
         3,
-        "count 28, angle 27 0.9, length 0.82 0.1, gravity -0.05, gnarl 12, color #7a7a48",
-        "interval 0.09, length 0.16 0.3, first 0.25",
+        "count 20, angle 29 0.9, length 0.82 0.1, gravity -0.05, gnarl 12, color #7a7a48",
+        "interval 0.11, length 0.2 0.3, first 0.25",
         "texture toothed, outline drop, size 0.15 0.2, width 0.72, interval 0.06, color #56823c, autumn #a3683a",
     );
     let heads = add(
@@ -605,21 +607,20 @@ pub fn hydrangea() -> Model {
         &mut m,
         (Kind::Leaf, "Flowers", heads),
         &[
-            "mode count, count 62, first 0, last 1, angle 0, size 0.075 0.2, width 0.95, style card, texture blossom, sky 0, droop 0, fold 0, stalk 0, tint 0.9, color #8fa3dd, tones 0.4, cycle fruit",
+            "mode count, count 24, first 0, last 1, angle 0, size 0.115 0.2, width 0.95, style card, texture blossom, sky 0, droop 0, fold 0, stalk 0, tint 0.9, color #8fa3dd, tones 0.4, cycle fruit",
         ],
     );
     m
 }
 pub fn rose_bush() -> Model {
+    // In games the roses are in the pictures of the twigs, so there are many of those.
     let (mut m, _, twigs) = bush(
         "Rose bush",
         5,
-        "count 15, angle 38 0.7, length 1 0.2, color #6b7440",
-        "interval 0.085, length 0.36 0.3",
+        "count 17, angle 38 0.7, length 1 0.2, color #6b7440",
+        "interval 0.08, length 0.36 0.3, pictures 9",
         "texture toothed, outline oval, size 0.055 0.2, width 0.68, color #3f6a33, autumn #a9672f",
     );
-    let g = m.generator_mut(twigs).expect("just added");
-    g.set_choice("cards", "never");
     let heads = add(
         &mut m,
         (Kind::Zone, "Roses", twigs),
@@ -658,8 +659,6 @@ pub fn berry_bush() -> Model {
         "length 0.42 0.3",
         "texture round, outline oval, size 0.06 0.2, color #557d36, autumn #c9502a",
     );
-    let g = m.generator_mut(twigs).expect("just added");
-    g.set_choice("cards", "games");
     add(
         &mut m,
         (Kind::Blob, "Berries", twigs),
@@ -674,7 +673,7 @@ pub fn juniper() -> Model {
         "Juniper",
         2,
         "count 20, angle 68 0.4, length 1.25 0.2, gravity -0.06 0.6, gnarl 14, radius 0.014",
-        "interval 0.055, length 0.34 0.25, angle 42 0.25, cards games, planes 1, card_fold 28",
+        "interval 0.105, length 0.46 0.25, angle 42 0.25, planes 1, card_fold 28",
         "texture spray, outline needle, size 0.13 0.2, width 0.42, interval 0.045, angle 34 0.3, sky 0.2, color #4f7560, cycle evergreen",
     )
     .0
@@ -686,7 +685,7 @@ pub fn lavender() -> Model {
         &mut m,
         (Kind::Branch, "Shoots", root),
         &[
-            "count 75, angle 42 0.8, length 0.24 0.25, gravity -0.1, gnarl 8, radius 0.0018, sides 3, color #7f8c66",
+            "count 75, cards games, planes 2, pictures 4, angle 42 0.8, length 0.24 0.25, gravity -0.1, gnarl 8, radius 0.0018, sides 3, color #7f8c66",
         ],
     );
     add(
@@ -700,7 +699,7 @@ pub fn lavender() -> Model {
         &mut m,
         (Kind::Branch, "Stalks", root),
         &[
-            "count 70, angle 26 0.8, length 0.52 0.15, gravity 0.05 0.8, gnarl 6, radius 0.0015, sides 3, color #7c8a5c",
+            "count 70, cards games, planes 2, pictures 5, angle 26 0.8, length 0.52 0.15, gravity 0.05 0.8, gnarl 6, radius 0.0015, sides 3, color #7c8a5c",
         ],
     );
     add(
@@ -710,6 +709,26 @@ pub fn lavender() -> Model {
             "mode interval, interval 0.0125, together 5, spiral 36, first 0.72, angle 42 0.3, size 0.017 0.25, size @ 0 1 0.8 0.9 1 0.55, width 0.55, outline drop, style folded, sky 0, droop 0, color #7a5cc0, tones 0.45, cycle fruit, soft 0.2",
         ],
     );
+    m
+}
+
+/// Tufts of blades. In games each is a picture on two cards, and only films have the blades.
+fn tufts(m: &mut Model, name: &str, tuft: &str, stalks: &str, blade: &str) {
+    let root = m.root();
+    let base = "count 34, angle 7 0.8, length 0.4 0.2, radius 0.0012, sides 3, color #71863c, cards games, pictures 5, planes 2, swing 0.2";
+    let tuft = add(m, (Kind::Branch, name, root), &[base, tuft]);
+    let base = "count 9, first 0, last 0.03, angle 24 0.7, length 0.42 0.35, gravity 0.35 0.5, gnarl 8, radius 0.002, sides 3, color #71863c";
+    let stalks = add(m, (Kind::Branch, "Stalks", tuft), &[base, stalks]);
+    add(
+        m,
+        (Kind::Frond, "Blades", stalks),
+        &["=Blade, width 0.012 0.25, color #76983f, tones 0.35", blade],
+    );
+}
+pub fn grass() -> Model {
+    let (mut m, _) = start("Grass", 2, 0.5);
+    spread(&mut m, 0.26);
+    tufts(&mut m, "Tufts", "", "", "");
     m
 }
 
@@ -728,17 +747,12 @@ fn blades(m: &mut Model, name: &str, stalks: &str, blade: &str) -> GeneratorId {
 pub fn meadow() -> Model {
     let (mut m, root) = start("Meadow grass", 2, 0.5);
     spread(&mut m, 0.3);
-    blades(
-        &mut m,
-        "Low grass",
-        "count 190, length 0.42 0.4",
-        "width 0.011 0.25",
-    );
+    tufts(&mut m, "Low grass", "count 40", "", "");
     let tall = add(
         &mut m,
         (Kind::Branch, "Stalks", root),
         &[
-            "count 26, angle 10 0.8, length 0.85 0.2, gravity 0.16 0.6, gnarl 6, radius 0.0016, sides 3, color #9c9a55",
+            "count 26, cards games, planes 2, pictures 4, angle 10 0.8, length 0.85 0.2, gravity 0.16 0.6, gnarl 6, radius 0.0016, sides 3, color #9c9a55",
         ],
     );
     add(
@@ -756,13 +770,13 @@ pub fn wheat() -> Model {
     let stalks = blades(
         &mut m,
         "Stalks",
-        "count 42, angle 6 0.8, length 0.92 0.1, gravity 0.1 0.6, gnarl 4, radius 0.0022, color #cfa953",
+        "count 46, cards games, planes 2, pictures 5, angle 6 0.8, length 0.92 0.1, gravity 0.1 0.6, gnarl 4, radius 0.0022, color #cfa953",
         "width 0.004, color #cfa953, cycle evergreen",
     );
     let low = blades(
         &mut m,
         "Leaves",
-        "count 60, angle 20 0.7, length 0.55 0.3, gravity 0.5 0.4, color #c3a452",
+        "count 60, cards games, planes 1, pictures 4, angle 20 0.7, length 0.55 0.3, gravity 0.5 0.4, color #c3a452",
         "width 0.011, color #c6a550, cycle evergreen",
     );
     let _ = low;
@@ -785,17 +799,18 @@ pub fn wheat() -> Model {
 pub fn reeds() -> Model {
     let (mut m, root) = start("Reeds", 2, 0.5);
     spread(&mut m, 0.35);
-    blades(
+    tufts(
         &mut m,
-        "Leaves",
-        "count 70, angle 9 0.8, length 1.6 0.25, gravity 0.14 0.7, gnarl 4, radius 0.004",
+        "Tufts",
+        "count 20, angle 5 0.8, length 1.5 0.2",
+        "count 6, last 0.02, angle 6 0.8, length 1.6 0.25, gravity 0.14 0.7, gnarl 4, radius 0.004",
         "width 0.022 0.2, color #6d8f43",
     );
     let stalks = add(
         &mut m,
         (Kind::Branch, "Stalks", root),
         &[
-            "count 13, angle 5 0.8, length 1.75 0.15, gnarl 3, radius 0.006, sides 6, color #8a9450, radius ~ 0 1 1 0.5",
+            "count 13, cards games, planes 2, pictures 4, angle 5 0.8, length 1.75 0.15, gnarl 3, radius 0.006, sides 6, color #8a9450, radius ~ 0 1 1 0.5",
         ],
     );
     add(
@@ -810,24 +825,25 @@ pub fn reeds() -> Model {
 pub fn feather_grass() -> Model {
     let (mut m, root) = start("Pampas grass", 4, 0.5);
     spread(&mut m, 0.2);
-    blades(
+    tufts(
         &mut m,
-        "Leaves",
-        "count 115, angle 34 0.7, length 1.25 0.3, gravity 0.62 0.4, gnarl 5",
+        "Tufts",
+        "count 44, angle 34 0.7, length 0.9 0.25, gravity 0.3",
+        "count 8, last 0.05, angle 16 0.8, length 1.2 0.25, gravity 0.6 0.4, gnarl 5",
         "width 0.011 0.2, color #87994f",
     );
     let stalks = add(
         &mut m,
         (Kind::Branch, "Stalks", root),
         &[
-            "count 11, angle 12 0.7, length 2.1 0.15, gravity 0.08 0.6, gnarl 4, radius 0.005, sides 4, color #c5b27c",
+            "count 14, cards games, planes 2, pictures 4, angle 12 0.7, length 2.1 0.15, gravity 0.08 0.6, gnarl 4, radius 0.005, sides 4, color #c5b27c",
         ],
     );
     let plumes = add(
         &mut m,
         (Kind::Branch, "Plumes", stalks),
         &[
-            "mode interval, interval 0.052, together 3, first 0.7, angle 20 0.35, length 0.26 0.25, length @ 0 0.7 0.35 1 1 0.4, gravity 0.4 0.5, radius 0.001, sides 3, detail 0.3, color #e0d2ae",
+            "mode interval, interval 0.022, together 3, first 0.7, angle 20 0.35, length 0.26 0.25, length @ 0 0.7 0.35 1 1 0.4, gravity 0.4 0.5, radius 0.001, sides 3, detail 0.3, color #e0d2ae",
         ],
     );
     add(
@@ -850,7 +866,7 @@ fn flowers(
 ) -> (Model, GeneratorId, GeneratorId) {
     let (mut m, root) = start(name, seed, 0.4);
     spread(&mut m, radius);
-    let base = "count 9, angle 14 0.7, length 0.4 0.2, gravity 0.05 0.9, gnarl 9, radius 0.0024, sides 5, color #6d8b3f";
+    let base = "count 9, angle 14 0.7, length 0.4 0.2, gravity 0.05 0.9, gnarl 9, radius 0.0024, sides 4, color #6d8b3f";
     let stalks = add(&mut m, (Kind::Branch, "Stalks", root), &[base, stalks]);
     let heads = add(
         &mut m,
@@ -864,7 +880,7 @@ fn heart(m: &mut Model, on: GeneratorId, recipe: &str) {
         m,
         (Kind::Blob, "Hearts", on),
         &[
-            "mode count, count 1, first 0, last 0, spread 0, angle 0, form ball, size 0.022, height 0.55, sink 0.4, upright 0, rounds 2, lumps 0.1, color #e3b322, cycle fruit, soft 0",
+            "mode count, count 1, first 0, last 0, spread 0, angle 0, form ball, size 0.022, height 0.55, sink 0.4, upright 0, rounds 0, lumps 0.1, color #e3b322, cycle fruit, soft 0",
             recipe,
         ],
     );
@@ -881,7 +897,7 @@ pub fn daisy() -> Model {
         &mut m,
         (Kind::Leaf, "Petals", heads),
         &[
-            "=Petals, mode tip, count 21, outline oval, size 0.032 0.08, width 0.27, angle 82 0.06, droop 8 0.5, fold 8, color #f4f3ee, tones 0.08, cycle fruit",
+            "=Petals, style folded, mode tip, count 21, outline oval, size 0.032 0.08, width 0.27, angle 82 0.06, droop 8 0.5, fold 8, color #f4f3ee, tones 0.08, cycle fruit",
         ],
     );
     heart(&mut m, heads, "size 0.024");
@@ -890,7 +906,7 @@ pub fn daisy() -> Model {
         &mut m,
         (Kind::Branch, "Rosettes", root),
         &[
-            "count 60, angle 58 0.45, length 0.11 0.3, gravity -0.1, radius 0.0015, sides 3, color #5d7f38",
+            "count 60, cards games, planes 1, pictures 4, angle 58 0.45, length 0.11 0.3, gravity -0.1, radius 0.0015, sides 3, color #5d7f38",
         ],
     );
     let rosette = m.generators().last().map(|g| g.id).unwrap_or(root);
@@ -986,14 +1002,14 @@ pub fn cornflower() -> Model {
         &mut m,
         (Kind::Leaf, "Petals", heads),
         &[
-            "=Petals, mode tip, count 11, outline maple, size 0.036 0.15, width 0.62, angle 60 0.12, droop 10, color #3f5fd0, tones 0.3, cycle fruit",
+            "=Petals, style folded, mode tip, count 11, outline maple, size 0.036 0.15, width 0.62, angle 60 0.12, droop 10, color #3f5fd0, tones 0.3, cycle fruit",
         ],
     );
     add(
         &mut m,
         (Kind::Leaf, "Inner petals", heads),
         &[
-            "=Petals, mode tip, count 14, outline lance, size 0.02 0.2, width 0.2, angle 26 0.4, droop 0, color #6a45b5, tones 0.3, cycle fruit",
+            "=Petals, style folded, mode tip, count 14, outline lance, size 0.02 0.2, width 0.2, angle 26 0.4, droop 0, color #6a45b5, tones 0.3, cycle fruit",
         ],
     );
     heart(
@@ -1005,7 +1021,7 @@ pub fn cornflower() -> Model {
         &mut m,
         (Kind::Leaf, "Leaves", stalks),
         &[
-            "mode interval, interval 0.035, first 0.03, last 0.8, angle 34 0.3, outline lance, size 0.1 0.3, width 0.1, sky 0.2, droop 24 0.5, color #7d9468, tones 0.25, cycle straw",
+            "mode interval, interval 0.035, first 0.03, last 0.8, angle 34 0.3, style folded, outline lance, size 0.1 0.3, width 0.1, sky 0.2, droop 24 0.5, color #7d9468, tones 0.25, cycle straw",
         ],
     );
     m
@@ -1022,7 +1038,7 @@ pub fn foxglove() -> Model {
         &mut m,
         (Kind::Blob, "Bells", stalks),
         &[
-            "mode interval, interval 0.03, together 2, spiral 70, first 0.42, last 0.96, angle 112 0.08, size 0.036 0.08, size @ 0 1 0.7 0.8 1 0.3, form drop, height 1.7, sink 0, upright 0, rounds 2, lumps 0, color #8f3f86, tones 0.3, cycle fruit, soft 0.2",
+            "mode interval, interval 0.044, together 2, spiral 70, first 0.42, last 0.96, angle 112 0.08, size 0.041 0.08, size @ 0 1 0.7 0.8 1 0.3, form drop, height 1.7, sink 0, upright 0, rounds 0, lumps 0, color #8f3f86, tones 0.3, cycle fruit, soft 0.2",
         ],
     );
     add(
@@ -1042,7 +1058,7 @@ pub fn birch() -> Model {
         bark: "texture patchy, color #cfcabd, tint 0.4, relief 0.5",
         trunk: "length 12, radius 0.17, gnarl 7, ridges 0.2, reach 0.25, root_height 0.3, sides 16, flare 0.35, tiling 1",
         boughs: "count 24, first 0.2, angle 44 0.15, angle @ 0 1.1 1 0.6, length 2.6 0.15, length @ 0 0.8 0.25 1 1 0.25, gravity 0 0.8, gnarl 14, radius_share 0.34, sides 5, color #7d7267, texture smooth, tint 0.9",
-        branches: "interval 0.34, length 0.95 0.3, gravity 0.3 0.4, color #5b4a40, texture smooth, tint 0.9",
+        branches: "interval 0.38, length 1 0.3, gravity 0.3 0.4, color #5b4a40, texture smooth, tint 0.9",
         sprays: "interval 0.12, length 0.75 0.3, gravity 0.75 0.2, color #5b4336",
         shoots: "gravity 0.4, length 0.2 0.3",
         leaves: "texture toothed, outline drop, size 0.07 0.2, width 0.7, sky 0.25, droop 30 0.6, color #7fa345, autumn #dcae35",
@@ -1055,7 +1071,7 @@ pub fn spruce() -> Model {
         seed: 3,
         bark: "texture scaly, color #6b5243",
         trunk: "length 12.5, radius 0.22",
-        boughs: "length 2.7 0.12, interval 0.38, gravity 0.1 0.6",
+        boughs: "length 2.7 0.12, interval 0.45, gravity 0.1 0.6",
         twigs: "gravity 0.45 0.3",
         needles: "color #3f6239",
     })
@@ -1064,8 +1080,8 @@ pub fn shrub() -> Model {
     bush(
         "Shrub",
         3,
-        "count 24, angle 36 0.85, length 1.25 0.15, gravity -0.12 0.5, gnarl 16",
-        "interval 0.075, length 0.42 0.25, first 0.2",
+        "count 20, angle 36 0.85, length 1.2 0.15, gravity -0.12 0.5, gnarl 16",
+        "interval 0.11, length 0.5 0.2, first 0.22",
         "texture round, outline oval, size 0.06 0.2, color #6a9440, autumn #cf8d2e",
     )
     .0

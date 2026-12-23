@@ -542,7 +542,7 @@ impl<'a> Builder<'a> {
                 }
             }
             (Maker::Frond(maker), Shape::Frond(frond)) => {
-                maker.add(out, &self.paint, plant, part, &frond);
+                maker.add(out, &self.paint, plant, (part, &frond), self.viewer);
             }
             (Maker::Blob(maker), Shape::Blob(blob)) => {
                 maker.add(out, &self.paint, part, &blob);
@@ -750,7 +750,11 @@ impl Cards {
                     } else {
                         0.
                     },
-                    rows: if quality >= Quality::High { 2 } else { 1 },
+                    rows: match quality {
+                        Quality::High | Quality::Cinematic => 2,
+                        Quality::Medium => 1,
+                        Quality::Low | Quality::Billboard => 0,
+                    },
                 })
             }
             Kind::Leaf => match g.choice("style") {
@@ -763,7 +767,7 @@ impl Cards {
                 pictures: 1,
                 planes,
                 fold: 0.,
-                rows: 1,
+                rows: 0,
             }),
             _ => None,
         }
@@ -795,8 +799,10 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
     let open = capped(plant);
     let looks = looks(generators, plant, &owners);
     let leaves = leaves(model, plant, quality);
+    // Pictures show leaves as they are up close.
+    let near = (quality < Quality::High).then(|| self::leaves(model, plant, Quality::High));
     let (atlas, pictures) = photograph(
-        (model, &leaves),
+        (model, near.as_ref().unwrap_or(&leaves)),
         plant,
         (&owners, &open),
         (&members, &looks),
@@ -875,7 +881,7 @@ fn build(model: &Model, plant: &Plant, quality: Quality, with_cards: bool) -> Me
             out.sections.push(Section {
                 generator: index,
                 surface: Surface::Solid,
-                texture: None,
+                texture: tree_texture::find("weathered"),
                 indices,
             });
         }
@@ -1153,7 +1159,7 @@ fn photograph(
         pictures
             .entry(part.generator)
             .or_default()
-            .push(Picture::new(shot, part, cell, look));
+            .push(Picture::new(shot, plant, part, cell, look));
     }
     for of in pictures.values_mut() {
         of.sort_by_key(|p| p.look);
@@ -1314,7 +1320,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use tree_grow::{Limits, grow};
-    use tree_model::examples::EXAMPLES;
+    use tree_model::examples::{EXAMPLES, Group};
     use tree_model::properties::{Holds, OF_THE_SURFACE, properties};
     use tree_model::{Curve, Setting, Value};
 
@@ -1334,14 +1340,32 @@ mod tests {
         let check = |example: &tree_model::examples::Example| {
             let model = (example.model)();
             let plant = grow(&model, Limits::default());
-            let mut last = 0;
+            let (mut last, mut pictures) = (0, None);
             for quality in Quality::ALL {
                 let m = mesh(&model, &plant, quality);
                 let count = m.triangles();
                 assert!(count > last, "{} {quality:?}", example.name);
                 // What a plant may cost in a game, up close.
                 let is_game = quality == Quality::High;
-                assert!(!is_game || count < 41_000, "{}: {count}", example.name);
+                let hero = ["Oak", "Sakura", "Pine"].contains(&example.name);
+                let budget = match example.group {
+                    Group::Trees | Group::Conifers if hero => 40_000,
+                    Group::Trees | Group::Conifers => 22_000,
+                    Group::Exotic | Group::Stylized => 20_000,
+                    Group::Bushes => 2_500,
+                    Group::Grasses => 1_000,
+                    Group::Flowers => 6_000,
+                };
+                assert!(!is_game || count < budget, "{}: {count}", example.name);
+                // One step down, the pictures are still the same.
+                if quality == Quality::Medium {
+                    pictures = m.atlas.clone();
+                }
+                let far_only = (model.generators().iter())
+                    .any(|g| g.kind == Kind::Branch && g.choice("cards") == "far");
+                if is_game && !far_only && !hero {
+                    assert!(m.atlas == pictures, "{}: other pictures", example.name);
+                }
                 last = m.triangles();
                 assert!(!m.cut);
                 let cards =
@@ -1571,7 +1595,9 @@ mod tests {
             "cards, trunk, vine, canopy, four on bark and bare wood"
         );
         assert_eq!(cards.sections[1].surface, Surface::Card);
-        assert_eq!(cards.sections[1].range().len(), 6 * 6);
+        // Those that bend have two rows.
+        let corners = cards.sections[1].range().len();
+        assert!((6 * 6..=6 * 12).contains(&corners), "{corners}");
         assert!(cards.triangles() * 2 < full.triangles());
         let atlas = cards.atlas.unwrap();
         let covered = atlas.color.iter().filter(|c| c[3] > 0).count();
@@ -1725,7 +1751,8 @@ mod tests {
                     skin = skin.on(super::form(of, &plant, 0, &branch, Quality::High));
                 }
                 let gap = skin.at(place, around).position.distance(p);
-                assert!(gap < 0.08, "{name}: {gap} at {p}");
+                // The middle of a triangle is a little inside of the round bark.
+                assert!(gap < 0.16, "{name}: {gap} at {p}");
                 seen += 1;
             }
             assert!(seen > 5, "{name}: {seen}");

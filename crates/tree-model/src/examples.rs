@@ -91,7 +91,7 @@ pub const EXAMPLES: [Example; 49] = [
         name: "Grass",
         group: Group::Grasses,
         about: "A clump of single blades.",
-        model: grass,
+        model: garden::grass,
     },
     Example {
         name: "Ivy trunk",
@@ -494,6 +494,7 @@ fn stump() -> Model {
         &[("size", 0.1, 0.3), ("tones", 0.6, 0.)],
         &[
             ("outline", "oak"),
+            ("style", "folded"),
             ("color", "#a5672f"),
             ("cycle", "evergreen"),
         ],
@@ -558,19 +559,22 @@ fn sunflower() -> Model {
     );
     from_preset(
         &mut m,
-        ("Fruit", "Seeds", head),
+        ("Petals", "Seeds", head),
         &[
-            ("knockout", 0., 0.),
-            ("count", 320., 0.),
+            ("count", 150., 0.),
             ("first", 0., 0.),
             ("last", 1., 0.),
-            ("size", 0.011, 0.),
-            ("angle", 0., 0.),
-            ("spread", 0., 0.),
-            ("rounds", 0., 0.),
-            ("upright", 0., 0.),
+            ("size", 0.022, 0.2),
+            ("width", 0.8, 0.),
+            ("angle", 20., 0.6),
         ],
-        &[("mode", "count"), ("color", "#4a2f1a")],
+        &[
+            ("mode", "count"),
+            ("outline", "drop"),
+            ("style", "folded"),
+            ("color", "#4a2f1a"),
+            ("cycle", "fruit"),
+        ],
     );
     from_preset(
         &mut m,
@@ -581,6 +585,7 @@ fn sunflower() -> Model {
             ("first", 0., 0.),
             ("last", 0., 0.),
             ("size", 0.18, 0.),
+            ("rounds", 1., 0.),
             ("height", 0.3, 0.),
             ("sink", 0.72, 0.),
             ("angle", 0., 0.),
@@ -607,27 +612,6 @@ fn sunflower() -> Model {
     let again = from_preset(&mut m, ("Reference", "Flowers", sides), &[], &[]);
     m.refer(again, Some(head))
         .expect("a flower grows on any stem");
-    m
-}
-
-fn grass() -> Model {
-    let mut m = Model::new("Grass");
-    let root = m.root();
-    m.generator_mut(root)
-        .expect("every model has one")
-        .set_number("ground", 0.22);
-    let stalks = from_preset(
-        &mut m,
-        ("Stalks", "Stalks", root),
-        &[("count", 90., 0.), ("length", 0.55, 0.4)],
-        &[("color", "#71863c")],
-    );
-    from_preset(
-        &mut m,
-        ("Blade", "Blades", stalks),
-        &[],
-        &[("color", "#76983f")],
-    );
     m
 }
 
@@ -682,7 +666,7 @@ fn ivy() -> Model {
             ("radius", 0.003, 0.),
             ("angle", 70., 0.3),
         ],
-        &[],
+        &[("cards", "games")],
     );
     let leaves = from_preset(
         &mut m,

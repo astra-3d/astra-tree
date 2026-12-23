@@ -121,6 +121,16 @@ fn form(name: &str, rounds: usize) -> Form {
         "drop" => {
             // It starts in a point, so the first ring is a little higher.
             let radius = |h: f32| 1.3 * h.sqrt() * (1. - h);
+            if rounds == 0 {
+                // One ring would make a spike of it.
+                let line = [
+                    (0., -0.5),
+                    (radius(0.12), -0.38),
+                    (radius(0.62), 0.12),
+                    (0., 0.5),
+                ];
+                return lathe(&line, sides);
+            }
             let low = 0.35 / rings as f32;
             lathe(&line(&|h| radius(h.max(low))), sides)
         }

@@ -439,6 +439,22 @@ impl Attachments {
 fn picture(gpu: (&wgpu::Device, &wgpu::Queue), size: u32, pixels: &[[u8; 4]]) -> wgpu::TextureView {
     shrinking(gpu, size, pixels, true)
 }
+/// How full a pixel has to be for this share of all to be at least as full.
+fn seen_at(pixels: &[[u8; 4]], share: f32) -> f32 {
+    let mut counts = [0_usize; 256];
+    for p in pixels {
+        counts[usize::from(p[3])] += 1;
+    }
+    let wanted = share * pixels.len() as f32;
+    let mut sum = 0;
+    for (full, count) in counts.iter().enumerate().rev() {
+        sum += count;
+        if sum as f32 >= wanted {
+            return full as f32;
+        }
+    }
+    0.
+}
 /// The same with or without transparency in the last channel. It is a number like the others if
 /// not.
 fn shrinking(
@@ -448,6 +464,10 @@ fn shrinking(
     clear: bool,
 ) -> wgpu::TextureView {
     let mut data: Vec<u8> = pixels.as_flattened().to_vec();
+    // Cards are cut where they are less full than this.
+    const LIMIT: f32 = 0.4 * 255.;
+    let seen = pixels.iter().filter(|p| f32::from(p[3]) >= LIMIT).count();
+    let share = seen as f32 / pixels.len() as f32;
     let mut levels = 1;
     let mut last = pixels.to_vec();
     let mut side = size as usize;
@@ -469,16 +489,21 @@ fn shrinking(
                     let plain: u32 = four.iter().map(|p| p[c]).sum();
                     weighed.checked_div(full).unwrap_or(plain / 4)
                 };
-                // A little fuller than the average, or thin twigs would vanish.
-                let alpha = if clear {
-                    (full * 9 / 32).min(255)
-                } else {
-                    full / 4
-                };
-                next.push([mean(0), mean(1), mean(2), alpha].map(|v| v as u8));
+                next.push([mean(0), mean(1), mean(2), full / 4].map(|v| v as u8));
             }
         }
-        data.extend(next.as_flattened());
+        if clear {
+            // As much of it is seen as of the large one, or needles would close to leaves, and
+            // thin twigs vanish.
+            let limit = seen_at(&next, share);
+            let fuller = (LIMIT / limit.max(1.)).clamp(1., 2.5);
+            data.extend(next.iter().flat_map(|p| {
+                let alpha = (f32::from(p[3]) * fuller).min(255.) as u8;
+                [p[0], p[1], p[2], alpha]
+            }));
+        } else {
+            data.extend(next.as_flattened());
+        }
         last = next;
         (side, rows) = (half, rows / 2);
         levels += 1;
