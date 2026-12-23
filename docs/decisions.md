@@ -94,3 +94,4 @@
 | 2026-12-23 | Roots of sculpted trunks come down in a curve, are round at their end, and go on under the ground. Trunks swell under thick branches. | Roots that ran out level were flat tongues with a cut end, with their bark stretched along them. |
 | 2026-12-23 | A drawn limb that begins at the edge of its parent is moved inside. The fingerprints of Pine and Sakura changed with it. | Its open end stood beside the trunk, and no collar could hide that. |
 | 2026-12-23 | Trunks take what is finer than their picture from the scan of their bark, in the viewport. | One picture for a whole trunk has pixels of about two millimetres, a blur next to the bark of branches. Four times as many pixels would cost far more memory. |
+| 2026-12-23 | Collars wear the bark of the branch again if the parent has the same, and end on the parent. | The picture of the trunk was squeezed and stretched on the branch. That of the branch goes on as it is, and is finer. |

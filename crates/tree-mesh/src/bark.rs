@@ -52,13 +52,15 @@ impl Bark {
     /// Bark gets finer where a branch gets thinner, so it is as long as it is wide everywhere.
     pub fn lay(&self, branch: &Branch, spine: &[Point]) -> Option<Lay> {
         self.strip?;
-        let step = branch.length / (spine.len() - 1) as f32;
         // Not all branches start at the same place of the picture.
         let start = branch.length * 7.31;
         let mut at = start - start.floor();
-        let along = (spine.iter())
-            .map(|p| {
+        let along = (spine.iter().enumerate())
+            .map(|(i, p)| {
                 let now = at;
+                // Those of a drawn limb are not all as far from each other.
+                let next = spine.get(i + 1).unwrap_or(p);
+                let step = p.position.distance(next.position);
                 at += step / (TAU * p.radius.max(0.3 * branch.radius) * STRIP);
                 now
             })

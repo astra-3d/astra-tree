@@ -5,7 +5,7 @@ use crate::blocks::{Stuff, Style, blocks};
 use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
 use crate::card::{Full, Look, Picture, billboards, frame};
-use crate::collar::{Ground, collar};
+use crate::collar::{Ground, Wears, collar};
 use crate::fin::FinMaker;
 use crate::foliage;
 use crate::knot::KnotMaker;
@@ -471,7 +471,7 @@ impl<'a> Builder<'a> {
                 // Vines lie on their parents and keep their own shading.
                 let on = parent.filter(|_| self.generator.kind == Kind::Branch);
                 let on = on.and_then(|p| plant.sample(p, part.place));
-                let mut rows = None;
+                let (mut rows, mut same) = (None, false);
                 if let (true, Some(on), Some(under)) = (grows, on, &self.under)
                     && Some(under.part) == part.parent
                 {
@@ -485,7 +485,17 @@ impl<'a> Builder<'a> {
                         chart: chart.as_ref(),
                         trunk: parent.is_some_and(|p| p.parent.is_none()),
                     };
-                    let look = (0.7 * bark.blend, under.color);
+                    same = parent.is_some_and(|p| {
+                        let on = &self.generators[p.generator as usize];
+                        let own = self.generator;
+                        own.material == on.material && own.choice("texture") == on.choice("texture")
+                    });
+                    let wears = if same {
+                        Wears::Branch(bark.color(&self.paint, part.key))
+                    } else {
+                        Wears::Parent(under.color)
+                    };
+                    let look = (0.7 * bark.blend, wears);
                     let own = (&own, bark.sides, branch.radius);
                     // Blocks show no seam, and would only be more.
                     if self.model.generators()[0].choice("shading") != "blocks" {
@@ -494,6 +504,7 @@ impl<'a> Builder<'a> {
                 }
                 // One that has a collar needs no light of its parent.
                 let on = on.filter(|_| rows.is_none());
+                let foot = rows.take_if(|_| same);
                 if let (Some(rows), Some(on)) = (rows, part.parent) {
                     if self.joints.last().is_none_or(|j| j.on != on) {
                         let bark = Mesh::default();
@@ -512,6 +523,9 @@ impl<'a> Builder<'a> {
                     (on, open),
                 );
                 self.open_hollows(out, start, plant, index);
+                if let Some(foot) = foot {
+                    sheet(out, &foot, true, |_, _| true);
+                }
             }
             (Maker::Leaf(maker), Shape::Leaf(mut leaf)) => {
                 if let Some(viewer) = self.viewer {
@@ -1222,6 +1236,59 @@ mod tests {
             }
         }
         assert!(found > 100, "{found}");
+    }
+
+    /// A branch widens on a trunk with the same bark, in its own picture. Where that starts, it
+    /// shows what the branch shows there.
+    #[test]
+    fn branches_widen_without_a_seam() {
+        let example = EXAMPLES.iter().find(|e| e.name == "Pine");
+        let model = (example.unwrap().model)();
+        let plant = grow(&model, Limits::default());
+        let mesh = mesh(&model, &plant, Quality::High);
+        let limbs = mesh.sections.iter().find(|s| s.generator == 4).unwrap();
+        let triangles = mesh.indices[limbs.range()].as_chunks::<3>().0;
+        let corner = |i: u32| &mesh.vertices[i as usize];
+        // The corners of a foot belong to triangles that run out.
+        let runs_out = |t: &&[u32; 3]| t.iter().any(|i| corner(*i).wind[2] < 0.);
+        assert!(triangles.iter().filter(runs_out).count() > 200);
+        let share = |v: &crate::Vertex, t: &[u32; 3]| {
+            let [a, b, c] = t.map(|i| Vec3::from(corner(i).position));
+            let p = Vec3::from(v.position);
+            let n = (b - a).cross(c - a);
+            let size = n.length();
+            let near = size > 1e-9 && (p - a).dot(n / size).abs() < 0.003;
+            let part = |q: Vec3, r: Vec3| (r - q).cross(p - q).dot(n) / (size * size);
+            let parts = [part(b, c), part(c, a), part(a, b)];
+            (near && parts.iter().all(|s| *s >= 0.)).then_some(parts)
+        };
+        let mut found = 0;
+        for (i, part) in plant.parts.iter().enumerate() {
+            if part.generator != 4 || part.parent != Some(0) {
+                continue;
+            }
+            let own = |t: &&[u32; 3]| corner(t[0]).wind[3] == part.phase;
+            let own: Vec<_> = triangles.iter().filter(own).collect();
+            // The foot comes after the rest of its branch.
+            let Some(first) = own.iter().position(runs_out) else {
+                continue;
+            };
+            let (branch, foot) = own.split_at(first);
+            // Its last row is on the branch.
+            let last = foot.iter().flat_map(|t| t.iter()).max().unwrap();
+            let v = corner(*last);
+            for t in branch {
+                let Some(parts) = share(v, t) else { continue };
+                found += 1;
+                for k in 0..2 {
+                    let on: f32 = (0..3).map(|j| parts[j] * corner(t[j]).uv[k]).sum();
+                    let off = v.uv[k] - on;
+                    let off = if k == 0 { off - off.round() } else { off };
+                    assert!(off.abs() < 0.02, "{i} {k}: {off}");
+                }
+            }
+        }
+        assert!(found > 5, "{found}");
     }
 
     /// Bark of a slender trunk would be blurred in a square picture.

@@ -1,6 +1,6 @@
-//! Collars: where a branch leaves its parent, the bark of the parent runs up on it in a curve and
-//! ends there along its own cracks. It goes on in the picture of the parent, so there is no seam where
-//! it starts.
+//! Collars: where a branch leaves its parent, it widens in a curve and its bark runs out on that of
+//! the parent, along its own cracks. It goes on in the picture of the branch, so there is no seam
+//! where it starts. If the two have different bark, that of the parent runs up on the branch.
 use crate::noise::noise;
 use crate::sculpt::Chart;
 use crate::skin::{Skin, Spot};
@@ -102,14 +102,22 @@ fn fade(s: f32) -> f32 {
     ((s - 0.3) / 0.7).max(0.)
 }
 
+/// What a collar wears.
+#[derive(Clone, Copy)]
+pub enum Wears {
+    /// The bark of the parent, which runs up on a branch that has another.
+    Parent([u8; 4]),
+    /// The bark of the branch, which widens and runs out on a parent that has the same.
+    Branch([u8; 4]),
+}
+
 /// The rows of a collar from the bark of the parent up to that of the branch, or None where
-/// there is no room for one. `wide` is how far it reaches on both, in radii, and `color` is that
-/// of the parent.
+/// there is no room for one. `wide` is how far it reaches on both, in radii.
 pub fn collar(
     ground: &Ground,
     (own, sides, radius): (&Skin, usize, f32),
     part: &Part,
-    (wide, color): (f32, [u8; 4]),
+    (wide, wears): (f32, Wears),
     quality: Quality,
 ) -> Option<Vec<Vec<Vertex>>> {
     let count = rows(radius, ground.trunk, quality)?;
@@ -204,6 +212,18 @@ pub fn collar(
             roots[side].sunk = roots[side].sunk.max(gap.min(0.4 * radius));
         }
     }
+    let color = match wears {
+        Wears::Parent(color) => color,
+        Wears::Branch(color) => {
+            return Some(flare(
+                ground,
+                (own, &roots, radius),
+                part,
+                (wide, color),
+                quality,
+            ));
+        }
+    };
     let mut out = vec![Vec::with_capacity(sides + 1); count + 1];
     for side in 0..=sides {
         let root = &roots[side % sides];
@@ -272,4 +292,59 @@ pub fn collar(
         }
     }
     Some(out)
+}
+
+/// The foot of a branch, which widens and runs out on the bark of the parent. Its picture goes on
+/// from that of the branch, so nothing shows where it starts.
+fn flare(
+    ground: &Ground,
+    (own, roots, radius): (&Skin, &[Root], f32),
+    part: &Part,
+    (wide, color): (f32, [u8; 4]),
+    quality: Quality,
+) -> Vec<Vec<Vertex>> {
+    let mut out = vec![Vec::new(); 4];
+    for side in 0..=roots.len() {
+        let root = &roots[side % roots.len()];
+        let angle = if side == roots.len() { TAU } else { root.angle };
+        let top = (root.place + 0.9 * wide / own.length).min(0.95);
+        let to = own.at(top, angle);
+        // On the bark of the parent, a bit over it.
+        let lies = |far: f32| {
+            let on = ground.under(root.corner.position + root.away * root.reach * far);
+            let normal = ground.normal(on.position, 0.2 * radius);
+            (on.position + normal * (0.04 * radius), normal, on.swing)
+        };
+        let (edge, mid) = (lies(1.7), lies(0.9));
+        let bend = mid.0 * 0.25 + root.corner.position * 0.5 + to.position * 0.25;
+        let between = (mid.1 + to.out).normalize_or(to.out);
+        let rows = [
+            (edge.0, edge.1, edge.2, 1.),
+            (mid.0, mid.1, mid.2, 0.3),
+            (bend, between, (mid.2 + to.swing) * 0.5, 0.),
+            (to.position - to.out * (0.01 * radius), to.out, to.swing, 0.),
+        ];
+        // How much of the picture a metre along the branch is.
+        const NEAR: f32 = 0.02;
+        let ahead = own.at(top + NEAR, angle);
+        let pace = (ahead.uv[1] - to.uv[1]) / (NEAR * own.length);
+        let (mut before, mut v) = (rows[3].0, to.uv[1]);
+        for (out, (position, normal, swing, ended)) in out.iter_mut().zip(rows).rev() {
+            v -= position.distance(before) * pace;
+            before = position;
+            out.push(Vertex {
+                position: position.to_array(),
+                normal: normal.to_array(),
+                uv: [to.uv[0], v],
+                color,
+                turn: [0.; 2],
+                wind: [0., swing, -ended, part.phase],
+            });
+        }
+    }
+    // One row less where nobody looks as closely.
+    if !ground.trunk && quality <= Quality::High {
+        out.remove(1);
+    }
+    out
 }
