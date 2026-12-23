@@ -13,10 +13,16 @@ pub struct Limb {
     /// list is taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
+    /// How far it is turned around itself with everything on it, in radians.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f32,
     /// Where it goes, from base to tip: x, y up, z and the radius there, in metres.
     pub points: Vec<[f32; 4]>,
 }
 
+fn is_zero(v: &f32) -> bool {
+    *v == 0.
+}
 /// More limbs than anyone draws.
 pub const MAX_LIMBS: usize = 256;
 /// More points than anyone places on one.
@@ -38,6 +44,9 @@ impl Limb {
             }
             if !(2..=MAX_POINTS).contains(&limb.points.len()) {
                 return Err("a drawn limb has too few or too many points");
+            }
+            if !(-7. ..=7.).contains(&limb.roll) {
+                return Err("a drawn limb is turned too far");
             }
             let inside = |p: &[f32; 4]| {
                 p[..3].iter().all(|v| v.abs() <= 200.) && (1e-4..=10.).contains(&p[3])
@@ -84,6 +93,7 @@ mod tests {
         let limb = |number, on| Limb {
             on,
             number: Some(number),
+            roll: 0.,
             points: vec![[0., 0., 0., 0.1], [0., 1., 0., 0.1]],
         };
         let mut all = vec![

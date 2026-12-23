@@ -1,6 +1,6 @@
 use crate::material::{Material, MaterialId};
 use crate::properties::{Holds, Property, parse_color, properties, property};
-use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared};
+use crate::{Curve, Limb, MAX_PICTURES, Picture, Shared, Touch};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -203,6 +203,10 @@ pub struct Generator {
     /// those that would grow by chance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawn: Vec<Limb>,
+    /// Where more or fewer parts grow than the settings say, in the order in which it was
+    /// brushed. Kinds that grow once on every parent have none of it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub brushed: Vec<Touch>,
     /// For branches and leaves, the surface that they wear in place of their texture. Leaves
     /// that are drawn have no picture to paint, and look as without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -403,6 +407,7 @@ impl Model {
             form: None,
             picture: None,
             drawn: Vec::new(),
+            brushed: Vec::new(),
             material: None,
             seed: 0,
             hidden: false,
@@ -464,6 +469,7 @@ impl Model {
             form: None,
             picture: None,
             drawn: Vec::new(),
+            brushed: Vec::new(),
             material: None,
             seed: id.0,
             hidden: false,
@@ -753,6 +759,7 @@ impl Model {
                 return wrong("something else has drawn limbs");
             }
             Limb::check(&g.drawn).or_else(wrong)?;
+            Touch::check(&g.brushed).or_else(wrong)?;
             if let Some(picture) = &g.picture
                 && (g.takes_picture() != Some(picture.is_leaf()) || picture.photo().is_err())
             {
@@ -851,6 +858,7 @@ mod tests {
         let limb = |on, x: f32| Limb {
             on,
             number: None,
+            roll: 0.,
             points: vec![[0., 0., 0., 0.2], [x, 2., 0., 0.1]],
         };
         m.generator_mut(trunk).unwrap().drawn = vec![limb(None, 1.), limb(Some(0), 2.)];
@@ -861,6 +869,7 @@ mod tests {
             vec![Limb {
                 on: None,
                 number: None,
+                roll: 0.,
                 points: vec![[0., 0., 0., 0.2]; 2],
             }],
             vec![limb(None, 1.); crate::MAX_LIMBS + 1],

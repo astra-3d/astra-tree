@@ -1,9 +1,9 @@
 //! What it takes to draw limbs by hand: the wood around them, limbs that grew by chance as if
 //! they had been drawn, and bending one without tearing off what is on it.
 use crate::chance::child;
-use crate::grow::{between, name};
+use crate::grow::{EXTRA, begins, between, frame, name, roll};
 use crate::{Limits, Part, Plant, Shape, grow};
-use glam::{Vec3, Vec4};
+use glam::{Quat, Vec3, Vec4};
 use tree_model::{Generator, GeneratorId, Kind, Limb, MAX_LIMBS, Model};
 
 /// The limbs of one generator and the branches that they grow on, without anything else.
@@ -94,10 +94,16 @@ pub fn trace(model: &Model, id: GeneratorId) -> Result<Vec<Limb>, usize> {
         );
         let family = child(host, name(g));
         // Its number is not kept, but there are few that it can be.
-        let mut numbers = (0..4096_u32).flat_map(|n| (0..32).map(move |m| n * 512 + m));
+        let numbers = (0..4096_u32).flat_map(|n| (0..32).map(move |m| n * 512 + m));
+        // With those that a brush added.
+        let more = |n: u32| (0..4).map(move |i| EXTRA as u32 + n * 4 + i);
+        let extra = (0..1024_u32).flat_map(move |n| (0..32).flat_map(move |m| more(n * 512 + m)));
+        let mut numbers = numbers.clone().take(8192).chain(extra).chain(numbers);
         Some(Limb {
             on: on.map(|on| (on as usize - first) as u16),
             number: numbers.find(|n| child(family, u64::from(*n)) == part.key),
+            // What grows on it stays on the side where it is.
+            roll: roll(spine[0].rotation * Vec3::Z, spine[0].rotation),
             points,
         })
     });
@@ -172,12 +178,28 @@ pub fn bend(model: &mut Model, id: GeneratorId, limb: usize, points: Vec<[f32; 4
         let moved = of.points.iter().map(|p| (Vec4::from(*p) + by).to_array());
         (by.length_squared() > 0.).then(|| moved.collect())
     };
-    let mut next = Vec::new();
-    for (i, on) in all.iter().enumerate() {
-        if on.on == Some(limb as u16) {
-            next.extend(carried(on).map(|points| (id, i, points)));
-        }
+    let on = attached(model, id, limb).into_iter();
+    let next = on.filter_map(|(id, i)| {
+        let points = carried(&model.generator(id)?.drawn[i])?;
+        Some((id, i, points))
+    });
+    let next: Vec<_> = next.collect();
+    if let Some(g) = model.generator_mut(id) {
+        g.drawn[limb].points = points;
     }
+    for (id, limb, points) in next {
+        bend(model, id, limb, points);
+    }
+}
+
+/// The drawn limbs that grow on another one, not those on them in turn.
+fn attached(model: &Model, id: GeneratorId, limb: usize) -> Vec<(GeneratorId, usize)> {
+    let Some(all) = model.generator(id).map(|g| &g.drawn) else {
+        return Vec::new();
+    };
+    let own = all.iter().enumerate();
+    let own = own.filter(|(_, l)| l.on == Some(limb as u16));
+    let mut out: Vec<_> = own.map(|(i, _)| (id, i)).collect();
     let gap = |of: &Limb, p: Vec3| {
         let (i, t) = closest(&of.points, p);
         between(&of.points, i, t).truncate().distance_squared(p)
@@ -188,15 +210,28 @@ pub fn bend(model: &mut Model, id: GeneratorId, limb: usize, points: Vec<[f32; 4
             let host =
                 (0..all.len()).min_by(|&a, &b| gap(&all[a], base).total_cmp(&gap(&all[b], base)));
             if host == Some(limb) {
-                next.extend(carried(on).map(|points| (g.id, i, points)));
+                out.push((g.id, i));
             }
         }
     }
-    if let Some(g) = model.generator_mut(id) {
-        g.drawn[limb].points = points;
+    out
+}
+
+/// Turns a drawn limb around a place in one piece, with everything that grows on it.
+pub fn turn(model: &mut Model, id: GeneratorId, limb: usize, around: Vec3, by: Quat) {
+    let next = attached(model, id, limb);
+    let Some(limb) = model.generator_mut(id).and_then(|g| g.drawn.get_mut(limb)) else {
+        return;
+    };
+    let before = begins(&limb.points);
+    let turned = by * frame(before) * Quat::from_rotation_z(limb.roll);
+    for p in &mut limb.points {
+        let to = around + by * (Vec4::from(*p).truncate() - around);
+        *p = to.extend(p[3]).to_array();
     }
-    for (id, limb, points) in next {
-        bend(model, id, limb, points);
+    limb.roll = roll(by * before, turned);
+    for (id, limb) in next {
+        turn(model, id, limb, around, by);
     }
 }
 
@@ -242,6 +277,10 @@ mod tests {
                     let [p, q] = [before.sample(a, t), after.sample(b, t)].map(Option::unwrap);
                     let gap = p.position.distance(q.position);
                     assert!(gap < 0.25, "{name}: {gap} at {t}");
+                    // Twigs stay on their side.
+                    let side = |p: crate::Point| p.rotation * Vec3::X;
+                    let off = side(p).distance(side(q));
+                    assert!(off < 0.6, "{name}: {off} at {t}");
                     let thick = (p.radius - q.radius).abs();
                     assert!(thick < 0.04 + p.radius * 0.2, "{name}: {thick} at {t}");
                 }
@@ -283,6 +322,35 @@ mod tests {
         let before = bases(&m);
         bend(&mut m, ids[1], 0, points);
         assert_eq!(before, bases(&m));
+    }
+
+    /// Everything on a limb goes around with it, whether it was drawn or grew by chance.
+    #[test]
+    fn limbs_turn_in_one_piece() {
+        let of = EXAMPLES.iter().find(|e| e.name == "Sakura").unwrap();
+        let mut m = (of.model)();
+        let place = |name| m.generators().iter().position(|g| g.name == name).unwrap();
+        let (trunk, boughs) = (place("Trunk"), place("Boughs") as u32);
+        let id = m.generators()[trunk].id;
+        let before = grow(&m, Limits::default());
+        let points = &m.generator(id).unwrap().drawn[0].points;
+        let [base, tip] = [points[0], points[points.len() - 1]].map(|p| Vec4::from(p).truncate());
+        let by = Quat::from_axis_angle((tip - base).normalize(), 1.);
+        turn(&mut m, id, 0, base, by);
+        let after = grow(&m, Limits::default());
+        let bases = |p: &Plant| -> Vec<(u64, Vec3, Vec3)> {
+            let parts = p.parts.iter().filter(|p| p.generator == boughs);
+            let start = |b: &Part| p.sample(b, 0.).unwrap();
+            let side = |b: &Part| start(b).rotation * Vec3::Z;
+            parts.map(|b| (b.key, start(b).position, side(b))).collect()
+        };
+        let (a, b) = (bases(&before), bases(&after));
+        assert!(a.len() > 50 && a.len() == b.len());
+        for (a, b) in a.iter().zip(&b) {
+            assert_eq!(a.0, b.0);
+            assert!((base + by * (a.1 - base)).distance(b.1) < 1e-2);
+            assert!((by * a.2).distance(b.2) < 2e-2, "{:?}", (by * a.2, b.2));
+        }
     }
 
     #[test]

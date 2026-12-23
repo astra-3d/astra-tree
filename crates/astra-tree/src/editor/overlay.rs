@@ -1,4 +1,5 @@
 //! The viewport and the controls that lie on top of it.
+use super::brush::{self, SIZES};
 use super::design::{At, DOCK, Face, Pen};
 use super::document::Document;
 use super::hand::{self, Act, Tool, Tools};
@@ -61,6 +62,43 @@ fn row(r: Rect) -> Rect {
     let first = palette(r).0;
     let acts: f32 = (0..ACTS.len()).map(|i| act_width(r, i) + 2.).sum();
     Rect::from_xywh(first.max.x + 8., first.y(), acts + SOFT + 6., HEIGHT)
+}
+/// The settings of the brush, from left to right, with a gap after each kind.
+const BRUSH: [f32; 7] = [80., 72., 68., 74., 132., 160., 70.];
+/// The place of one of them, or of all.
+fn brush_at(r: Rect, i: Option<usize>) -> Rect {
+    let first = palette(r).0;
+    let small = r.width() < 760.;
+    let width = |i: usize| match (small, i) {
+        (true, 0..=3 | 6) => 28.,
+        (true, _) => 74.,
+        _ => BRUSH[i],
+    };
+    let gap = |i: usize| if matches!(i, 1 | 3 | 4 | 5) { 8. } else { 2. };
+    let x = |i: usize| (0..i).map(|i| width(i) + gap(i)).sum::<f32>();
+    let (left, y) = (first.max.x + 8., first.y());
+    match i {
+        Some(i) => Rect::from_xywh(left + 3. + x(i), y + 3., width(i), HEIGHT - 6.),
+        None => Rect::from_xywh(left, y, x(BRUSH.len()) + 4., HEIGHT),
+    }
+}
+/// The part of a setting of the brush that is a slider, beside its name.
+fn slider_at(r: Rect, i: usize) -> Rect {
+    let b = brush_at(r, Some(i));
+    let name = match (b.width() < 80., i) {
+        (true, _) => 0.,
+        (_, 4) => 30.,
+        _ => 56.,
+    };
+    Rect::from_xywh(b.x() + name, b.y(), b.width() - name, b.height())
+}
+/// One of two ways to use the brush.
+fn way(name: &'static str, about: &'static str, icon: Icon, of: Signal<bool>, is: bool) -> Element {
+    let size = Size::new(60., HEIGHT - 6.);
+    let set = move |_: &mut EventCx<'_>| of.set_if_changed(is);
+    button(about, icon, name, false, Look::Bare, size, set)
+        .on(astra::reactive::memo(move || of.get() == is))
+        .tip()
 }
 fn frame(pen: &mut Pen<'_, '_>, r: Rect) {
     let t = pen.tones;
@@ -213,6 +251,16 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
                 frame(pen, palette(r).0);
                 if t.on() {
                     say(pen, r, &hand::hint(document, t));
+                    if t.tool.get() == Tool::Brush {
+                        frame(pen, brush_at(r, None));
+                        let ink = pen.ink();
+                        for (i, name) in [(4, "Size"), (5, "Strength")] {
+                            let b = brush_at(r, Some(i));
+                            if b.width() >= 80. {
+                                pen.text(b.x(), b.center().y, name, Face::Small, ink);
+                            }
+                        }
+                    }
                     if !t.picks(document).is_empty() {
                         let row = row(r);
                         frame(pen, row);
@@ -314,6 +362,69 @@ pub fn viewport(document: Document, options: Options, panels: Panels) -> Element
             .unit("%")
             .unlabelled(),
     );
+    let b = t.brush;
+    let reset = button(
+        "Take back all that was brushed",
+        icons::RESET,
+        "Reset",
+        false,
+        Look::Bare,
+        Size::new(60., HEIGHT - 6.),
+        move |_| brush::reset(document, None),
+    )
+    .disabled(astra::reactive::memo(move || !brush::is_used(document)));
+    let settings: [Element; 7] = [
+        way(
+            "Leaves",
+            "Brush leaves and blossoms",
+            icons::LEAF,
+            b.twigs,
+            false,
+        ),
+        way(
+            "Twigs",
+            "Brush twigs with all on them",
+            icons::BRANCH,
+            b.twigs,
+            true,
+        ),
+        way("More", "Let more grow (X)", icons::THICK, b.fewer, false),
+        way(
+            "Fewer",
+            "Let fewer grow (X, or hold Alt)",
+            icons::THIN,
+            b.fewer,
+            true,
+        ),
+        Slider::new("Size of the brush ([ and ])", b.size, SIZES.0..=SIZES.1)
+            .precision(0)
+            .step(1.)
+            .unlabelled()
+            .into(),
+        Slider::new("How much one stroke does", b.strength, 5.0..=100.)
+            .precision(0)
+            .step(1.)
+            .unit("%")
+            .unlabelled()
+            .into(),
+        reset.tip(),
+    ];
+    for (i, setting) in settings.into_iter().enumerate() {
+        layout = layout.at(
+            move |r| {
+                if t.tool.get() == Tool::Brush {
+                    if matches!(i, 4 | 5) {
+                        slider_at(r, i)
+                    } else {
+                        brush_at(r, Some(i))
+                    }
+                } else {
+                    Rect::from_xywh(r.x(), r.max.y, 0., 0.)
+                }
+            },
+            setting,
+        );
+    }
     for (i, one) in Tool::ALL.into_iter().enumerate() {
         layout = layout.at(
             move |r| {

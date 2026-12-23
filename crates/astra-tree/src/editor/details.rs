@@ -257,6 +257,9 @@ fn sheet(
     if !g.drawn.is_empty() {
         out.push(drawn(document, g, sizes));
     }
+    if !g.brushed.is_empty() {
+        out.push(brushed(document, g, sizes));
+    }
     for (title, items) in sections {
         let shown = !folds.contains(title);
         out.push(fold(title, None, shown, folded, sizes.section));
@@ -324,6 +327,17 @@ fn drawn(document: Document, g: &Generator, sizes: Sizes) -> Element {
         move |_| document.forget_drawn(id),
         sizes,
     )
+}
+/// How often the brush was used, and a button that takes it back.
+fn brushed(document: Document, g: &Generator, sizes: Sizes) -> Element {
+    let id = g.id;
+    let name = match g.brushed.len() {
+        1 => "1 place. Click to reset".to_string(),
+        n => format!("{n} places. Click to reset"),
+    };
+    let about = "The brush made more or fewer of them grow in some places";
+    let reset = move |_: &mut EventCx<'_>| super::brush::reset(document, Some(id));
+    from_file("Brushed", about, name, reset, sizes)
 }
 /// A button with the name of a file, which asks for another.
 fn from_file(

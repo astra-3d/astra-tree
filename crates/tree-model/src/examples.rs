@@ -1328,6 +1328,7 @@ fn drawn(limbs: &[(Option<u16>, &[[f32; 4]])]) -> Vec<Limb> {
     let limb = |&(on, points): &(Option<u16>, &[[f32; 4]])| Limb {
         on,
         number: None,
+        roll: 0.,
         points: points.to_vec(),
     };
     limbs.iter().map(limb).collect()

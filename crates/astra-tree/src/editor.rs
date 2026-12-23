@@ -1,6 +1,7 @@
 //! Astra Tree: an editor for trees and plants in Astra's editor look, built from its public
 //! API. The window comes from Astra Terrain, so that both feel the same.
 mod bars;
+mod brush;
 mod design;
 mod details;
 mod document;

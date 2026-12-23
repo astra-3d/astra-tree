@@ -72,13 +72,19 @@ The tools at the left of the viewport make and change them with the pointer:
 | Turn the view | H | The first button turns the plant, and nothing is changed |
 | Select | V | Click a limb or a point, or drag a rectangle beside them. Drag a point to bend the limb there, or a limb to move it along the wood. Double-click a chosen limb for one more point |
 | Lasso | L | Draw a line around points of any number of limbs |
-| Draw | B | Drag from the wood for a new limb, as thick as its length and the wood below ask for. From a trunk it joins the boughs, so that leaves grow on it; with Alt it stays with the trunk. Alt and drag from the ground makes another trunk |
+| Draw | P | Drag from the wood for a new limb, as thick as its length and the wood below ask for. From a trunk it joins the boughs, so that leaves grow on it; with Alt it stays with the trunk. Alt and drag from the ground makes another trunk |
 | Rotate | R | Turns limbs around their base, or what is beyond the first chosen point around that. Shift: steps of 15° |
+| Turn around itself | W | Drag left or right to roll limbs around the line from base to tip, with all that is on them. Shift: steps of 15° |
 | Longer or shorter | S | The same with their length |
 | Thickness | T | Drag to the right for thicker wood |
 | Cut | C | Click a limb to cut it off there, with all that is drawn beyond |
+| Brush | B | Paint for more or fewer leaves or twigs, see below |
 
 Everything that is chosen is changed at once. With *Select* and *Lasso*, Shift adds to it, and Alt with a region takes away; `Cmd/Ctrl A` chooses all limbs of the generator. *Soft* says how far a limb bends around a point, in percent of its length; Alt moves the points alone. *Thinner*, *Thicker* (`-`, `+`), *Smooth*, *Duplicate* (`Cmd/Ctrl D`) and *Delete* are in the row above. Escape lets go of all, then of the tool. The second button turns the plant with every tool.
+
+**Brush.** *Leaves* or *Twigs* says what it changes, *More* or *Fewer* (X, or Alt for one stroke) which way, *Strength* how much one stroke does; `[` and `]` change the size. Green and red dots show what will come and go, and the plant follows when the button is let go. It works on all leaves, blossoms, blobs and meshes, or on the twigs that carry them; with one of those generators selected, only on that. Leaves that are shown on cards at High come and go with their twig. Dabs are kept in the model (`brushed`, up to 1,024 for each generator) and hold on to the nearest limb, so they move with it when it is bent; without that limb they do nothing. *Reset* takes all of them back, *Brushed* in the details those of one generator. More leaves are more triangles: the number is at the bottom right.
+
+![More blossoms with the brush](images/brush.png)
 
 The tools work on the limbs of one generator. A click on a limb of another one goes there. With more than 300 points, only those of the chosen limbs are shown; a lasso reaches the others too.
 

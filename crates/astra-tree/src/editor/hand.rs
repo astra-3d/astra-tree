@@ -1,4 +1,5 @@
 //! The tools that change limbs with the pointer, over the plant in the viewport.
+use super::brush::{Brush, Stroke};
 use super::document::Document;
 use super::icons;
 use super::parts::Paint;
@@ -30,20 +31,24 @@ pub enum Tool {
     Lasso,
     Draw,
     Turn,
+    Twist,
     Size,
     Thick,
     Cut,
+    Brush,
 }
 impl Tool {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::View,
         Self::Select,
         Self::Lasso,
         Self::Draw,
         Self::Turn,
+        Self::Twist,
         Self::Size,
         Self::Thick,
         Self::Cut,
+        Self::Brush,
     ];
     /// Its name with its key.
     pub fn name(self) -> &'static str {
@@ -51,11 +56,13 @@ impl Tool {
             Self::View => "Turn the view (H)",
             Self::Select => "Select and move (V)",
             Self::Lasso => "Lasso (L)",
-            Self::Draw => "Draw limbs (B)",
+            Self::Draw => "Draw limbs (P)",
             Self::Turn => "Rotate (R)",
+            Self::Twist => "Turn around itself (W)",
             Self::Size => "Longer or shorter (S)",
             Self::Thick => "Thickness (T)",
             Self::Cut => "Cut (C)",
+            Self::Brush => "Brush for twigs and leaves (B)",
         }
     }
     fn key(self) -> &'static str {
@@ -63,11 +70,13 @@ impl Tool {
             Self::View => "h",
             Self::Select => "v",
             Self::Lasso => "l",
-            Self::Draw => "b",
+            Self::Draw => "p",
             Self::Turn => "r",
+            Self::Twist => "w",
             Self::Size => "s",
             Self::Thick => "t",
             Self::Cut => "c",
+            Self::Brush => "b",
         }
     }
     pub fn icon(self) -> Icon {
@@ -77,14 +86,16 @@ impl Tool {
             Self::Lasso => icons::LASSO,
             Self::Draw => icons::PENCIL,
             Self::Turn => icons::ROTATE,
+            Self::Twist => icons::TWIST,
             Self::Size => icons::STRETCH,
             Self::Thick => icons::THICKNESS,
             Self::Cut => icons::SCISSORS,
+            Self::Brush => icons::BRUSH,
         }
     }
     /// Whether the points of limbs are shown that are not chosen, to choose among them.
     fn shows(self, board: &Board) -> bool {
-        !matches!(self, Self::View | Self::Draw | Self::Cut) && !board.is_crowded()
+        !matches!(self, Self::View | Self::Draw | Self::Cut | Self::Brush) && !board.is_crowded()
     }
 }
 
@@ -94,6 +105,8 @@ pub struct Tools {
     pub tool: Signal<Tool>,
     /// How far around a point a limb bends, in percent of its length.
     pub reach: Signal<f64>,
+    /// How the brush is set.
+    pub brush: Brush,
     /// What is chosen, of the limbs of a generator.
     picks: Signal<Option<(tree_model::GeneratorId, Picks)>>,
     /// The limb under the pointer.
@@ -103,7 +116,7 @@ pub struct Tools {
     /// The line around what is being chosen, in pixels.
     region: Signal<Rc<Vec<Point>>>,
     /// The model with the changes of a drag that goes on.
-    draft: Signal<Option<Rc<Model>>>,
+    pub draft: Signal<Option<Rc<Model>>>,
     /// What to say beside the pointer.
     gauge: Signal<Option<(Point, String)>>,
 }
@@ -112,6 +125,7 @@ impl Tools {
         Self {
             tool: signal(Tool::View),
             reach: signal(25.),
+            brush: Brush::new(),
             picks: signal(None),
             hovered: signal(None),
             line: signal(Rc::default()),
@@ -128,7 +142,8 @@ impl Tools {
         batch(|| {
             self.tool.set_if_changed(tool);
             self.hovered.set_if_changed(None);
-            if tool == Tool::View {
+            self.brush.at.set_if_changed(None);
+            if matches!(tool, Tool::View | Tool::Brush) {
                 self.picks.set_if_changed(None);
             }
         });
@@ -166,6 +181,7 @@ enum How {
     Move(Vec3, bool),
     /// Around this point of the picture.
     Turn(Point),
+    Twist,
     Size(Point),
     Thick,
 }
@@ -194,6 +210,7 @@ enum Drag {
     /// A line around points, and whether it is a rectangle.
     Region(Point, bool),
     Work(Box<Work>),
+    Paint(Box<Stroke>),
 }
 
 /// The pointer while it holds a tool.
@@ -216,6 +233,11 @@ impl Hand {
         }
         let eye = untrack(|| options.eye(document));
         let lens = Lens::new(eye, cx.rect());
+        if t.tool.get_untracked() == Tool::Brush
+            && let Some(used) = self.paint((document, options), &lens, cx, event)
+        {
+            return used;
+        }
         match event {
             Event::PointerDown {
                 position,
@@ -258,8 +280,48 @@ impl Hand {
                 t.line.set(Rc::default());
                 t.region.set(Rc::default());
                 t.draft.set(None);
+                t.brush.marks.set(Rc::default());
                 t.gauge.set(None);
             });
+        }
+    }
+    /// What the brush does with the pointer. All other events are for everyone.
+    fn paint(
+        &mut self,
+        (document, options): (Document, Options),
+        lens: &Lens,
+        cx: &mut EventCx<'_>,
+        event: &Event,
+    ) -> Option<bool> {
+        let t = options.tools;
+        let by = (document, t);
+        match event {
+            Event::PointerDown {
+                position,
+                button: PointerButton::Primary,
+                ..
+            } => {
+                let stroke = Stroke::begin(by, lens, *position, cx.modifiers().alt)?;
+                options
+                    .eye
+                    .set_if_changed(Some(untrack(|| options.eye(document))));
+                self.drag = Some(Drag::Paint(Box::new(stroke)));
+                Some(true)
+            }
+            Event::PointerMove { position } => {
+                t.brush.at.set_if_changed(Some(*position));
+                let Some(Drag::Paint(stroke)) = &mut self.drag else {
+                    return Some(false);
+                };
+                stroke.go(by, lens, *position);
+                Some(true)
+            }
+            Event::PointerLeave => {
+                t.brush.at.set_if_changed(None);
+                Some(false)
+            }
+            Event::PointerDown { .. } => Some(false),
+            _ => None,
         }
     }
     fn pressed(
@@ -299,7 +361,7 @@ impl Hand {
             i == 0 && board.ground && board.limbs[l].on.is_none() && picks.len() == 1
         };
         match tool {
-            Tool::View => return false,
+            Tool::View | Tool::Brush => return false,
             Tool::Draw => {
                 if held.shift {
                     return false;
@@ -366,7 +428,7 @@ impl Hand {
                     Drag::Press(p, wood)
                 });
             }
-            Tool::Turn | Tool::Size | Tool::Thick => {
+            Tool::Turn | Tool::Twist | Tool::Size | Tool::Thick => {
                 if let Some(hit) = board.point_at(lens, p, |l| shows || picks.contains_key(&l)) {
                     if !has(&picks, hit) {
                         picks = single(hit.0, hit.1);
@@ -386,6 +448,7 @@ impl Hand {
                 };
                 let how = match tool {
                     Tool::Turn => How::Turn(pivot),
+                    Tool::Twist => How::Twist,
                     Tool::Size => How::Size(pivot),
                     _ => How::Thick,
                 };
@@ -482,6 +545,7 @@ impl Hand {
                     t.region.set(Rc::new(line));
                 }
             }
+            Some(Drag::Paint(_)) => return true,
             Some(Drag::Work(mut work)) => {
                 if work.last == work.from && apart(work.from, p) < STILL * 0.5 {
                     return true;
@@ -530,6 +594,14 @@ impl Hand {
                 if let Pad::Ready(board) = &*Pad::kept(&model, id) {
                     let found = board.inside(lens, &t.region.get_untracked());
                     t.pick(document, combined(old, found, held));
+                }
+            }
+            Drag::Paint(_) => {
+                if let Some(draft) = t.draft.get_untracked() {
+                    document.step(|m| {
+                        m.clone_from(&draft);
+                        Ok(())
+                    });
                 }
             }
             Drag::Work(work) => match (t.draft.get_untracked(), work.hit) {
@@ -582,6 +654,16 @@ impl Work {
                 };
                 say = format!("{:.0}°", by.to_degrees());
                 Change::Turn(lens.forward(), by)
+            }
+            How::Twist => {
+                let by = (p.x - self.from.x) * 0.01;
+                let by = if held.shift {
+                    (by / NOTCH).round() * NOTCH
+                } else {
+                    by
+                };
+                say = format!("{:.0}°", by.to_degrees());
+                Change::Roll(by)
             }
             How::Size(pivot) => {
                 let by = apart(p, pivot) / apart(self.from, pivot).max(24.);
@@ -790,6 +872,11 @@ pub fn key(document: Document, t: Tools, k: &KeyEvent, held: Modifiers) -> bool 
                     t.pick(document, all.collect());
                 }
                 ("d", true) if some => act(document, t, Act::Duplicate),
+                ("[", false) if t.tool.get_untracked() == Tool::Brush => t.brush.resize(1. / 1.15),
+                ("]", false) if t.tool.get_untracked() == Tool::Brush => t.brush.resize(1.15),
+                ("x", false) if t.tool.get_untracked() == Tool::Brush => {
+                    t.brush.fewer.update(|f| *f = !*f);
+                }
                 ("+" | "=", false) if some => act(document, t, Act::Thicker),
                 ("-", false) if some => act(document, t, Act::Thinner),
                 (c, false) if !held.ctrl && !held.alt && !held.logo => {
@@ -808,6 +895,21 @@ pub fn key(document: Document, t: Tools, k: &KeyEvent, held: Modifiers) -> bool 
 
 /// What to do next, for the line at the bottom.
 pub fn hint(document: Document, t: Tools) -> String {
+    if t.tool.get() == Tool::Brush {
+        let (now, other) = if t.brush.fewer.get() {
+            ("fewer", "more")
+        } else {
+            ("more", "fewer")
+        };
+        let what = if t.brush.twigs.get() {
+            "twigs"
+        } else {
+            "leaves"
+        };
+        return format!(
+            "Paint over the plant for {now} {what}  ·  Alt or X for {other}  ·  [ and ] change the size  ·  Drag beside the plant to turn it"
+        );
+    }
     let text = match (&*t.pad(document), t.tool.get()) {
         (Pad::Other, _) => "Click a limb, or select a generator of branches in the hierarchy",
         (Pad::Crowded(n), _) => {
@@ -816,7 +918,7 @@ pub fn hint(document: Document, t: Tools) -> String {
         (Pad::Ready(b), Tool::Draw) if b.limbs.is_empty() && b.ground => {
             "Drag upwards from the ground to draw a trunk"
         }
-        (_, Tool::View) => "",
+        (_, Tool::View | Tool::Brush) => "",
         (_, Tool::Select) => {
             "Drag a point to bend, or a limb to move it  ·  Drag beside them to choose many  ·  Shift adds  ·  Right button turns the view"
         }
@@ -829,6 +931,9 @@ pub fn hint(document: Document, t: Tools) -> String {
         (_, Tool::Turn) => {
             "Drag to rotate what is chosen, or the limb beyond the point you drag  ·  Shift for steps of 15°"
         }
+        (_, Tool::Twist) => {
+            "Drag left or right to turn limbs around themselves, with all that is on them  ·  Shift for steps of 15°"
+        }
         (_, Tool::Size) => {
             "Drag away from the ring to make limbs longer, towards it for shorter ones"
         }
@@ -838,6 +943,13 @@ pub fn hint(document: Document, t: Tools) -> String {
     text.into()
 }
 
+fn circle(at: Point, radius: f32) -> Vec<Point> {
+    let place = |i: i32| {
+        let (sin, cos) = (i as f32 / 24. * PI).sin_cos();
+        Point::new(at.x + cos * radius, at.y + sin * radius)
+    };
+    (0..=48).map(place).collect()
+}
 /// The limbs over the plant, with their points.
 pub fn overlay(document: Document, options: Options) -> Element {
     Paint::with(move |pen| {
@@ -849,6 +961,25 @@ pub fn overlay(document: Document, options: Options) -> Element {
         let lens = Lens::new(options.eye(document), r);
         let (calm, lit) = (pen.tones.accent_text, pen.tones.selection);
         let dark = Color::BLACK.with_alpha(0.65);
+        if t.tool.get() == Tool::Brush {
+            pen.cx.list().push_clip(r);
+            let (more, less) = (Color::from_hex(0x7BE07B), Color::from_hex(0xFF6B5E));
+            for &(p, come) in t.brush.marks.get().iter() {
+                if let Some(p) = lens.see(p).filter(|p| r.contains(*p)) {
+                    pen.dot(p.x, p.y, 3., dark);
+                    pen.dot(p.x, p.y, 2., if come { more } else { less });
+                }
+            }
+            if let Some(at) = t.brush.at.get() {
+                let ring = circle(at, t.brush.size.get() as f32);
+                let ink = if t.brush.fewer.get() { less } else { more };
+                let list = pen.cx.list();
+                list.polyline(&ring, 3.5, dark);
+                list.polyline(&ring, 1.5, ink);
+            }
+            pen.cx.list().pop_clip();
+            return;
+        }
         let (hovered, picks, tool) = (t.hovered.get(), t.picks(document), t.tool.get());
         let pad = t.pad(document);
         let list = pen.cx.list();
@@ -882,16 +1013,11 @@ pub fn overlay(document: Document, options: Options) -> Element {
             list.polyline(&region, 3., dark);
             list.polyline(&region, 1.25, Color::WHITE);
         }
-        let turns = matches!(tool, Tool::Turn | Tool::Size);
+        let turns = matches!(tool, Tool::Turn | Tool::Twist | Tool::Size);
         if let (true, Pad::Ready(board)) = (turns, &*pad)
             && let Some(at) = pivot(board, &lens, &picks)
         {
-            let ring: Vec<Point> = (0..=48)
-                .map(|i| {
-                    let (sin, cos) = (i as f32 / 24. * PI).sin_cos();
-                    Point::new(at.x + cos * 34., at.y + sin * 34.)
-                })
-                .collect();
+            let ring = circle(at, 34.);
             list.polyline(&ring, 4., dark);
             list.polyline(&ring, 1.75, lit);
         }
@@ -1151,5 +1277,58 @@ mod tests {
         assert_eq!(limbs(), two);
         d.apply(astra::nodegraph::Edit::Undo);
         assert!(limbs().is_empty());
+    }
+
+    /// Painting over the crown, without a window.
+    #[test]
+    fn the_brush_thins_and_thickens() {
+        use astra::ui::{InputEvent, Ui};
+        use astra::{Size, text::FontSystem};
+        let m = (EXAMPLES.iter().find(|e| e.name == "Sakura").unwrap().model)();
+        let d = Document::new(m);
+        let options = Options::new();
+        let eye = Eye::framing([[-4., 0., -4.], [4., 7., 4.]]);
+        options.eye.set(Some(eye));
+        let mut ui = Ui::new(FontSystem::new(), super::super::viewer::viewer(d, options));
+        ui.set_size(Size::new(900., 600.));
+        ui.frame(std::time::Duration::ZERO);
+        let mut paint = || {
+            let button = |pressed| InputEvent::PointerButton {
+                button: PointerButton::Primary,
+                pressed,
+            };
+            ui.handle_input(InputEvent::PointerMove(Point::new(380., 220.)));
+            ui.handle_input(button(true));
+            for i in 1..=10 {
+                let x = 380. + i as f32 * 14.;
+                ui.handle_input(InputEvent::PointerMove(Point::new(x, 220.)));
+            }
+            ui.handle_input(button(false));
+            ui.frame(std::time::Duration::ZERO);
+        };
+        let t = options.tools;
+        t.take(Tool::Brush);
+        let count = || {
+            let plant = tree_grow::grow(&d.model.get(), tree_grow::Limits::default());
+            let leaf = |p: &&tree_grow::Part| matches!(p.shape, tree_grow::Shape::Leaf(_));
+            plant.parts.iter().filter(leaf).count()
+        };
+        let before = count();
+        paint();
+        let more = count();
+        assert!(more > before + 50, "{before} {more}");
+        assert!(t.brush.marks.get().is_empty() && t.draft.get().is_none());
+        d.apply(astra::nodegraph::Edit::Undo);
+        assert!(!d.can_undo() && count() == before, "one step");
+        t.brush.fewer.set(true);
+        paint();
+        assert!(count() + 50 < before);
+        // The same for twigs, with what is on them.
+        d.apply(astra::nodegraph::Edit::Undo);
+        t.brush.twigs.set(true);
+        paint();
+        assert!(count() + 50 < before);
+        super::super::brush::reset(d, None);
+        assert_eq!(count(), before);
     }
 }

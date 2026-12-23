@@ -79,6 +79,8 @@ Leaves that go make the others larger, so the crown stays as full. Points of a b
 
 **Drawn limbs.** `tree-grow::trace` turns limbs that grew into points of drawn ones, and bends one with all that is on it. While someone draws, only the limbs and the wood below them are grown again with every move of the pointer; the plant follows when the button is let go.
 
+**The brush.** A dab is a ball that hangs on a limb, by the key of that branch. While a generator is grown, the dabs on its parents give a density at every place: below 1 some parts are left out, above 1 some are doubled up, always by chance that is looked up.
+
 **Cards.** For a generator with cards, a few of its branches are chosen, and everything on them is drawn into an atlas: colour with opacity, and normals. The drawing is done on the processor, so it works without a graphics card and gives the same picture everywhere. Every branch then becomes a small sheet of triangles that follows its bend and shows the picture of the branch most like it.
 
 **What a corner knows** (60 bytes):

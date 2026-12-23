@@ -3,7 +3,7 @@ use crate::{Blob, Branch, Canopy, Frond, Item, Leaf, Mark, Part, Plant, Point, S
 use glam::{Quat, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use tree_model::{Curve, Generator, GeneratorId, Kind, Model};
+use tree_model::{Curve, Generator, GeneratorId, Kind, Model, Touch};
 
 /// Where growing stops, as models can come from anyone and small numbers can ask for billions
 /// of leaves.
@@ -345,6 +345,59 @@ fn seat_on(zone: &Zone, key: u64, place: f32, turn: f32) -> (Point, f32) {
     (on, turn + PI * by_chance("scatter lean"))
 }
 
+/// Numbers of parts that a brush adds start here, four for each part that grows anyway.
+pub(crate) const EXTRA: u64 = 1 << 28;
+
+/// The dabs of a brush on a generator, at the places where their branches are.
+struct Brushed(Vec<(Vec3, f32, f32)>);
+impl Brushed {
+    fn new(plant: &Plant, g: &Generator) -> Self {
+        let mut on: BTreeMap<u64, Option<usize>> = BTreeMap::new();
+        on.extend(g.brushed.iter().filter_map(|t| Some((t.on?, None))));
+        if !on.is_empty() {
+            for (i, part) in plant.parts.iter().enumerate() {
+                if let Some(place) = on.get_mut(&part.key) {
+                    place.get_or_insert(i);
+                }
+            }
+        }
+        let dabs = g.brushed.iter().filter_map(|t| {
+            let at = Vec3::from(t.at);
+            let middle = match t.on {
+                // Without its branch, there is nothing left to brush.
+                Some(key) => {
+                    let on = plant.sample(&plant.parts[(*on.get(&key)?)?], t.place)?;
+                    on.position + on.rotation * at
+                }
+                None => at,
+            };
+            Some((middle, t.radius, t.amount))
+        });
+        Self(dabs.collect())
+    }
+    /// Those that reach something along a branch, or all for other parents.
+    fn near(&self, spine: &[Point]) -> Self {
+        let all = |f: fn(Vec3, Vec3) -> Vec3| spine.iter().map(|p| p.position).reduce(f);
+        let (Some(low), Some(high)) = (all(Vec3::min), all(Vec3::max)) else {
+            return Self(self.0.clone());
+        };
+        let reaches = |d: &&(Vec3, f32, f32)| d.0.clamp(low, high).distance(d.0) < d.1;
+        Self(self.0.iter().filter(reaches).copied().collect())
+    }
+    /// How many parts there are at a place for each that grows without the brush.
+    fn density(&self, p: Vec3) -> f32 {
+        self.0.iter().fold(1., |all, &(middle, radius, amount)| {
+            let t = (middle.distance(p) / radius * 2. - 1.).clamp(0., 1.);
+            let amount = amount * (1. - t * t * (3. - 2. * t));
+            if amount < 0. {
+                all * (1. + amount)
+            } else {
+                (all + amount).min(1. + Touch::MOST)
+            }
+        })
+    }
+}
+
 /// Makes the parts of one generator on all of its parents.
 fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits: Limits) {
     let count = Number::of(g, "count");
@@ -360,7 +413,10 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
     let range = last - first;
     let spread = g.number("spread") * 0.5;
     let maker = Maker::new(g, stage);
+    let brushed = Brushed::new(plant, g);
     for host in hosts {
+        let spine = host.part.map(|p| plant.spine(&plant.parts[p as usize]));
+        let brushed = brushed.near(spine.unwrap_or(&[]));
         let family = child(host.key, stage.own);
         let many = (count.at(family, 0.) + 0.5) as usize;
         let (groups, together, step) = match mode {
@@ -402,38 +458,70 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                 }
                 let turn =
                     spiral.value * (group as f32 + spiral.variance * signed(key, spiral.salt));
-                let mut on = seat(plant, host, place);
-                if host.part.is_none() && groups * together > 1 {
-                    let r = stage.ground * share(key, salt("ground")).sqrt();
-                    let (sin, cos) = libm::sincosf(share(key, salt("ground turn")) * TAU);
-                    on.position = Vec3::new(cos * r, 0., sin * r);
-                }
-                let mut around = phase + turn.to_radians() + TAU * member as f32 / together as f32;
-                if let Some(Shape::Zone(zone)) = host.part.map(|p| plant.parts[p as usize].shape) {
-                    (on, around) = seat_on(&zone, key, place, around);
-                }
-                let mut seat = Seat {
-                    key,
-                    within,
-                    on,
-                    around,
-                    phase: host.phase,
+                let around = phase + turn.to_radians() + TAU * member as f32 / together as f32;
+                let seat_at = |plant: &Plant, key: u64, place: f32, around: f32| {
+                    let mut on = seat(plant, host, place);
+                    if host.part.is_none() && groups * together > 1 {
+                        let r = stage.ground * share(key, salt("ground")).sqrt();
+                        let (sin, cos) = libm::sincosf(share(key, salt("ground turn")) * TAU);
+                        on.position = Vec3::new(cos * r, 0., sin * r);
+                    }
+                    match host.part.map(|p| plant.parts[p as usize].shape) {
+                        Some(Shape::Zone(zone)) => seat_on(&zone, key, place, around),
+                        _ => (on, around),
+                    }
                 };
-                // Something new begins to swing where its parent stands still. The gap this
-                // leaves is inside the bark.
-                if seat.on.swing < (seat.on.radius * 0.5).min(0.02) {
-                    seat.on.swing = 0.;
-                    seat.phase = share(key, salt("wind"));
+                let put = |plant: &mut Plant, key, place, (on, around): (Point, f32)| {
+                    let within = if range > 0. {
+                        (place - first) / range
+                    } else {
+                        place
+                    };
+                    let mut seat = Seat {
+                        key,
+                        within,
+                        on,
+                        around,
+                        phase: host.phase,
+                    };
+                    // Something new begins to swing where its parent stands still. The gap
+                    // this leaves is inside the bark.
+                    if seat.on.swing < (seat.on.radius * 0.5).min(0.02) {
+                        seat.on.swing = 0.;
+                        seat.phase = share(key, salt("wind"));
+                    }
+                    let shape = maker.make(&mut plant.points, &seat, host);
+                    plant.parts.push(Part {
+                        generator: stage.index,
+                        parent: host.part,
+                        key,
+                        place,
+                        phase: seat.phase,
+                        shape,
+                    });
+                };
+                let there = seat_at(plant, key, place, around);
+                let density = brushed.density(there.0.position);
+                if density >= 1. || share(key, salt("brush")) < density {
+                    put(plant, key, place, there);
                 }
-                let shape = maker.make(&mut plant.points, &seat, host);
-                plant.parts.push(Part {
-                    generator: stage.index,
-                    parent: host.part,
-                    key,
-                    place,
-                    phase: seat.phase,
-                    shape,
-                });
+                let more = (density - 1. + share(key, salt("brush more"))) as u64;
+                for i in 0..if density > 1. { more } else { 0 } {
+                    if plant.is_full(limits) {
+                        return;
+                    }
+                    let number = EXTRA + (group * 512 + member) as u64 * 4 + i;
+                    let key = child(family, number);
+                    // Somewhere between this one and the next.
+                    let off = if step.is_finite() {
+                        step * signed(key, salt("spread"))
+                    } else {
+                        0.
+                    };
+                    let place = (place + off).clamp(first, last);
+                    let there = seat_at(plant, key, place, share(key, salt("phase")) * TAU);
+                    put(plant, key, place, there);
+                }
             }
         }
     }
@@ -477,7 +565,7 @@ fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits:
                 (swing, phase) = (spine[near].swing, on.phase);
             }
         }
-        let shape = maker.follow(&mut plant.points, &path, swing);
+        let shape = maker.follow(&mut plant.points, &path, limb.roll, swing);
         plant.parts.push(Part {
             generator: stage.index,
             parent,
@@ -522,6 +610,24 @@ pub(crate) fn between(points: &[[f32; 4]], i: usize, t: f32) -> glam::Vec4 {
     // Thickness never swings past what was drawn.
     p.w = p.w.clamp(a.w.min(b.w), a.w.max(b.w));
     p
+}
+
+/// How a drawn limb that is not rolled is turned where it begins.
+pub(crate) fn frame(direction: Vec3) -> Quat {
+    let rest = Quat::from_rotation_x(-FRAC_PI_2);
+    (Quat::from_rotation_arc(rest * Vec3::Z, direction) * rest).normalize()
+}
+/// How far `turned` is rolled around `direction`, compared to a limb that is not.
+pub(crate) fn roll(direction: Vec3, turned: Quat) -> f32 {
+    let off = frame(direction).conjugate() * turned;
+    let roll = 2. * libm::atan2f(off.z, off.w);
+    // From -π to π.
+    libm::remainderf(roll, TAU)
+}
+/// The way that a drawn limb begins.
+pub(crate) fn begins(points: &[[f32; 4]]) -> Vec3 {
+    let path = smooth(points);
+    (path[1].0 - path[0].0).normalize_or(Vec3::Y)
 }
 
 /// A smooth path through points, with even steps, and the radius along it.
@@ -901,7 +1007,13 @@ fn steps(length: f32) -> usize {
 
 impl BranchMaker<'_> {
     /// A branch along a path that was drawn, which has two points or more.
-    fn follow(&self, points: &mut Vec<Point>, path: &[(Vec3, f32)], swing: f32) -> Branch {
+    fn follow(
+        &self,
+        points: &mut Vec<Point>,
+        path: &[(Vec3, f32)],
+        roll: f32,
+        swing: f32,
+    ) -> Branch {
         let first = points.len() as u32;
         let last = path.len() - 1;
         let step = |i: usize| path[i].0.distance(path[i + 1].0);
@@ -920,7 +1032,11 @@ impl BranchMaker<'_> {
             let own = height / length;
             points.push(Point {
                 position,
-                rotation,
+                rotation: if roll == 0. {
+                    rotation
+                } else {
+                    rotation * Quat::from_rotation_z(roll)
+                },
                 radius: thick + radius * self.flare * foot,
                 ridge: self.ridge * foot.sqrt(),
                 swing: swing + own_swing * own * own,
@@ -1218,11 +1334,13 @@ mod tests {
             Limb {
                 on: None,
                 number: None,
+                roll: 0.,
                 points: points.clone(),
             },
             Limb {
                 on: Some(0),
                 number: None,
+                roll: 0.,
                 points: on,
             },
         ];
@@ -1245,6 +1363,7 @@ mod tests {
         m.generator_mut(trunk).unwrap().drawn = vec![Limb {
             on: None,
             number: None,
+            roll: 0.,
             points: vec![[0., 0., 0., 0.3], [0.5, 5., 0., 0.1]],
         }];
         let p = plant(&m);
@@ -1638,4 +1757,81 @@ mod tests {
         ("Sunflower", 12910399767890563192),
         ("Sakura", 4384797697995159422),
     ];
+
+    /// A brush thins and thickens, and its dabs move with the wood that they are on.
+    #[test]
+    fn brushed_places_have_more_or_fewer_parts() {
+        let of = |e: &&tree_model::examples::Example| e.name == "Sakura";
+        let mut m = (tree_model::examples::EXAMPLES
+            .iter()
+            .find(of)
+            .unwrap()
+            .model)();
+        let place = |name| m.generators().iter().position(|g| g.name == name).unwrap();
+        let (limbs, twigs) = (place("Limbs"), place("Twigs"));
+        let [limb_id, twig_id] = [limbs, twigs].map(|i| m.generators()[i].id);
+        let plain = grow(&m, Limits::default());
+        let keys = |p: &Plant| -> BTreeMap<u64, Vec3> {
+            let all = p.parts.iter().filter(|p| p.generator == twigs as u32);
+            all.map(|b| (b.key, p.spine(b)[0].position)).collect()
+        };
+        let old = keys(&plain);
+        let limb = plain.parts.iter().find(|p| p.generator == limbs as u32);
+        let limb = *limb.unwrap();
+        let touch = |amount| Touch {
+            on: Some(limb.key),
+            place: 0.8,
+            at: [0.; 3],
+            radius: 1.,
+            amount,
+        };
+        let middle = |p: &Plant| {
+            let limb = p.parts.iter().find(|p| p.key == limb.key).unwrap();
+            p.sample(limb, 0.8).unwrap().position
+        };
+        let inside = |p: &Plant, all: &BTreeMap<u64, Vec3>| {
+            let all = all.values();
+            all.filter(|q| q.distance(middle(p)) < 0.5).count()
+        };
+        let there = inside(&plain, &old);
+        assert!(there > 5, "{there}");
+
+        m.generator_mut(twig_id).unwrap().brushed = vec![touch(-1.)];
+        let thin = grow(&m, Limits::default());
+        let new = keys(&thin);
+        assert_eq!(inside(&thin, &new), 0);
+        assert!(new.iter().all(|(k, p)| old[k] == *p), "others stay");
+        for (k, p) in &old {
+            assert!(new.contains_key(k) || p.distance(middle(&plain)) < 1.);
+        }
+        // Where the limb goes, there it stays bare.
+        let mut bent = m.clone();
+        let mut points = bent.generator(limb_id).unwrap().drawn[0].points.clone();
+        for p in &mut points[1..] {
+            p[1] += 1.;
+        }
+        crate::trace::bend(&mut bent, limb_id, 0, points);
+        let bent = grow(&bent, Limits::default());
+        assert!(middle(&bent).distance(middle(&plain)) > 0.5);
+        let limb_twigs = keys(&bent);
+        assert!(inside(&bent, &limb_twigs) <= 1);
+
+        m.generator_mut(twig_id).unwrap().brushed = vec![touch(1.)];
+        let thick = grow(&m, Limits::default());
+        let new = keys(&thick);
+        assert!(old.iter().all(|(k, p)| new.get(k) == Some(p)));
+        let more = inside(&thick, &new);
+        assert!(
+            (there * 3 / 2..=there * 3).contains(&more),
+            "{there} {more}"
+        );
+        assert_eq!(Model::from_json(&m.to_json()).unwrap(), m);
+        // Without its branch, it does nothing.
+        let gone = Touch {
+            on: Some(1),
+            ..touch(-1.)
+        };
+        m.generator_mut(twig_id).unwrap().brushed = vec![gone];
+        assert_eq!(grow(&m, Limits::default()), plain);
+    }
 }

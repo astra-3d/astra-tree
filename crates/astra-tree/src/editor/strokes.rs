@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use tree_grow::Part;
-use tree_grow::trace::{Skeleton, bend, closest, on_path, thinned, trace};
+use tree_grow::trace::{Skeleton, bend, closest, on_path, thinned, trace, turn};
 use tree_model::{GeneratorId, Kind, Limb, MAX_LIMBS, Model, ModelError};
 
 /// How far beside something the pointer may be, in pixels.
@@ -41,6 +41,8 @@ pub enum Change {
     /// Around an axis, in radians. Every limb turns around its own first chosen point, so that
     /// none is torn off.
     Turn(Vec3, f32),
+    /// Every limb around itself, with all that is on it, in radians.
+    Roll(f32),
     /// Longer or shorter, from there as well.
     Size(f32),
     /// Thicker or thinner.
@@ -263,6 +265,7 @@ impl Board {
         let limb = Limb {
             on: on.and_then(|w| w.limb).map(|i| i as u16),
             number: Some(self.number()),
+            roll: 0.,
             points: points.collect(),
         };
         self.change(model, |m| {
@@ -288,6 +291,14 @@ impl Board {
                 let Some(g) = m.generator_mut(self.id) else {
                     return;
                 };
+                if let Change::Roll(by) = change {
+                    let points = &g.drawn[limb].points;
+                    let [base, tip] =
+                        [points[0], points[points.len() - 1]].map(|p| Vec4::from(p).truncate());
+                    let axis = (tip - base).normalize_or(Vec3::Y);
+                    turn(m, self.id, limb, base, Quat::from_axis_angle(axis, by));
+                    continue;
+                }
                 let mut now = g.drawn[limb].points.clone();
                 let shares = shares(&lengths(old), points, reach);
                 if let Change::Thick(by) = change {
@@ -789,6 +800,17 @@ mod tests {
                 assert!(place(&after, l, last(l)).distance(place(&b, l, last(l))) > 0.1);
             }
             assert_eq!(after.limbs[2..], b.limbs[2..]);
+        }
+        // Around itself, both ends stay.
+        let mut rolled = m.clone();
+        b.transform(&mut rolled, &both, Change::Roll(1.), 0.25)
+            .unwrap();
+        let after = board(&rolled, boughs);
+        for l in [0, 1] {
+            for i in [0, last(l)] {
+                assert!(place(&after, l, i).distance(place(&b, l, i)) < 1e-2);
+            }
+            assert_ne!(after.limbs[l].roll, b.limbs[l].roll);
         }
         let mut thick = m.clone();
         b.transform(&mut thick, &both, Change::Thick(2.), 0.25)
