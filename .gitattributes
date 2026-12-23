@@ -1,0 +1,2 @@
+# These go into projects of engines as they are, the same from every system.
+engines/** text eol=lf
