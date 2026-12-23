@@ -1,6 +1,7 @@
 //! Trunks from one piece: roots and knots are shaped out of the body, and one picture is mixed
 //! for each from bark, cracks, dirt, moss and whatever else lies on it.
 use crate::graph::{Graph, Spot};
+use crate::hollow::{Cave, smooth, wall, weld};
 use crate::noise::noise;
 use crate::shell::ShellMaker;
 use crate::skin::sheet;
@@ -61,7 +62,11 @@ struct Knot {
     hole: f32,
     /// Bark goes on over it, and no wood is seen.
     whole: bool,
+    /// How many metres it goes in, if it opens the trunk.
+    open: Option<f32>,
 }
+/// Where the bark of an open knot ends, compared to its own size.
+const MOUTH: f32 = 0.46;
 impl Knot {
     /// Where a place is, compared to the knot's own half width and height.
     fn local(&self, across: f32, along: f32) -> [f32; 2] {
@@ -82,6 +87,10 @@ impl Knot {
         // A broad foot, a thick lip, and a dent within it.
         let foot = 0.5 * step(1.6, 0.6, d);
         let lip = 0.75 * libm::expf(-libm::powf((d - 0.52) / 0.24, 2.));
+        // An open one has a hole there.
+        if self.open.is_some() {
+            return self.rise * self.half[0] * 2. * (foot + lip);
+        }
         let dent = (0.3 + 0.9 * self.hole) * step(0.5, 0.1, d);
         self.rise * self.half[0] * 2. * (foot + lip - dent)
     }
@@ -105,6 +114,203 @@ pub struct Form {
     /// It has no ends: its picture goes on above where it starts below.
     endless: bool,
 }
+/// The corners of a trunk before they are placed: columns around it and rows up.
+struct Grid<'a> {
+    form: &'a Form,
+    heights: Vec<f32>,
+    /// Shares of a turn for each row.
+    turns: Vec<Vec<f32>>,
+    columns: usize,
+}
+/// The cells that a hollow takes from the grid. Columns may go on over the seam.
+struct Hole {
+    /// The middle of the hollow, in columns and rows.
+    middle: [f32; 2],
+    columns: [i32; 2],
+    rows: [i32; 2],
+}
+impl Hole {
+    fn has(&self, r: usize, c: usize, columns: usize) -> bool {
+        let c = (c as i32 - self.columns[0]).rem_euclid(columns as i32);
+        (self.rows[0]..self.rows[1]).contains(&(r as i32)) && c < self.columns[1] - self.columns[0]
+    }
+    /// Whether two share a corner.
+    fn meets(&self, other: &Self, columns: usize) -> bool {
+        let [a, b] = [self, other].map(|h| (h.columns[1] - h.columns[0], h.columns[0]));
+        let off = (b.1 - a.1).rem_euclid(columns as i32);
+        let beside = off <= a.0 || columns as i32 - off <= b.0;
+        beside && self.rows[0] <= other.rows[1] && other.rows[0] <= self.rows[1]
+    }
+}
+impl Grid<'_> {
+    /// The angle and height at a column and a row, or between them.
+    fn place(&self, [c, r]: [f32; 2]) -> (f32, f32) {
+        let i = (r.max(0.) as usize).min(self.heights.len() - 2);
+        let s = r - i as f32;
+        let turn = |row: usize| {
+            let first = c.floor();
+            let at = |c: i32| {
+                let count = self.columns as i32;
+                self.turns[row][c.rem_euclid(count) as usize] + c.div_euclid(count) as f32
+            };
+            let (a, b) = (at(first as i32), at(first as i32 + 1));
+            a + (b - a) * (c - first)
+        };
+        let (a, b) = (turn(i), turn(i + 1));
+        let height = self.heights[i] + (self.heights[i + 1] - self.heights[i]) * s;
+        ((a + (b - a) * s) * TAU, height)
+    }
+    fn away(&self, knot: &Knot, at: [f32; 2]) -> f32 {
+        let (angle, height) = self.place(at);
+        self.form.away(knot, angle, height)
+    }
+    /// Finds the cells that a hollow takes. There is none where they are too few.
+    fn hole(&self, knot: &Knot) -> Option<Hole> {
+        /// How far from its middle the grid goes on, compared to its size.
+        const EDGE: f32 = 0.72;
+        let above = self.heights.iter().position(|h| *h > knot.height)?;
+        let below = above.checked_sub(1)?;
+        let (low, high) = (self.heights[below], self.heights[above]);
+        let row = below as f32 + (knot.height - low) / (high - low).max(1e-9);
+        let turn = (knot.around / TAU).rem_euclid(1.);
+        let turns = &self.turns[if row - below as f32 > 0.5 {
+            above
+        } else {
+            below
+        }];
+        let c = turns.iter().rposition(|t| *t <= turn).unwrap_or(0);
+        let next = turns.get(c + 1).copied().unwrap_or(1.);
+        let column = c as f32 + ((turn - turns[c]) / (next - turns[c]).max(1e-9)).clamp(0., 1.);
+        let mut hole = Hole {
+            middle: [column, row],
+            columns: [column.floor() as i32, column.floor() as i32 + 1],
+            rows: [row.floor() as i32, row.floor() as i32 + 1],
+        };
+        let last = self.heights.len() as i32 - 2;
+        // Each side moves out for as long as it is too close.
+        loop {
+            let ([left, right], [low, high]) = (hole.columns, hole.rows);
+            if low < 2 || high > last || right - left > self.columns as i32 / 2 {
+                return None;
+            }
+            let close = |at: &[f32; 2]| self.away(knot, *at) < EDGE;
+            let side = |c: i32| (low * 2..=high * 2).any(|r| close(&[c as f32, r as f32 * 0.5]));
+            let level = |r: i32| (left * 2..=right * 2).any(|c| close(&[c as f32 * 0.5, r as f32]));
+            let grow = [side(left), side(right), level(low), level(high)].map(i32::from);
+            if grow == [0; 4] {
+                return Some(hole);
+            }
+            hole.columns = [left - grow[0], right + grow[1]];
+            hole.rows = [low - grow[2], high + grow[3]];
+        }
+    }
+    /// Closes a hole of the grid: bark up to the mouth of the hollow, and walls behind it.
+    fn fill(
+        &self,
+        out: &mut Mesh,
+        rows: &[Vec<Vertex>],
+        (knot, hole): (&Knot, &Hole),
+        quality: Quality,
+    ) {
+        // Its corners, counter-clockwise from outside.
+        let ([left, right], [low, high]) = (hole.columns, hole.rows);
+        let edge: Vec<[i32; 2]> = ((left..right).map(|c| [c, low]))
+            .chain((low..high).map(|r| [right, r]))
+            .chain((left + 1..=right).rev().map(|c| [c, high]))
+            .chain((low + 1..=high).rev().map(|r| [left, r]))
+            .collect();
+        let corner = |[c, r]: [i32; 2]| {
+            let count = self.columns as i32;
+            let mut v = rows[r as usize][c.rem_euclid(count) as usize];
+            v.uv[0] += c.div_euclid(count) as f32;
+            v
+        };
+        let around: Vec<Vertex> = edge.iter().map(|at| corner(*at)).collect();
+        let (least, walls) = match quality {
+            Quality::Cinematic => (96, 48),
+            Quality::High => (20, 7),
+            Quality::Medium => (14, 5),
+            Quality::Low | Quality::Billboard => (8, 3),
+        };
+        // A few corners more than the grid has there make the mouth round.
+        let many = (least as usize).div_ceil(edge.len());
+        let ways: Vec<([f32; 2], f32)> = (0..edge.len() * many)
+            .map(|i| {
+                let (a, b) = (edge[i / many], edge[(i / many + 1) % edge.len()]);
+                let t = (i % many) as f32 / many as f32;
+                let to = [0, 1].map(|k| a[k] as f32 + (b[k] - a[k]) as f32 * t);
+                let (mut near, mut far) = (0., 1.);
+                for _ in 0..18 {
+                    let t = f32::midpoint(near, far);
+                    let at = [0, 1].map(|k| hole.middle[k] + (to[k] - hole.middle[k]) * t);
+                    if self.away(knot, at) < MOUTH {
+                        near = t;
+                    } else {
+                        far = t;
+                    }
+                }
+                (to, far)
+            })
+            .collect();
+        let count = (self.heights.len() - 1) as f32;
+        let bare = |at: [f32; 2]| Vertex {
+            uv: [at[0] / self.columns as f32, at[1] / count],
+            ..around[0]
+        };
+        let steps = (edge.len() / 20).clamp(1 + usize::from(quality >= Quality::High), 24);
+        let ring = |k: usize| -> Vec<Vertex> {
+            let t = k as f32 / steps as f32;
+            let place = ways.iter().map(|(to, mouth)| {
+                let share = 1. + (mouth - 1.) * t;
+                let at = [0, 1].map(|i| hole.middle[i] + (to[i] - hole.middle[i]) * share);
+                let (angle, height) = self.place(at);
+                let (position, _, p) = self.form.at(angle, height);
+                let mut v = bare(at);
+                v.position = position.to_array();
+                v.wind[1] = p.swing;
+                v
+            });
+            place.collect()
+        };
+        let mut rings: Vec<Vec<Vertex>> = (1..=steps).map(ring).collect();
+        let opening = &rings[steps - 1];
+        let (_, away, p) = self.form.at(knot.around, knot.height);
+        // Old wood rots downwards.
+        let inward = (-away - p.rotation * Vec3::Z * 0.2).normalize();
+        let cave = Cave {
+            key: knot.key ^ 9,
+            inward: inward * knot.open.unwrap_or(0.),
+            rings: walls,
+            uneven: 0.3,
+        };
+        let middle = bare(hole.middle).uv;
+        let (walls, end) = cave.rings(opening, |mut v, t| {
+            (0..2).for_each(|i| v.uv[i] += (middle[i] - v.uv[i]) * t);
+            v
+        });
+        rings.extend(walls);
+        let first = out.vertices.len() as u32;
+        let start = out.indices.len();
+        wall(out, &rings, end);
+        // From each edge of the grid to the corners of the first ring in front of it.
+        let own = out.vertices.len() as u32;
+        out.vertices.extend(&around);
+        let (n, many) = (edge.len() as u32, many as u32);
+        for i in 0..n {
+            let (a, b) = (own + i, own + (i + 1) % n);
+            let ring = |k: u32| first + (i * many + k) % (n * many);
+            let half = many / 2;
+            for k in 0..many {
+                let on = if k < half { a } else { b };
+                out.indices.extend([on, ring(k + 1), ring(k)]);
+            }
+            out.indices.extend([a, b, ring(half)]);
+        }
+        smooth(out, first, start);
+        weld(out, &around);
+    }
+}
+
 /// How many times as long as it is wide the picture of branches is.
 pub const STRIP: f32 = 2.;
 /// The share of rows that lie over the first ones, so that the picture can go on.
@@ -198,11 +404,24 @@ impl Form {
     }
 
     pub fn add_knot(&mut self, g: &Generator, key: u64, place: f32, mark: &Mark) {
+        let height = place * self.length;
+        let half = [(mark.size.x * 0.5).max(1e-3), (mark.size.y * 0.5).max(1e-3)];
+        // Not where two would meet, at the ground, or at the tip.
+        let thick = self.point(height).radius;
+        let tall = half[0].max(half[1]);
+        let free = self.knots.iter().filter(|k| k.open.is_some()).all(|k| {
+            let across = apart(mark.around - k.around) * thick;
+            let reach = 1.1 * (tall + k.half[0].max(k.half[1]));
+            across.abs() > reach || (height - k.height).abs() > reach
+        });
+        let within = height > 1.1 * tall && height + 1.1 * tall < 0.97 * self.length;
+        let deep = (g.number("depth") * mark.size.x).min(1.2 * thick);
+        let open = free && within && half[0] < 0.9 * thick && deep > 0.;
         self.knots.push(Knot {
             key,
             around: mark.around,
-            height: place * self.length,
-            half: [(mark.size.x * 0.5).max(1e-3), (mark.size.y * 0.5).max(1e-3)],
+            height,
+            half,
             roll: mark.roll,
             rise: g.number("rise"),
             hole: match g.choice("form") {
@@ -211,6 +430,7 @@ impl Form {
                 _ => 0.,
             },
             whole: g.choice("form") == "burl",
+            open: (open && g.choice("form") == "hollow").then_some(deep),
         });
     }
 
@@ -328,6 +548,14 @@ impl Form {
         )
     }
 
+    /// How far a place is from the middle of a knot, compared to its size.
+    fn away(&self, knot: &Knot, angle: f32, height: f32) -> f32 {
+        let far = self.radius(angle, height, self.point(height).radius);
+        let [x, y] = knot.local(apart(angle - knot.around) * far, height - knot.height);
+        let ragged = noise(knot.key, Vec3::new(x, y, 0.) * 1.6 + Vec3::splat(64.));
+        (x * x + y * y).sqrt() * (1. + 0.18 * ragged)
+    }
+
     /// How high up roots shape it.
     fn foot_height(&self) -> f32 {
         let high = self.roots.iter().map(|r| r.height).fold(0., f32::max);
@@ -442,9 +670,10 @@ impl Form {
         };
         let (heights, count) = (self.heights(rows + 1), rows);
         let color = [color[0], color[1], color[2], 255];
+        let turns: Vec<Vec<f32>> = heights.iter().map(|h| self.turns(*h, columns)).collect();
         let rows: Vec<Vec<Vertex>> = (heights.iter().enumerate())
             .map(|(r, &height)| {
-                let turns = self.turns(height, columns);
+                let turns = &turns[r];
                 let row = (0..=columns).map(|c| {
                     let turn = turns[c % columns] * TAU;
                     let (position, _, p) = self.at(turn, height);
@@ -461,7 +690,26 @@ impl Form {
             })
             .collect();
         let mut out = Mesh::default();
-        sheet(&mut out, &rows, true, |_, _| true);
+        let grid = Grid {
+            form: self,
+            heights,
+            turns,
+            columns,
+        };
+        let mut holes: Vec<(&Knot, Hole)> = Vec::new();
+        for knot in self.knots.iter().filter(|k| k.open.is_some()) {
+            if let Some(hole) = grid.hole(knot)
+                && !holes.iter().any(|h| h.1.meets(&hole, columns))
+            {
+                holes.push((knot, hole));
+            }
+        }
+        sheet(&mut out, &rows, true, |r, c| {
+            !holes.iter().any(|h| h.1.has(r, c, columns))
+        });
+        for (knot, hole) in &holes {
+            grid.fill(&mut out, &rows, (knot, hole), quality);
+        }
         if quality == Quality::Cinematic {
             for v in &mut out.vertices {
                 let [x, y] = v.uv;
@@ -1361,7 +1609,8 @@ impl Palette<'_> {
             }
             // Bark ends where it stands lower than the wood.
             let size = (knot.half[0] / 0.1).min(2.);
-            let inside = step(-0.06, 0.1, 0.62 - d - high / (0.05 * size) * 0.12);
+            let end = if knot.open.is_some() { 0.53 } else { 0.62 };
+            let inside = step(-0.06, 0.1, end - d - high / (0.05 * size) * 0.12);
             if inside <= 0. {
                 continue;
             }
@@ -1384,8 +1633,16 @@ impl Palette<'_> {
                 Vec3::new(x * 38., y * 38., 0.) + Vec3::splat(500.),
             );
             let rings = libm::sinf(d * 34. + 2.5 * uneven + 0.8 * fine);
-            let crack = step(0.32, 0.6, split) * step(0.1, 0.3, d);
-            let hole = step(0.4, 0.14, d + 0.06 * fine) * (0.5 + 0.5 * knot.hole);
+            let mut crack = step(0.32, 0.6, split) * step(0.1, 0.3, d);
+            let mut hole = step(0.4, 0.14, d + 0.06 * fine) * (0.5 + 0.5 * knot.hole);
+            let mut rings = rings;
+            if knot.open.is_some() {
+                // Light gets in only so far.
+                let t = 1. - (d / MOUTH).min(1.);
+                hole = 1. - libm::expf(-3.4 * t);
+                rings *= step(0.8 * MOUTH, MOUTH, d);
+                crack *= 0.5;
+            }
             let tone = 0.8 + 0.22 * rings + 0.3 * fine + 0.22 * fibre + 0.35 * grain;
             let grey = (0.45 + 0.8 * uneven).clamp(0., 1.);
             let wood = [[0.115, 0.1], [0.076, 0.084], [0.047, 0.069]]
@@ -1398,7 +1655,7 @@ impl Palette<'_> {
             );
             let level = (0.0022 * rings + 0.002 * fine + 0.0008 * fibre + 0.0012 * grain
                 - 0.008 * crack
-                - 0.03 * hole)
+                - 0.03 * if knot.open.is_some() { 0. } else { hole })
                 * size;
             high += (level - 0.004 * size - high) * inside;
             rough += (0.75 - rough) * inside;
@@ -1502,6 +1759,13 @@ mod tests {
         }
         for kind in [Kind::Knot, Kind::Shell] {
             model.add(kind, "", trunk).unwrap();
+        }
+        // One hollow over the seam of the grid, and more to all sides.
+        let hollow = model.add(Kind::Knot, "", trunk).unwrap();
+        let g = model.generator_mut(hollow).unwrap();
+        g.set_choice("form", "hollow");
+        for (key, value) in [("count", 6.), ("size", 0.35), ("first", 0.4), ("last", 0.8)] {
+            g.set_number(key, value);
         }
         let plant = grow(&model, Limits::default());
         for quality in [Quality::Low, Quality::High] {

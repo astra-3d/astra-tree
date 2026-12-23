@@ -1,6 +1,7 @@
 //! Knots: burls, the scars of lost branches, and hollows.
+use crate::hollow::{Cave, cut, wall};
 use crate::noise::noise;
-use crate::skin::{Skin, sheet};
+use crate::skin::{Skin, Spot, sheet};
 use crate::{Mesh, Quality, Vertex};
 use std::f32::consts::TAU;
 use tree_grow::chance::{child, salt};
@@ -20,6 +21,8 @@ enum Form {
 pub struct KnotMaker {
     form: Form,
     rise: f32,
+    /// How deep a hollow is compared to its width.
+    depth: f32,
     lumps: f32,
     pitch: f32,
     sides: usize,
@@ -34,11 +37,38 @@ impl KnotMaker {
                 _ => Form::Burl,
             },
             rise: g.number("rise"),
+            depth: g.number("depth"),
             lumps: g.number("lumps"),
             pitch: 1. / g.number("lump_size"),
             sides: ((14. * quality.sides()) as usize).max(5),
             rings: ((g.number("rings") * quality.sides()).round() as usize).max(2),
         }
+    }
+
+    /// Whether it opens the bark.
+    pub fn opens(&self) -> bool {
+        self.form == Form::Hollow && self.depth > 0.
+    }
+    /// The bark at a place across and along a knot, compared to half its size.
+    fn on(part: &Part, mark: &Mark, skin: &Skin, [x, y]: [f32; 2]) -> Spot {
+        let (roll_sin, roll_cos) = libm::sincosf(mark.roll);
+        let (x, y) = (x * mark.size.x * 0.5, y * mark.size.y * 0.5);
+        let (x, y) = (x * roll_cos - y * roll_sin, x * roll_sin + y * roll_cos);
+        let middle = skin.at(part.place, mark.around);
+        let turn = (x / middle.radius.max(1e-5)).clamp(-1.4, 1.4);
+        skin.at(part.place + y / skin.length, mark.around + turn)
+    }
+    /// Opens the bark under a hollow, in the triangles from `start` on.
+    pub fn open(&self, out: &mut Mesh, start: usize, (part, mark): (&Part, &Mark), skin: &Skin) {
+        // Under the middle of the collar, which hides the edge.
+        let share = f32::midpoint(INNER, 1.);
+        let outline: Vec<Vec3> = (0..12)
+            .map(|i| {
+                let (sin, cos) = libm::sincosf(i as f32 / 12. * TAU);
+                Self::on(part, mark, skin, [cos * share, sin * share]).position
+            })
+            .collect();
+        cut(out, start, &outline, skin.at(part.place, mark.around).out);
     }
 
     /// Adds a knot. `bark` is the colour of the branch, `wood` that of the middle. Without a mesh
@@ -52,8 +82,6 @@ impl KnotMaker {
     ) {
         let key = child(part.key, salt("lumps"));
         let middle = skin.at(part.place, mark.around);
-        let (roll_sin, roll_cos) = libm::sincosf(mark.roll);
-        let half = mark.size * 0.5;
         // A corner at a share `f` of the way to the edge, `h` widths above the bark.
         let corner = |side: usize, f: f32, h: f32, color: [u8; 4]| {
             let angle = (side % self.sides) as f32 / self.sides as f32 * TAU;
@@ -65,10 +93,7 @@ impl KnotMaker {
                 Vec3::new(cos, sin, 0.) * self.pitch + Vec3::splat(64.),
             );
             let f = f * (1. + 0.3 * self.lumps * ragged);
-            let (x, y) = (cos * f * half.x, sin * f * half.y);
-            let (x, y) = (x * roll_cos - y * roll_sin, x * roll_sin + y * roll_cos);
-            let turn = (x / middle.radius.max(1e-5)).clamp(-1.4, 1.4);
-            let on = skin.at(part.place + y / skin.length, mark.around + turn);
+            let on = Self::on(part, mark, skin, [cos * f, sin * f]);
             // The edge is a little under the bark, so that there is no gap.
             let edge = 0.012 * (h <= 0.) as u8 as f32;
             let height = h * (1. + self.lumps * noise(key, at)) - edge;
@@ -106,6 +131,32 @@ impl KnotMaker {
             })
             .collect();
         sheet(out, &rows, true, |_, _| true);
+        if self.opens() {
+            let deep = (self.depth * mark.size.x).min(1.2 * middle.radius);
+            let cave = Cave {
+                key: key ^ 3,
+                inward: -middle.out * deep,
+                rings: self.rings + 1,
+                uneven: 0.4 * self.lumps,
+            };
+            let mut opening = ring(INNER, self.rise * 0.75, wood);
+            opening.pop();
+            // Light gets in only so far. The wood goes on over the edge, and its picture with it.
+            let up = skin.at(part.place + deep / skin.length, mark.around).uv;
+            let climb = [0, 1].map(|i| up[i] - middle.uv[i]);
+            let change = |mut v: Vertex, t: f32| {
+                let light = libm::expf(-3.2 * t);
+                for c in &mut v.color[..3] {
+                    *c = (f32::from(*c) * light) as u8;
+                }
+                (0..2).for_each(|i| v.uv[i] += climb[i] * t);
+                v
+            };
+            let (mut rings, end) = cave.rings(&opening, change);
+            rings.insert(0, opening);
+            wall(inside.unwrap_or(out), &rings, end);
+            return;
+        }
         let (floor, dome, dark) = match self.form {
             Form::Hollow => (0.02, 0., 0.1),
             _ => (0.45, 0.2, 1.),

@@ -407,6 +407,26 @@ impl<'a> Builder<'a> {
         let mesh = form.mesh(self.quality, part.phase, photo.mean, &relief);
         self.bodies.push((mesh, Photo::Own(photo.into())));
     }
+    /// Cuts the hollows of a branch into its bark, or what covers that: the triangles from
+    /// `start` on.
+    fn open_hollows(&mut self, out: &mut Mesh, start: usize, plant: &Plant, index: usize) {
+        let on = Some(self.generators[plant.parts[index].generator as usize].id);
+        let knots = self.generators.iter().enumerate();
+        let knots = knots.filter(|(_, g)| g.kind == Kind::Knot && g.parent == on);
+        for (i, g) in knots {
+            let maker = KnotMaker::new(g, self.quality);
+            if !maker.opens() {
+                continue;
+            }
+            let of = |p: &&Part| p.generator == i as u32 && p.parent == Some(index as u32);
+            for part in plant.parts.iter().filter(of) {
+                self.look_under(plant, part);
+                if let (Shape::Knot(mark), Some(under)) = (&part.shape, &self.under) {
+                    maker.open(out, start, (part, mark), &under.skin);
+                }
+            }
+        }
+    }
     /// Moves the bare wood of all parts so far behind what is there. Returns its triangles.
     fn add_wood(&mut self, out: &mut Mesh) -> std::ops::Range<u32> {
         let first = out.vertices.len() as u32;
@@ -449,6 +469,7 @@ impl<'a> Builder<'a> {
                 // Vines lie on their parents and keep their own shading.
                 let on = parent.filter(|_| self.generator.kind == Kind::Branch);
                 let on = on.and_then(|p| plant.sample(p, part.place));
+                let start = out.indices.len();
                 bark.add(
                     (out, &mut self.wood),
                     &self.paint,
@@ -456,6 +477,7 @@ impl<'a> Builder<'a> {
                     (spine, keep),
                     (on, open),
                 );
+                self.open_hollows(out, start, plant, index);
             }
             (Maker::Leaf(maker), Shape::Leaf(mut leaf)) => {
                 if let Some(viewer) = self.viewer {
@@ -500,8 +522,10 @@ impl<'a> Builder<'a> {
                 }
             }
             (Maker::Shell(maker), Shape::Shell(range)) => {
-                if let Some(under) = &self.under {
+                if let (Some(under), Some(on)) = (&self.under, part.parent) {
+                    let start = out.indices.len();
                     maker.add(out, part, range, &under.skin, self.paint.tint(part.key));
+                    self.open_hollows(out, start, plant, on as usize);
                 }
             }
             (Maker::Fin(maker, below), Shape::Fin(mark)) => {
@@ -1503,6 +1527,62 @@ mod tests {
                     "{text}"
                 );
                 assert!(bare < thin, "{text}");
+            }
+        }
+    }
+
+    /// One can look into a hollow: nothing is in front of its walls, not even moss.
+    #[test]
+    fn hollows_are_open() {
+        for body in ["round", "sculpted"] {
+            for quality in [Quality::Low, Quality::Medium, Quality::High] {
+                let (mut model, _) = trunk(|g| {
+                    g.set_choice("body", body);
+                    for (key, value) in [("radius", 0.4), ("length", 5.), ("angle", 0.)] {
+                        g.set_number(key, value);
+                    }
+                });
+                let trunk = model.generators()[1].id;
+                let knot = model.add(Kind::Knot, "", trunk).unwrap();
+                let g = model.generator_mut(knot).unwrap();
+                g.set_choice("form", "hollow");
+                let place = [("count", 1.), ("first", 0.5), ("last", 0.5), ("size", 0.4)];
+                for (key, value) in place {
+                    g.set_number(key, value);
+                }
+                let moss = model.add(Kind::Shell, "", trunk).unwrap();
+                let g = model.generator_mut(moss).unwrap();
+                g.set_number("cover", 1.);
+                let plant = grow(&model, Limits::default());
+                let part = plant
+                    .parts
+                    .iter()
+                    .find(|p| matches!(p.shape, Shape::Knot(_)))
+                    .unwrap();
+                let Shape::Knot(mark) = part.shape else {
+                    panic!()
+                };
+                let on = plant.sample(&plant.parts[0], part.place).unwrap();
+                let (sin, cos) = libm::sincosf(mark.around);
+                let out = on.rotation * Vec3::new(cos, sin, 0.);
+                // Looks from outside to the middle of the trunk.
+                let from = on.position + out * 3.;
+                let mesh = mesh(&model, &plant, quality);
+                let mut first = f32::INFINITY;
+                for t in mesh.indices.as_chunks::<3>().0 {
+                    let [a, b, c] = corners(&mesh, t);
+                    let normal = (b - a).cross(c - a);
+                    let far = (from - a).dot(normal) / out.dot(normal);
+                    let at = from - out * far;
+                    let within = [(a, b), (b, c), (c, a)]
+                        .iter()
+                        .all(|(p, q)| (*q - *p).cross(at - *p).dot(normal) >= 0.);
+                    if within && far > 0. {
+                        first = first.min(far);
+                    }
+                }
+                // The bark is at 2.6.
+                assert!((2.75..3.4).contains(&first), "{body} {quality:?}: {first}");
             }
         }
     }

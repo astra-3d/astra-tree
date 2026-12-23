@@ -1185,7 +1185,15 @@ const KNOT: [Property; 8] = [
     ),
 ];
 /// The middle of a knot.
-const KNOT_LOOK: [Property; 3] = [
+const KNOT_LOOK: [Property; 4] = [
+    Property::number(
+        (FORM, "depth", "Depth"),
+        1.0,
+        (0.0, 4.0),
+        (2, "×"),
+        "How deep it goes compared to its width, but not through the branch. At 0 the bark stays closed.",
+    )
+    .only("form", &["hollow"]),
     Property::number(
         (MESH, "rings", "Rings"),
         6.0,

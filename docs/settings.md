@@ -243,6 +243,7 @@ In the library: Burls, Branch scars, Tree hollow.
 | Shape | Rise | `rise` | 0.25× | 0 to 1.5 |  | How far it stands out compared to its width. |
 | Shape | Lumps | `lumps` | 0.3 | 0 to 1 |  | How uneven the surface and the outline are. |
 | Shape | Lump size | `lump_size` | 0.5× | 0.05 to 2 |  | Size of the lumps compared to the knot. |
+| Shape | Depth | `depth` | 1× | 0 to 4 |  | How deep it goes compared to its width, but not through the branch. At 0 the bark stays closed. Only when `form` is hollow. |
 | Segments | Rings | `rings` | 6 | 2 to 16 |  | Rings from the edge to the middle at high quality. |
 | Look | Colour | `color` | #8a6a4a | a colour |  | The colour of the wood in the middle. Around it is the bark of the branch. Only when `form` is scar or hollow. |
 | Look | Tones | `tones` | 0.12 | 0 to 1 |  | How much parts differ in colour. Only when `form` is scar or hollow. |

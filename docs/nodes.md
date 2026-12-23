@@ -175,6 +175,8 @@ Presets: Crown, Bough crowns, Leaf plates, Pointed crown. For flat faces, set th
 
 Cap, Knot, Shell and Fin ask for the bark *as it is drawn* at the current quality, not for an ideal round trunk. So they lie on a trunk of five sides as well as on one of fifty, and move with it in the wind.
 
+A hollow is a hole with walls. **Depth** says how far it goes in compared to its width, but never through the branch, and 0 keeps the bark closed. A sculpted trunk stays closed too where two hollows would meet, and close to the ground or the tip; there they are dents.
+
 ### Cap
 
 Closes the end of a branch: a **Rim** of bark, then bare wood that is raised or hollow (*Middle*), tilted (*Slant*) and torn (*Splinters*). *Ends* chooses between branches that broke and all of them.

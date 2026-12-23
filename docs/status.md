@@ -30,7 +30,6 @@ As of 23 December 2026.
 - A leaf that is cut out badly keeps its edge; there is no tool for that here.
 - Textures have no roughness and no translucency, which leaves in the sun would need in other programs. The faint pattern of plain bark in the viewport is not exported.
 - One texture stretches over a branch and the thin twigs alike; every generator has a tiling of its own instead.
-- Hollows do not cut the bark open; they are dark, not deep.
 - The materials and pictures of an OBJ file are left out, and glTF files cannot be used as meshes yet.
 - A canopy hides the twigs inside it but does not remove them, so they still cost triangles. It moves with its own branch only, so twigs that swing far may come out in a storm.
 - Leaves of cubes are uneven, so few of their faces can be joined: smaller blocks and *Ragged leaves* cost the most triangles. There is no file format of voxel programs yet.

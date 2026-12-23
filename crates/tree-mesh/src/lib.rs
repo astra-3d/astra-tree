@@ -23,6 +23,7 @@ mod card;
 mod fin;
 mod foliage;
 mod graph;
+mod hollow;
 mod knot;
 mod leaf;
 mod noise;
