@@ -65,3 +65,5 @@
 | 2026-12-23 | A drawn limb keeps the number by which chance knows it. | Its twigs stay the same when it is taken over, and when others are removed. |
 | 2026-12-23 | Dragging a point bends the limb around it, a quarter of its length to each side; Alt moves the point alone. | A single point left kinks that no wood has, and when all that is beyond it went along, a limb could be moved but not bent. |
 | 2026-12-23 | A limb drawn on a trunk joins the generator of boughs on it. | The trunk is what is selected at first, and limbs that belonged to it stayed bare where the boughs were drawn. |
+| 2026-12-23 | Tools for limbs stand in a panel at the left, each with a key, as in programs for pictures. They change all that is chosen at once. | One mode for everything could move only one point, and hid what it can do. |
+| 2026-12-23 | Many limbs turn and stretch around their own bases, not around a common middle. | They would be torn off the wood otherwise. |

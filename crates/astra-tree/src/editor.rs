@@ -6,6 +6,7 @@ mod details;
 mod document;
 pub mod files;
 mod grower;
+mod hand;
 mod hierarchy;
 mod icons;
 mod library;
@@ -113,6 +114,7 @@ const VIEWPORT: f32 = 0.7;
 /// The window: places the panels and keeps the plant up to date.
 struct Window {
     document: Document,
+    tools: hand::Tools,
     panels: Panels,
     grower: Worker<Job, Grown>,
     /// Paints what the nodes of the open material make.
@@ -231,6 +233,9 @@ impl Widget for Window {
 impl Window {
     fn shortcut(&self, cx: &mut EventCx<'_>, k: &KeyEvent) -> Propagation {
         let held = cx.modifiers();
+        if hand::key(self.document, self.tools, k, held) {
+            return Propagation::Stop;
+        }
         let Key::Character(key) = &k.key else {
             return Propagation::Continue;
         };
@@ -266,6 +271,7 @@ pub fn root(
     let panels = Panels::new();
     let window = Window {
         document,
+        tools: options.tools,
         panels,
         grower: Worker::start(grower::once),
         painter: Worker::start(grower::sketch),

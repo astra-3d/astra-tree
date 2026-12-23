@@ -1,7 +1,7 @@
 //! The plant in the viewport, in light and wind, drawn on the GPU.
 use super::document::Document;
 use super::grower::Grown;
-use super::strokes::{Hand, Strokes};
+use super::hand::{Hand, Tools};
 use astra::reactive::{Signal, signal};
 use astra::render::{
     GpuFrame,
@@ -90,6 +90,10 @@ impl Lens {
             focus: view.height() * 0.5 / (FOV * 0.5).tan(),
         }
     }
+    /// The way the camera looks.
+    pub fn forward(&self) -> Vec3 {
+        self.axes[2]
+    }
     /// How far away something is, straight ahead.
     pub fn depth(&self, p: Vec3) -> f32 {
         (p - self.eye).dot(self.axes[2])
@@ -139,7 +143,7 @@ pub struct Options {
     pub strength: Signal<f64>,
     /// Direction of the sun in degrees.
     pub sun: Signal<f64>,
-    pub strokes: Strokes,
+    pub tools: Tools,
     time: Signal<f32>,
 }
 impl Options {
@@ -153,7 +157,7 @@ impl Options {
             wind: signal(false),
             strength: signal(0.5),
             sun: signal(75.),
-            strokes: Strokes::new(),
+            tools: Tools::new(),
             time: signal(0.),
         }
     }
@@ -206,7 +210,7 @@ pub fn viewer(document: Document, options: Options) -> Element {
         move |cx| {
             let o = options;
             // Nobody can draw on what moves.
-            let wind = o.wind.get() && !o.strokes.on.get();
+            let wind = o.wind.get() && !o.tools.on();
             if wind {
                 cx.request_animation();
             }
@@ -254,7 +258,7 @@ impl Navigation {
         if self.drag.is_none() && self.hand.input((document, options), cx, event) {
             return Propagation::Stop;
         }
-        let draws = options.strokes.on.get_untracked();
+        let draws = astra::reactive::untrack(|| options.tools.on());
         let change = |by: &dyn Fn(&mut Eye)| {
             let mut eye = astra::reactive::untrack(|| options.eye(document));
             by(&mut eye);

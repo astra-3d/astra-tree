@@ -65,19 +65,22 @@ Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: s
 
 **Drawn limbs.** A generator can hold limbs with a path of their own, `drawn` in the file: points in metres with the radius there, each limb on the parent or on one before it. They take the place of those that would grow by chance, and everything else grows on them as usual, so a tree can have the skeleton of a certain one. *Sakura* is made like this. References do not repeat them.
 
-*Draw* over the viewport makes them with the pointer, for the selected generator of branches:
+The tools at the left of the viewport make and change them with the pointer:
 
-| | |
-| --- | --- |
-| Drag from the wood | A new limb, as thick as its length and the wood below ask for. From a trunk it joins the boughs, so that leaves grow on it; with Alt it stays with the trunk |
-| Click a limb | Choose it and show its points |
-| Drag a point | Bend the limb there; its base and its tip stay. The tip bends most of the limb, and the base takes all of it along the wood. With Alt only the point moves |
-| Double-click the chosen limb | One more point |
-| `+` and `-` | Thicker and thinner: the chosen point, or the whole limb |
-| Delete | Remove the chosen point, or the limb with all on it |
-| Drag beside the plant, or with the second button | Turn the plant |
-| Alt and drag from the ground | Another trunk |
-| Escape | Let go of the limb, then stop drawing |
+| Tool | Key | |
+| --- | --- | --- |
+| Turn the view | H | The first button turns the plant, and nothing is changed |
+| Select | V | Click a limb or a point, or drag a rectangle beside them. Drag a point to bend the limb there, or a limb to move it along the wood. Double-click a chosen limb for one more point |
+| Lasso | L | Draw a line around points of any number of limbs |
+| Draw | B | Drag from the wood for a new limb, as thick as its length and the wood below ask for. From a trunk it joins the boughs, so that leaves grow on it; with Alt it stays with the trunk. Alt and drag from the ground makes another trunk |
+| Rotate | R | Turns limbs around their base, or what is beyond the first chosen point around that. Shift: steps of 15° |
+| Longer or shorter | S | The same with their length |
+| Thickness | T | Drag to the right for thicker wood |
+| Cut | C | Click a limb to cut it off there, with all that is drawn beyond |
+
+Everything that is chosen is changed at once. With *Select* and *Lasso*, Shift adds to it, and Alt with a region takes away; `Cmd/Ctrl A` chooses all limbs of the generator. *Soft* says how far a limb bends around a point, in percent of its length; Alt moves the points alone. *Thinner*, *Thicker* (`-`, `+`), *Smooth*, *Duplicate* (`Cmd/Ctrl D`) and *Delete* are in the row above. Escape lets go of all, then of the tool. The second button turns the plant with every tool.
+
+The tools work on the limbs of one generator. A click on a limb of another one goes there. With more than 300 points, only those of the chosen limbs are shown; a lasso reaches the others too.
 
 Limbs that grew by chance are taken over with the first change, in the same places and with the same twigs. Limbs that grow on a bent one move with it, also those of other generators. At most 256 can be drawn for each generator, so this is for trunks and boughs, not for twigs. A new limb lies as far from the camera as the place it starts from; turn the plant to bend it in depth. *Drawn* in the details removes all of them, and limbs grow by chance again.
 
@@ -229,7 +232,7 @@ SpeedTree 10 lists 20 current generators and 5 legacy ones ([generator types](ht
 |---|---|---|
 | **Main** | | |
 | Tree | Tree | here |
-| Branch | Branch; no drawing by hand yet | here |
+| Branch | Branch; drawn and changed by hand too | here |
 | Leaf mesh | Leaf, with seven outlines, or Mesh with your own | here |
 | Batched leaf | not needed: leaves are always made in bulk | here |
 | Frond | Frond | here |
