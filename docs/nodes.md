@@ -94,7 +94,7 @@ Everything that is chosen is changed at once. With *Select* and *Lasso*, Shift a
 
 *Strength* is how much one stroke does; `[` and `]` change the size of the brush. Dots and lines show what will change, and the plant follows when the button is let go. Dabs are kept in the model (`brushed`, up to 4,096 for each generator) and hold on to the nearest limb, so they move with it when it is bent; without that limb they do nothing. *Reset* takes all of them back, *Brushed* in the details those of one generator. More leaves are more triangles: the number is at the bottom right.
 
-Colours are in the corners of the mesh, so glTF files have them; most programs do not read them from OBJ. Where leaves are cards, those that are coloured share one more picture without a colour. Where twigs are cards, there is one more picture for each kind of coloured twig, up to five for each generator, so colours are coarser from afar.
+Colours are in the corners of the mesh, so glTF files have them; most programs do not read them from OBJ. Where leaves are cards, those that are coloured share one more picture without a colour. Where twigs are cards, there is one more picture for each kind of twig that the brush changed (its colour, and whether it is bare, sparse or dense), up to five for each generator, so both are coarser from afar.
 
 ![A side of Sakura in autumn, with the brush](images/brush.png)
 

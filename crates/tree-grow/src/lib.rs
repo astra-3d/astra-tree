@@ -34,6 +34,9 @@ pub struct Plant {
     /// The colours that were brushed on parts, by their place in `parts`: red, green, blue, and
     /// how much they cover.
     pub stains: BTreeMap<u32, [u8; 4]>,
+    /// How many parts the brush added to a branch, or took away if it is negative, by the place
+    /// of the branch in `parts`. Others are not in it.
+    pub changed: BTreeMap<u32, i32>,
     /// Growing stopped at a limit, so parts are missing.
     pub cut: bool,
 }

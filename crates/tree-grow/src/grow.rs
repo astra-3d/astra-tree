@@ -700,8 +700,15 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                 };
                 let there = seat_at(plant, key, place, around);
                 let density = brushed.density(there.0.position);
+                let count = |plant: &mut Plant, by: i32| {
+                    if let Some(host) = host.part {
+                        *plant.changed.entry(host).or_default() += by;
+                    }
+                };
                 if density >= 1. || share(key, salt("brush")) < density {
                     put(plant, key, place, there);
+                } else {
+                    count(plant, -1);
                 }
                 let more = (density - 1. + share(key, salt("brush more"))) as u64;
                 for i in 0..if density > 1. { more } else { 0 } {
@@ -719,6 +726,7 @@ fn populate(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], lim
                     let place = (place + off).clamp(first, last);
                     let there = seat_at(plant, key, place, share(key, salt("phase")) * TAU);
                     put(plant, key, place, there);
+                    count(plant, 1);
                 }
             }
         }

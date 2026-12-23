@@ -52,8 +52,17 @@ pub enum Look {
     Plain,
     /// A leaf in any colour, which its corners bring.
     Neutral,
-    /// A branch whose leaves were brushed: how much, and roughly in which colour.
-    Stained(u8, [u8; 3]),
+    /// A branch whose leaves were brushed: how many are left, how much they are coloured, and
+    /// roughly in which colour.
+    Brushed(Full, u8, [u8; 3]),
+}
+/// How many leaves a branch has, compared to those that it had without the brush.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Full {
+    Bare,
+    Sparse,
+    AsGrown,
+    Dense,
 }
 impl Picture {
     pub fn new(shot: &Shot, of: &Part, cell: Cell, look: Look) -> Self {

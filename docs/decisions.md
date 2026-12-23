@@ -81,3 +81,4 @@
 | 2026-12-23 | An export for an engine goes into one of its projects and brings shaders and importers along. Files there that somebody changed are kept. | Nothing has to be installed or set. Work of people is never overwritten. |
 | 2026-12-23 | Unity gets glTF with an ending of its own, `.astraplant`, and an importer for it. | Unity reads no glTF without a package, and one that somebody has already must not take our plants. |
 | 2026-12-23 | Engines are named, without their logos. | Unity forbids its logo for promoting products of others, and Epic asks for a signed licence first. |
+| 2026-12-23 | Growing counts what the brush adds to a branch and takes from it, and cards have four steps of leaves: bare, sparse, as grown, dense. | Twigs that were brushed bare had a picture with leaves again at Medium and below. |

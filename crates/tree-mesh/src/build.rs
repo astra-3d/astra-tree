@@ -4,7 +4,7 @@ use crate::blob::BlobMaker;
 use crate::blocks::{Stuff, Style, blocks};
 use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
-use crate::card::{Look, Picture, billboards, frame};
+use crate::card::{Full, Look, Picture, billboards, frame};
 use crate::fin::FinMaker;
 use crate::foliage;
 use crate::knot::KnotMaker;
@@ -800,41 +800,64 @@ fn like(pictures: &[Picture], look: Look) -> (usize, usize) {
         .unwrap_or((0, pictures.len()))
 }
 
-/// How cards look whose leaves were brushed in another colour. All others are plain.
+/// How cards look that the brush changed: their colour, and how many leaves they have. All
+/// others are plain.
 fn looks(generators: &[Generator], plant: &Plant, owners: &[u32]) -> BTreeMap<u32, Look> {
-    /// Colours of branches for each generator, as every one takes room from the others.
+    /// Kinds of branches for each generator, as every one takes room from the others.
     const MOST: usize = 5;
+    #[derive(Default)]
+    struct Leaves {
+        /// The sum of their colours, and of how much those cover.
+        sum: [f32; 4],
+        count: usize,
+        /// How many the brush added.
+        more: i32,
+    }
     let mut out = BTreeMap::new();
-    if plant.stains.is_empty() || owners.is_empty() {
+    if plant.stains.is_empty() && plant.changed.is_empty() || owners.is_empty() {
         return out;
     }
-    // The sum of colours on each branch, and how many leaves it has.
-    let mut sums: BTreeMap<u32, ([f32; 4], usize)> = BTreeMap::new();
+    let mut on: BTreeMap<u32, Leaves> = BTreeMap::new();
     for (i, owner) in owners.iter().enumerate().filter(|(_, o)| **o != NONE) {
         let stain = plant.stains.get(&(i as u32));
+        if let Some(more) = plant.changed.get(&(i as u32)) {
+            on.entry(*owner).or_default().more += more;
+        }
         if *owner as usize == i {
             let kind = generators[plant.parts[i].generator as usize].kind;
             if kind == Kind::Leaf && stain.is_some() {
                 out.insert(i as u32, Look::Neutral);
             }
         } else if !matches!(plant.parts[i].shape, Shape::Branch(_)) {
-            let (sum, count) = sums.entry(*owner).or_default();
-            *count += 1;
+            let leaves = on.entry(*owner).or_default();
+            leaves.count += 1;
             if let Some([r, g, b, cover]) = stain.map(|s| s.map(f32::from)) {
                 let much = cover / 255.;
                 let new = [r * much, g * much, b * much, much];
-                (0..4).for_each(|i| sum[i] += new[i]);
+                (0..4).for_each(|i| leaves.sum[i] += new[i]);
             }
         }
     }
     let mut alike: BTreeMap<(u32, Look), Vec<u32>> = BTreeMap::new();
-    for (owner, (sum, count)) in sums {
-        let much = (sum[3] / count as f32 * 2.).round() as u8;
-        if much > 0 {
-            // Colours that nobody could tell apart from afar are one.
-            let color = [0, 1, 2].map(|i| (sum[i] / sum[3] / 36.).round() as u8);
+    for (owner, Leaves { sum, count, more }) in on {
+        let before = (count as f32 - more as f32).max(1.);
+        let full = match count as f32 / before {
+            _ if more == 0 => Full::AsGrown,
+            f if f < 0.15 => Full::Bare,
+            f if f < 0.7 => Full::Sparse,
+            f if f < 1.4 => Full::AsGrown,
+            _ => Full::Dense,
+        };
+        let much = (sum[3] / count.max(1) as f32 * 2.).round() as u8;
+        if much > 0 || full != Full::AsGrown {
+            // Colours that nobody could tell apart from afar are one, and none if they are not
+            // seen.
+            let color = [0, 1, 2].map(|i| match much {
+                0 => 0,
+                _ => (sum[i] / sum[3] / 36.).round() as u8,
+            });
             let of = plant.parts[owner as usize].generator;
-            let look = Look::Stained(much, color);
+            let look = Look::Brushed(full, much, color);
             alike.entry((of, look)).or_default().push(owner);
         }
     }
@@ -843,9 +866,12 @@ fn looks(generators: &[Generator], plant: &Plant, owners: &[u32]) -> BTreeMap<u3
         let mut looks: Vec<_> = alike.iter().filter(|(k, _)| k.0 == of).collect();
         looks.sort_by_key(|(k, parts)| (std::cmp::Reverse(parts.len()), k.1));
         let apart = |a: Look, b: Look| match (a, b) {
-            (Look::Stained(m, c), Look::Stained(n, d)) => {
+            (Look::Brushed(f, m, c), Look::Brushed(g, n, d)) => {
                 let colors: u32 = (0..3).map(|i| u32::from(c[i].abs_diff(d[i])).pow(2)).sum();
-                colors + u32::from(m.abs_diff(n)) * 4
+                // Leaves where there should be none are seen first.
+                let full = (f as u32).abs_diff(g as u32).pow(2) * 12;
+                let colors = if m == 0 || n == 0 { 0 } else { colors };
+                full + colors + u32::from(m.abs_diff(n)) * 6
             }
             _ => u32::MAX,
         };
@@ -1418,6 +1444,66 @@ mod tests {
                 seen += 1;
             }
             assert!(seen > 5, "{name}: {seen}");
+        }
+    }
+
+    /// Twigs that lost their leaves to the brush show none on their cards.
+    #[test]
+    fn leaves_that_were_brushed_away_are_on_no_card() {
+        for name in ["Sakura", "Oak"] {
+            let example = EXAMPLES.iter().find(|e| e.name == name).unwrap();
+            let model = (example.model)();
+            // How much of the cards is covered, in square metres.
+            let seen = |amount: f32, quality| {
+                let mut model = model.clone();
+                let leaves = model.generators().iter().filter(|g| g.kind == Kind::Leaf);
+                for id in leaves.map(|g| g.id).collect::<Vec<_>>() {
+                    model.generator_mut(id).unwrap().brushed = vec![tree_model::Touch {
+                        on: None,
+                        place: 0.,
+                        at: [0., 5., 0.],
+                        radius: 600.,
+                        effect: tree_model::Effect::Density,
+                        amount,
+                    }];
+                }
+                let plant = grow(&model, Limits::default());
+                let mesh = super::finished(&model, &plant, quality, true);
+                let atlas = mesh.atlas.as_ref();
+                let mut area = 0.;
+                for section in mesh.sections.iter().filter(|s| s.surface == Surface::Card) {
+                    let Some(atlas) = atlas.filter(|_| section.texture.is_none()) else {
+                        continue;
+                    };
+                    let side = atlas.size as usize;
+                    for t in mesh.indices[section.range()].chunks(3) {
+                        let [a, b, c] = corners(&mesh, t);
+                        let uv = |i: usize| mesh.vertices[t[i] as usize].uv;
+                        let mut hits = 0;
+                        for i in 0..8 {
+                            for j in 0..8 - i {
+                                let (x, y) = ((i as f32 + 0.3) / 8., (j as f32 + 0.3) / 8.);
+                                let [u, v] = [0, 1]
+                                    .map(|k| uv(0)[k] * (1. - x - y) + uv(1)[k] * x + uv(2)[k] * y);
+                                let at = |v: f32| ((v * side as f32) as usize).min(side - 1);
+                                let texel = atlas.color[(side - 1 - at(v)) * side + at(u)];
+                                hits += usize::from(texel[3] > 100);
+                            }
+                        }
+                        area += (b - a).cross(c - a).length() * 0.5 * hits as f32 / 36.;
+                    }
+                }
+                area
+            };
+            for quality in [Quality::Low, Quality::Medium] {
+                let [bare, thin, full] = [-1., -0.6, 0.].map(|by| seen(by, quality));
+                let text = format!("{name} {quality:?}: {bare} {thin} {full}");
+                assert!(
+                    full > 1. && bare < full * 0.25 && thin < full * 0.8,
+                    "{text}"
+                );
+                assert!(bare < thin, "{text}");
+            }
         }
     }
 }
