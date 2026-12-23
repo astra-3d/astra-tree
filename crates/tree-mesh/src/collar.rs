@@ -220,17 +220,28 @@ pub fn collar(
             part.key ^ 41,
             Vec3::new(cos, sin, 0.) * 3.7 + Vec3::splat(50.),
         );
-        let climb = wide * (1.7 + 0.8 * ragged).max(0.8);
+        let climb = wide * (1.4 + 0.7 * ragged).max(0.7);
         let top = (high + climb / own.length).min(0.97);
         let to = own.at(top, angle);
-        // Just over the bark of the branch, where a shader lets it end along its cracks.
-        let end = to.position + to.out * (0.015 * radius);
         // It takes what the picture has under the branch, but not up to the middle of that,
         // where all sides meet.
         let most = root.reach + 0.75 * radius;
+        // It is on the branch after this share of its way, and follows it from there. One that
+        // came down later would stand off where it ends.
+        const DOWN: f32 = 0.6;
+        // Just over its bark, where a shader lets this end along its cracks.
+        let on = |t: f32| {
+            let p = own.at(high + (top - high) * t, angle);
+            p.position + p.out * (0.015 * radius)
+        };
+        let down = on(0.4);
         let curve = |s: f32| {
+            if s > DOWN {
+                return on(0.4 + 0.6 * (s - DOWN) / (1. - DOWN));
+            }
+            let s = s / DOWN;
             let (a, b, c) = ((1. - s) * (1. - s), 2. * s * (1. - s), s * s);
-            from * a + corner.position * b + end * c
+            from * a + corner.position * b + down * c
         };
         let at = |row: usize| curve(row as f32 / count as f32);
         let whole: f32 = (0..count).map(|row| at(row).distance(at(row + 1))).sum();

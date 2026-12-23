@@ -444,6 +444,7 @@ impl Texture {
             wide: 1.,
             side,
             deep,
+            grain: None,
             source: Source::Own {
                 color,
                 normal,
@@ -493,6 +494,7 @@ impl Texture {
             wide,
             side: SIZE,
             deep: 0.,
+            grain: None,
             source: Source::Own {
                 color,
                 normal,

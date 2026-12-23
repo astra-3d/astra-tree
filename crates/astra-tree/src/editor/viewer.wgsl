@@ -20,6 +20,11 @@ struct Scene {
 @group(1) @binding(3) var<uniform> look: vec4<f32>;
 /// The light that gets to a place, how rough it is, nothing, and its height.
 @group(1) @binding(4) var surfaces: texture_2d<f32>;
+/// A scan of the same bark for what is too small for the picture, and how often it repeats over
+/// that. No repeats if there is none.
+@group(1) @binding(5) var grains: texture_2d<f32>;
+@group(1) @binding(6) var grain_bumps: texture_2d<f32>;
+@group(1) @binding(7) var<uniform> grain_size: vec4<f32>;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
@@ -157,6 +162,33 @@ fn embossed(v: Out, bump: vec3<f32>, much: f32) -> vec3<f32> {
     return normalize(v.normal) * max(bump.z, 0.2)
         + (across * turn * bump.x + along * turn * bump.y) * much;
 }
+/// What a scan has that is finer than the picture of a trunk.
+struct Grain {
+    color: vec3<f32>,
+    bump: vec2<f32>,
+}
+fn grain_at(uv: vec2<f32>, du: vec2<f32>, dv: vec2<f32>) -> Grain {
+    if grain_size.x <= 0. {
+        return Grain(vec3(1.), vec2(0.));
+    }
+    // The picture has all that is larger than some of its own pixels.
+    let size = grain_size.xy;
+    let pixels = vec2<f32>(textureDimensions(grains));
+    let picture = vec2<f32>(textureDimensions(pictures));
+    let known = log2(max(2.5 * pixels.x * size.x / picture.x, 1.));
+    let at = uv * size;
+    let step = max(length(du * size * pixels), length(dv * size * pixels));
+    let level = max(log2(max(step, 1e-6)), 0.);
+    if level >= known {
+        return Grain(vec3(1.), vec2(0.));
+    }
+    let fine = textureSampleLevel(grains, smooth_sampler, at, level).rgb;
+    let rough = textureSampleLevel(grains, smooth_sampler, at, known).rgb;
+    let fine_bump = textureSampleLevel(grain_bumps, smooth_sampler, at, level).xy;
+    let rough_bump = textureSampleLevel(grain_bumps, smooth_sampler, at, known).xy;
+    let color = pow((fine + 0.02) / (rough + 0.02), vec3(2.2));
+    return Grain(clamp(color, vec3(0.35), vec3(2.2)), (fine_bump - rough_bump) * 2.);
+}
 /// Where bark is seen that stands out, and how much of the sun its surroundings let through.
 struct Relief {
     uv: vec2<f32>,
@@ -274,8 +306,11 @@ fn bark(v: Out) -> @location(0) vec4<f32> {
     let du = dpdx(vec2(v.uv.x, 1. - v.uv.y));
     let dv = dpdy(vec2(v.uv.x, 1. - v.uv.y));
     let seen = relief(v);
-    let picture = linear(textureSampleGrad(pictures, smooth_sampler, seen.uv, du, dv).rgb) * look.x;
-    let bump = textureSampleGrad(bumps, smooth_sampler, seen.uv, du, dv).xyz * 2. - 1.;
+    let fine = grain_at(seen.uv, du, dv);
+    let picture = linear(textureSampleGrad(pictures, smooth_sampler, seen.uv, du, dv).rgb)
+        * look.x * fine.color;
+    let bump = textureSampleGrad(bumps, smooth_sampler, seen.uv, du, dv).xyz * 2. - 1.
+        + vec3(fine.bump, 0.);
     let normal = mix(normalize(v.normal), embossed(v, bump, 1.), look.y);
     // Plain bark has furrows along the branch.
     let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
@@ -284,11 +319,11 @@ fn bark(v: Out) -> @location(0) vec4<f32> {
     // The bark of a trunk ends on a branch along its own cracks, and last on its highest flakes.
     var over = 1.;
     if v.ended > 0. {
-        let high = surface.a - v.ended;
+        let high = surface.a + 0.25 * (dot(fine.color, vec3(1. / 3.)) - 1.) - v.ended * 1.35;
         if high < 0. {
             discard;
         }
-        over = mix(1., smoothstep(-0.05, 0.12, high), min(v.ended * 5., 1.));
+        over = mix(1., smoothstep(-0.12, 0.1, high), min(v.ended * 5., 1.));
     }
     return closed(v, linear(v.color.rgb) * grain, normal, vec3(surface.r * over, surface.g, seen.sun));
 }

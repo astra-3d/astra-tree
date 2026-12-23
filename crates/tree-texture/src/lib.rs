@@ -34,6 +34,14 @@ pub const LEAVES: usize = 2;
 /// Faces of cubes along each side of a picture of them.
 pub const FACES: usize = 8;
 
+/// A scan of bark that repeats over a larger picture, for whoever looks from close by.
+#[derive(Clone, Copy)]
+pub struct Grain {
+    /// Bark that repeats, larger than what is taken from it.
+    pub scan: &'static Texture,
+    /// How often it repeats across the picture, and up.
+    pub repeats: [f32; 2],
+}
 /// A picture with its normals.
 pub struct Texture {
     /// What settings call it.
@@ -49,6 +57,8 @@ pub struct Texture {
     /// How deep bark is, from its lowest to its highest, compared to the width of the
     /// picture. None if a mesh has that depth already.
     pub deep: f32,
+    /// A scan for what is too fine for the picture.
+    pub grain: Option<Grain>,
     side: usize,
     source: Source,
     pixels: OnceLock<Vec<Vec<[u8; 4]>>>,
@@ -132,6 +142,7 @@ macro_rules! texture {
             level: $level,
             wide: $wide,
             deep: 0.,
+            grain: None,
             side: $side,
             source: Source::Files {
                 color: include_bytes!(concat!("../files/", $file, ".", $end)),
@@ -153,6 +164,7 @@ macro_rules! scan {
             level: $level,
             wide: 1.,
             deep: $deep,
+            grain: None,
             side: $side,
             source: Source::Files {
                 color: include_bytes!(concat!("../files/", $name, ".jpg")),

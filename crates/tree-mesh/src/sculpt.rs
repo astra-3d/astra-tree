@@ -14,7 +14,7 @@ use tree_grow::chance::{child, salt, share, signed, wander};
 use tree_grow::{Branch, Mark, Mat3, Point, Quat, Vec3};
 use tree_model::Generator;
 use tree_model::material::Material;
-use tree_texture::{Photo, Texture};
+use tree_texture::{Grain, Photo, Texture};
 
 /// How far below the ground it goes, in metres for a trunk that is one metre thick.
 const UNDER: f32 = 0.22;
@@ -575,7 +575,7 @@ impl Form {
             let side = apart(angle - limb.around) * middle / (1.5 * limb.radius);
             let off = up * up + side * side;
             if off < 9. {
-                r += 0.55 * limb.radius * libm::expf(-off);
+                r += 0.4 * limb.radius * libm::expf(-off);
             }
         }
         for knot in &self.knots {
@@ -1470,13 +1470,25 @@ pub fn paint(
     } else {
         range / middle[WIDE]
     };
-    let texture = Texture::made(
+    let mut texture = Texture::made(
         "trunk",
         side,
         [color, normal, surface],
         (mean, 1. / BRIGHT),
         deep,
     );
+    // Seen from close by, pixels of more than this many metres are a blur.
+    const SHARP: f32 = 0.0006;
+    const GRAIN: f32 = 0.5;
+    if let Some(Photo::Bundled(scan)) = &own
+        && middle[WIDE] / side as f32 > SHARP
+    {
+        texture.grain = Some(Grain {
+            scan,
+            // Whole ones around it, or there would be a seam.
+            repeats: [(middle[WIDE] / GRAIN).round().max(1.), middle[TALL] / GRAIN],
+        });
+    }
     // As fine as the corners that it moves.
     let high = if quality == Quality::Cinematic {
         blurred(&high, side, side / COLUMNS / 2, false)

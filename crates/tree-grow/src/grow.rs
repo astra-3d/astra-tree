@@ -745,7 +745,7 @@ fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits:
         if plant.is_full(limits) {
             return;
         }
-        let path = smooth(&limb.points);
+        let mut path = smooth(&limb.points);
         let parent = limb.on.map(|on| (start + usize::from(on)) as u32);
         let parent = parent.or_else(|| nearest(plant, hosts, path[0].0));
         let key = match (limb.number, parent) {
@@ -770,6 +770,7 @@ fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits:
             if spine[near].swing >= (spine[near].radius * 0.5).min(0.02) {
                 (swing, phase) = (spine[near].swing, on.phase);
             }
+            path[0].0 = rooted(path[0].0, &spine[near]);
         }
         let shape = maker.follow(&mut plant.points, &path, limb.roll, swing);
         plant.parts.push(Part {
@@ -781,6 +782,19 @@ fn draw(plant: &mut Plant, g: &Generator, stage: &Stage, hosts: &[Host], limits:
             shape: Shape::Branch(shape),
         });
     }
+}
+
+/// Where a limb begins that was drawn from `start` on. Whoever draws one starts at the edge of the
+/// trunk, but its open end has to be inside. One that begins far away was meant to.
+fn rooted(start: Vec3, on: &Point) -> Vec3 {
+    let along = on.rotation * Vec3::Z;
+    let off = start - on.position;
+    let out = off - along * off.dot(along);
+    let (far, deep) = (out.length(), 0.3 * on.radius);
+    if far <= deep || far > 2.5 * on.radius {
+        return start;
+    }
+    start - out * (1. - deep / far)
 }
 
 /// The parent among `hosts` that passes closest to a place, unless they are the ground.
@@ -1577,6 +1591,35 @@ mod tests {
         assert!(tip.distance(Vec3::new(0.5, 5., 0.)) < 1e-3);
     }
 
+    /// A limb that was drawn from the edge of a trunk on begins inside of it.
+    #[test]
+    fn drawn_limbs_begin_inside_their_parent() {
+        let (mut m, [_, twig, _]) = example();
+        let bare = plant(&m);
+        let spine = bare.spine(&bare.parts[0]);
+        let on = spine[spine.len() / 2];
+        let radius = on.radius;
+        let level = on.rotation * Vec3::X;
+        for (from, moves) in [(1.1, true), (0.1, false), (9., false)] {
+            let start = on.position + level * from * radius;
+            let end = start + level * 2.;
+            let point = |p: Vec3, r: f32| [p.x, p.y, p.z, r];
+            m.generator_mut(twig).unwrap().drawn = vec![Limb {
+                on: None,
+                number: None,
+                roll: 0.,
+                points: vec![point(start, 0.05), point(end, 0.02)],
+            }];
+            let p = plant(&m);
+            let limb = p.parts.iter().find(|p| p.generator == 2).unwrap();
+            let spine = p.spine(limb);
+            let gap = spine[0].position.distance(start);
+            assert_eq!(gap > 0.3 * radius, moves, "{from}: {gap}");
+            let tip = spine.last().unwrap().position;
+            assert!(tip.distance(end) < 1e-3);
+        }
+    }
+
     /// Some of everything, in which every property has something to act on.
     fn zoo() -> Model {
         let (mut m, [trunk, twig, _]) = example();
@@ -1961,8 +2004,8 @@ mod tests {
         ("Game maple", 8998821161025103001),
         ("Old stump", 17225933548268360229),
         ("Sunflower", 12910399767890563192),
-        ("Sakura", 4384797697995159422),
-        ("Pine", 2699833171253072310),
+        ("Sakura", 5114639147698229644),
+        ("Pine", 4109204224242773533),
     ];
 
     /// A brush thins and thickens, and its dabs move with the wood that they are on.

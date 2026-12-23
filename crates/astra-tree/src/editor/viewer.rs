@@ -18,7 +18,7 @@ use glam::camera::rh::{
 use std::sync::Arc;
 use std::time::Duration;
 use tree_mesh::{Atlas, Surface, Vertex};
-use tree_texture::{Photo, Texture};
+use tree_texture::{Grain, Photo, Texture};
 
 /// Where the plant is looked at from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -502,6 +502,28 @@ fn pictures(
     shown: Shown<'_>,
 ) -> wgpu::BindGroup {
     // How much brighter it is than its picture, and whether there is one.
+    // Finer bark than the picture of a trunk has.
+    let grain = match &shown {
+        Shown::Texture(t) => t.grain,
+        _ => None,
+    };
+    let (grains, grain_bumps, repeats) = match grain {
+        Some(Grain { scan: t, repeats }) => (
+            picture(gpu, t.side() as u32, &t.color_pixels()),
+            picture(gpu, t.side() as u32, &t.normal_pixels()),
+            repeats,
+        ),
+        None => (
+            picture(gpu, 1, &[[255; 4]]),
+            picture(gpu, 1, &[[128, 128, 255, 255]]),
+            [0.; 2],
+        ),
+    };
+    let repeats = (gpu.0).create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("Size of fine bark"),
+        contents: bytemuck::cast_slice(&[repeats[0], repeats[1], 0., 0_f32]),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
     let (color, normal, surface, look) = match shown {
         Shown::Cards(a) => (
             picture(gpu, a.size, &a.color),
@@ -553,6 +575,18 @@ fn pictures(
                 binding: 4,
                 resource: wgpu::BindingResource::TextureView(&surface),
             },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(&grains),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(&grain_bumps),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: repeats.as_entire_binding(),
+            },
         ],
     })
 }
@@ -596,6 +630,9 @@ impl Resources {
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
             uniform,
             float,
+            float,
+            float,
+            uniform,
         ]);
         let shadow_layout = layout(&[
             texture(wgpu::TextureSampleType::Depth),
