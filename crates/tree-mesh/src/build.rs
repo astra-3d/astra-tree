@@ -367,22 +367,8 @@ impl<'a> Builder<'a> {
             chart: OnceCell::new(),
         });
     }
-    /// The form of a sculpted trunk, with its knots.
     fn form(&self, plant: &Plant, index: usize, branch: &tree_grow::Branch) -> Form {
-        let part = &plant.parts[index];
-        let g = &self.generators[part.generator as usize];
-        let mut form = Form::new(g, part.key, (branch, plant.spine(part)), self.quality);
-        for on in plant
-            .parts
-            .iter()
-            .filter(|p| p.parent == Some(index as u32))
-        {
-            if let Shape::Knot(mark) = &on.shape {
-                let knot = &self.generators[on.generator as usize];
-                form.add_knot(knot, on.key, on.place, mark);
-            }
-        }
-        form
+        form(self.generators, plant, index, branch, self.quality)
     }
     /// Makes a trunk of one piece from a branch and what lies on it.
     fn sculpt(&mut self, plant: &Plant, index: usize, branch: &tree_grow::Branch) {
@@ -497,10 +483,14 @@ impl<'a> Builder<'a> {
                         on,
                         place,
                         chart: chart.as_ref(),
+                        trunk: parent.is_some_and(|p| p.parent.is_none()),
                     };
                     let look = (0.7 * bark.blend, under.color);
                     let own = (&own, bark.sides, branch.radius);
-                    rows = collar(&ground, own, part, look, self.quality);
+                    // Blocks show no seam, and would only be more.
+                    if self.model.generators()[0].choice("shading") != "blocks" {
+                        rows = collar(&ground, own, part, look, self.quality);
+                    }
                 }
                 // One that has a collar needs no light of its parent.
                 let on = on.filter(|_| rows.is_none());
@@ -601,6 +591,37 @@ fn sculpted(generators: &[Generator], plant: &Plant, index: usize) -> bool {
         && earlier != Some(part.generator)
 }
 
+/// The form of a sculpted trunk, with its knots and where branches leave it.
+fn form(
+    generators: &[Generator],
+    plant: &Plant,
+    index: usize,
+    branch: &tree_grow::Branch,
+    quality: Quality,
+) -> Form {
+    let part = &plant.parts[index];
+    let g = &generators[part.generator as usize];
+    let mut form = Form::new(g, part.key, (branch, plant.spine(part)), quality);
+    for on in plant
+        .parts
+        .iter()
+        .filter(|p| p.parent == Some(index as u32))
+    {
+        if let Shape::Knot(mark) = &on.shape {
+            let knot = &generators[on.generator as usize];
+            form.add_knot(knot, on.key, on.place, mark);
+        }
+        if let (Shape::Branch(limb), Kind::Branch) =
+            (&on.shape, generators[on.generator as usize].kind)
+        {
+            let spine = plant.spine(on);
+            let way = spine[1].position - spine[0].position;
+            form.add_limb(on.place, way.normalize_or(Vec3::Y), limb.radius);
+        }
+    }
+    form
+}
+
 /// The place on the bark of a branch that is closest to `p`: along it from 0 to 1, and around
 /// it in radians, as marks on it are given.
 pub fn locate(
@@ -618,7 +639,7 @@ pub fn locate(
     let spine = plant.spine(part);
     let mut skin = Skin::new(&Bark::new(g, quality), &branch, spine);
     if sculpted(model.generators(), plant, index) {
-        skin = skin.on(Form::new(g, part.key, (&branch, spine), quality));
+        skin = skin.on(form(model.generators(), plant, index, &branch, quality));
     }
     let gap = |i: &usize| spine[*i].position.distance_squared(p);
     let near = (0..spine.len()).min_by(|a, b| gap(a).total_cmp(&gap(b)))?;
@@ -1503,7 +1524,10 @@ mod tests {
         let top = mesh.bounds[1][1];
         let sway = m.generators()[0].number("sway") * top;
         for v in &mesh.vertices {
-            assert!(v.wind.iter().all(|w| w.is_finite() && *w >= 0.));
+            // Only the flutter may be negative, where a collar ends.
+            let [sways, swings, flutters, phase] = v.wind;
+            assert!(sways >= 0. && swings >= 0. && flutters >= -1. && phase >= 0.);
+            assert!(v.wind.iter().all(|w| w.is_finite()));
             assert!(v.wind[0] <= sway + 1e-5 && v.wind[3] <= 1.);
             if v.position[1] <= 0. {
                 assert_eq!(v.wind[0], 0.);
@@ -1612,8 +1636,8 @@ mod tests {
                 let spine = plant.spine(&plant.parts[0]);
                 let mut skin = Skin::new(&Bark::new(g, Quality::High), &branch, spine);
                 if sculpted(model.generators(), &plant, 0) {
-                    let key = plant.parts[0].key;
-                    skin = skin.on(Form::new(g, key, (&branch, spine), Quality::High));
+                    let of = model.generators();
+                    skin = skin.on(super::form(of, &plant, 0, &branch, Quality::High));
                 }
                 let gap = skin.at(place, around).position.distance(p);
                 assert!(gap < 0.08, "{name}: {gap} at {p}");

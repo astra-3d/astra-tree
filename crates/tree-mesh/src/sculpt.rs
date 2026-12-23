@@ -65,6 +65,12 @@ struct Knot {
     /// How many metres it goes in, if it opens the trunk.
     open: Option<f32>,
 }
+/// Where a thick branch leaves the body, which swells towards it.
+struct Limb {
+    around: f32,
+    height: f32,
+    radius: f32,
+}
 /// Where the bark of an open knot ends, compared to its own size.
 const MOUTH: f32 = 0.46;
 impl Knot {
@@ -111,6 +117,7 @@ pub struct Form {
     key: u64,
     roots: Vec<Root>,
     knots: Vec<Knot>,
+    limbs: Vec<Limb>,
     /// It has no ends: its picture goes on above where it starts below.
     endless: bool,
 }
@@ -364,6 +371,7 @@ impl Form {
             key,
             roots: Vec::new(),
             knots: Vec::new(),
+            limbs: Vec::new(),
             endless: true,
         }
     }
@@ -384,7 +392,7 @@ impl Form {
         for i in 0..count {
             let key = child(child(key, salt("root")), u64::from(i));
             let even = (i as f32 + 0.32 * signed(key, salt("angle"))) / count as f32;
-            let long = 0.6 + 0.4 * share(key, salt("long"));
+            let long = 0.45 + 0.55 * share(key, salt("long"));
             let root = Root {
                 key,
                 angle: even * TAU,
@@ -424,6 +432,7 @@ impl Form {
             key,
             roots,
             knots: Vec::new(),
+            limbs: Vec::new(),
             endless: false,
         }
     }
@@ -457,6 +466,21 @@ impl Form {
             whole: g.choice("form") == "burl",
             open: (open && g.choice("form") == "hollow").then_some(deep),
         });
+    }
+
+    /// Lets it swell where a branch leaves it at a place, towards `way`.
+    pub fn add_limb(&mut self, place: f32, way: Vec3, radius: f32) {
+        let height = place * self.length;
+        let p = self.point(height);
+        let way = p.rotation.conjugate() * way;
+        // Thin ones are smaller than the triangles of the trunk.
+        if radius > 0.15 * p.radius && way.truncate().length() > 0.1 {
+            self.limbs.push(Limb {
+                around: libm::atan2f(way.y, way.x),
+                height,
+                radius: radius.min(p.radius),
+            });
+        }
     }
 
     fn point(&self, height: f32) -> Point {
@@ -518,17 +542,13 @@ impl Form {
         }
         let soft = self.radius * 0.1;
         for root in &self.roots {
-            if height > root.height * 1.4 {
+            if height > root.height * 1.8 {
                 continue;
             }
-            // It comes down steeply and runs out level.
+            // It comes down in a curve and dives into the ground, where it goes on. One that ran
+            // out level would be a flat tongue with an end.
             let t = height / root.height;
-            let slope = if t > 0. {
-                libm::powf(t.min(1.), 0.5)
-            } else {
-                // Not much further under the ground, where nobody sees it.
-                t * 0.2
-            };
+            let slope = 1. - (1. - t.min(1.)) * (1. - 0.55 * t.min(1.));
             let far = root.reach + (middle * 0.96 - root.reach) * slope;
             if far <= r * 0.8 {
                 continue;
@@ -536,18 +556,27 @@ impl Form {
             let along = (far - self.radius) / self.radius;
             let bend = 0.3 * wander(root.key, salt("bend"), along * 1.3 + 2.) * along.clamp(0., 1.);
             let fork = root.side * step(root.from, root.from + self.radius * 1.4, far);
-            // Round on top, broad where it touches the ground.
-            let wide = root.wide * (1. + 0.7 * (1. - t.clamp(0., 1.))) / far.max(1e-3);
+            // Broad where it touches the ground.
+            let wide = root.wide * (1.25 + 0.6 * (1. - t.clamp(0., 1.))) / far.max(1e-3);
             let off = apart(angle - root.angle - bend - fork) / wide;
             if off.abs() > 3. {
                 continue;
             }
-            // Blunt at its end.
-            let own = middle * 0.8
-                + (far - middle * 0.8) * libm::expf(-off * off * off * off * 0.7 - off * off * 0.4);
+            // Round on top and at its end.
+            let own = middle * 0.8 + (far - middle * 0.8) * libm::expf(-off * off);
             // It ends smoothly in the trunk, and not in a crease around it.
-            let much = step(1.4, 1., t) * step(0.8, 1., far / r);
+            let much = step(1.8, 0.8, t) * step(0.8, 1., far / r);
             r += (soft_max(r, own, soft) - r) * much;
+        }
+        for limb in &self.limbs {
+            // Most of it is under the branch, which it carries.
+            let up = (height - limb.height) / limb.radius;
+            let up = up / if up > 0. { 1.7 } else { 3. };
+            let side = apart(angle - limb.around) * middle / (1.5 * limb.radius);
+            let off = up * up + side * side;
+            if off < 9. {
+                r += 0.55 * limb.radius * libm::expf(-off);
+            }
         }
         for knot in &self.knots {
             let along = height - knot.height;

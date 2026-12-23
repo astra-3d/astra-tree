@@ -56,6 +56,7 @@ pub struct Vertex {
     pub color: [u8; 4],
     /// How far the wind moves it at full strength, in metres: with the whole plant, with its
     /// branch, and by itself. Then when its branch swings, from 0 to 1.
+    /// The third one is negative where bark ends: only what is higher in its picture is there.
     pub wind: [f32; 4],
     /// For cards that face the viewer: how far to the right and up of the middle of its card
     /// this is, in metres. The card lies along X and Y as if seen from Z, so what does not know

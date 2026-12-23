@@ -1,5 +1,5 @@
 //! Collars: where a branch leaves its parent, the bark of the parent runs up on it in a curve and
-//! ends there in a ragged edge. It goes on in the picture of the parent, so there is no seam where
+//! ends there along its own cracks. It goes on in the picture of the parent, so there is no seam where
 //! it starts.
 use crate::noise::noise;
 use crate::sculpt::Chart;
@@ -16,6 +16,8 @@ pub struct Ground<'a> {
     pub place: f32,
     /// How the picture lies on it, if the skin does not know.
     pub chart: Option<&'a Chart>,
+    /// Whether it is a trunk. Seams on those are seen most.
+    pub trunk: bool,
 }
 impl Ground<'_> {
     /// The bark under or over a place.
@@ -71,6 +73,8 @@ struct Root {
     /// Along the bark of the parent, and how far the collar goes there.
     away: Vec3,
     reach: f32,
+    /// How far its foot is under the bark.
+    sunk: f32,
 }
 impl Root {
     fn foot(&self, ground: &Ground) -> Spot {
@@ -79,15 +83,23 @@ impl Root {
 }
 
 /// How many rows a collar has, if a branch as thick as this gets one.
-fn rows(radius: f32, quality: Quality) -> Option<usize> {
+fn rows(radius: f32, trunk: bool, quality: Quality) -> Option<usize> {
     let (least, rows) = match quality {
         Quality::Cinematic => (0.01, 8),
-        Quality::High if radius < 0.09 => (0.042, 1),
-        Quality::High => (0.09, 2),
+        Quality::High if trunk && radius < 0.06 => (0.015, 2),
+        Quality::High if trunk => (0.06, 3),
+        Quality::High => (0.06, 2),
+        Quality::Medium if trunk => (0.03, 1),
         Quality::Medium => (0.06, 1),
         Quality::Low | Quality::Billboard => return None,
     };
     (radius >= least).then_some(rows)
+}
+
+/// How much of a collar has ended at a share of its way up. It travels as a negative flutter,
+/// which nothing else has: only bark that is higher in its picture than this is there.
+fn fade(s: f32) -> f32 {
+    ((s - 0.3) / 0.7).max(0.)
 }
 
 /// The rows of a collar from the bark of the parent up to that of the branch, or None where
@@ -100,7 +112,7 @@ pub fn collar(
     (wide, color): (f32, [u8; 4]),
     quality: Quality,
 ) -> Option<Vec<Vec<Vertex>>> {
-    let count = rows(radius, quality)?;
+    let count = rows(radius, ground.trunk, quality)?;
     // Few sides would make a tent of it. Twice as many still lie on those of the branch.
     let sides = if sides < 5 { 2 * sides } else { sides };
     let wide = wide * radius;
@@ -122,7 +134,8 @@ pub fn collar(
         let mut t = 0.;
         while above(t) < 0. {
             t += step;
-            if t > 0.7 {
+            // Of a short stub, most is inside.
+            if t > 0.9 {
                 return None;
             }
         }
@@ -144,10 +157,11 @@ pub fn collar(
             corner,
             away: away.normalize_or(corner.out),
             reach: wide,
+            sunk: 0.05 * radius,
         });
     }
     // Not across a groove of the parent, where its edge would hang in the air.
-    for _ in 0..6 {
+    for _ in 0..3 {
         let feet: Vec<Vec3> = (roots.iter()).map(|r| r.foot(ground).position).collect();
         let mut hangs = vec![false; sides];
         for i in 0..sides {
@@ -176,6 +190,20 @@ pub fn collar(
         let next = (i + 1) % sides;
         roots[i].reach = roots[i].reach.min(roots[next].reach * 1.6);
     }
+    // What still hangs goes into the bark. Without a foot, there would be a hard edge again.
+    let feet: Vec<Vec3> = (roots.iter()).map(|r| r.foot(ground).position).collect();
+    for i in 0..sides {
+        let next = (i + 1) % sides;
+        let gap = |t: f32| {
+            let p = feet[i].lerp(feet[next], t);
+            let on = ground.under(p);
+            (p - on.position).dot(on.out)
+        };
+        let gap = [0.25, 0.5, 0.75].map(gap).into_iter().fold(0., f32::max);
+        for side in [i, next] {
+            roots[side].sunk = roots[side].sunk.max(gap.min(0.4 * radius));
+        }
+    }
     let mut out = vec![Vec::with_capacity(sides + 1); count + 1];
     for side in 0..=sides {
         let root = &roots[side % sides];
@@ -185,37 +213,50 @@ pub fn collar(
         let foot = root.foot(ground);
         // A little under both, as neither is as round as it should be.
         let foot_normal = ground.normal(foot.position, 0.2 * radius);
-        let from = foot.position - foot_normal * (0.05 * radius);
+        let from = foot.position - foot_normal * root.sunk;
         // Bark ends at another height on every side.
         let (sin, cos) = libm::sincosf(root.angle);
         let ragged = noise(
             part.key ^ 41,
             Vec3::new(cos, sin, 0.) * 3.7 + Vec3::splat(50.),
         );
-        let climb = root.reach * (0.6 + 0.75 * ragged).max(0.15);
-        let top = (high + climb / own.length).min(0.9);
+        let climb = wide * (1.7 + 0.8 * ragged).max(0.8);
+        let top = (high + climb / own.length).min(0.97);
         let to = own.at(top, angle);
-        let end = to.position - to.out * (0.05 * radius);
+        // Just over the bark of the branch, where a shader lets it end along its cracks.
+        let end = to.position + to.out * (0.015 * radius);
         // It takes what the picture has under the branch, but not up to the middle of that,
         // where all sides meet.
-        let most = root.reach + 0.5 * radius;
+        let most = root.reach + 0.75 * radius;
+        let curve = |s: f32| {
+            let (a, b, c) = ((1. - s) * (1. - s), 2. * s * (1. - s), s * s);
+            from * a + corner.position * b + end * c
+        };
+        let at = |row: usize| curve(row as f32 / count as f32);
+        let whole: f32 = (0..count).map(|row| at(row).distance(at(row + 1))).sum();
+        // Evenly, or its end would show a single place.
+        let pace = (most / whole.max(1e-6)).min(1.);
         let (mut before, mut long) = (from, 0.);
         for (row, out) in out.iter_mut().enumerate() {
             let s = row as f32 / count as f32;
-            let (a, b, c) = ((1. - s) * (1. - s), 2. * s * (1. - s), s * s);
             let lean = Quat::from_rotation_arc(foot_normal, to.out);
             let normal = Quat::IDENTITY.slerp(lean, s) * foot_normal;
-            let position = from * a + corner.position * b + end * c;
+            let position = at(row);
             long += position.distance(before);
             before = position;
-            let back = long.min(most);
+            let back = long * pace;
             out.push(Vertex {
                 position: position.to_array(),
                 normal: normal.to_array(),
                 uv: ground.uv(foot.position - root.away * back),
                 color,
                 turn: [0.; 2],
-                wind: [0., foot.swing + (to.swing - foot.swing) * s, 0., part.phase],
+                wind: [
+                    0.,
+                    foot.swing + (to.swing - foot.swing) * s,
+                    -fade(s),
+                    part.phase,
+                ],
             });
         }
     }

@@ -149,7 +149,7 @@ impl File {
         attributes.insert("TEXCOORD_0".into(), uv);
         let far = self.attribute(mesh, |v| [v.wind[0], v.wind[1]]);
         attributes.insert("TEXCOORD_1".into(), far);
-        let near = self.attribute(mesh, |v| [v.wind[2], v.wind[3]]);
+        let near = self.attribute(mesh, |v| [v.wind[2].max(0.), v.wind[3]]);
         attributes.insert("TEXCOORD_2".into(), near);
         // Only for plants with cards that face the viewer.
         if mesh.vertices.iter().any(|v| v.turn != [0.; 2]) {

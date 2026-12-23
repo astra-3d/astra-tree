@@ -41,6 +41,8 @@ struct Out {
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
     @location(4) @interpolate(flat) chosen: f32,
+    /// How much of a collar has ended.
+    @location(5) ended: f32,
 }
 
 /// The way the wind moves a corner. `docs/wind.md` describes it for other engines.
@@ -59,7 +61,7 @@ fn blown(p: vec3<f32>, w: vec4<f32>) -> vec3<f32> {
         sin(t * 8.3 + p.y * 7. + p.z * 11.),
         sin(t * 6.7 + p.z * 8. + p.x * 6.),
     );
-    return p + (whole * w.x + branch * w.y * gust + leaf * w.z * gust) * scene.wind.w;
+    return p + (whole * w.x + branch * w.y * gust + leaf * max(w.z, 0.) * gust) * scene.wind.w;
 }
 
 /// Turns a card around its middle towards something. `docs/wind.md` describes it as well.
@@ -81,6 +83,7 @@ fn plant(v: In) -> Out {
     o.normal = v.normal;
     o.uv = v.uv;
     o.color = v.color;
+    o.ended = max(-v.wind.z, 0.);
     o.chosen = select(0., 1., f32(v.generator) == scene.now.y);
     return o;
 }
@@ -190,12 +193,12 @@ fn relief(v: Out) -> Relief {
     let to_v = b / dot(b, along);
     let view = normalize(to_eye);
     // How far the picture moves on the way from the highest to the lowest place.
-    let way = -view / max(dot(view, n), 0.3) * deep * near;
+    let way = -view / max(dot(view, n), 0.4) * deep * near;
     let shift = vec2(dot(way, to_u), dot(way, to_v));
     // The mesh lies a bit above the middle of the relief.
     const LEVEL = 0.6;
     let start = flat_uv - shift * (1. - LEVEL);
-    let steps = mix(24., 10., max(dot(view, n), 0.));
+    let steps = mix(48., 20., max(dot(view, n), 0.));
     var depth = 0.;
     var gap_before = 0.;
     var gap = 0.;
@@ -277,8 +280,17 @@ fn bark(v: Out) -> @location(0) vec4<f32> {
     // Plain bark has furrows along the branch.
     let rough = noise(v.uv * vec2(9., 2.5)) * 0.6 + noise(v.uv * vec2(23., 7.)) * 0.4;
     let grain = mix(vec3(0.72 + 0.5 * rough), picture, look.y);
-    let surface = textureSampleGrad(surfaces, smooth_sampler, seen.uv, du, dv).rg;
-    return closed(v, linear(v.color.rgb) * grain, normal, vec3(surface, seen.sun));
+    let surface = textureSampleGrad(surfaces, smooth_sampler, seen.uv, du, dv);
+    // The bark of a trunk ends on a branch along its own cracks, and last on its highest flakes.
+    var over = 1.;
+    if v.ended > 0. {
+        let high = surface.a - v.ended;
+        if high < 0. {
+            discard;
+        }
+        over = mix(1., smoothstep(-0.05, 0.12, high), min(v.ended * 5., 1.));
+    }
+    return closed(v, linear(v.color.rgb) * grain, normal, vec3(surface.r * over, surface.g, seen.sun));
 }
 
 fn foliage(v: Out, base: vec3<f32>, normal: vec3<f32>) -> vec4<f32> {
