@@ -96,7 +96,7 @@ The window comes from Astra Terrain: title bar, toolbar, **library** at the left
 ```
  editor.rs     the window: layout, shortcuts, starting the worker
  document.rs   the model with undo, selection, file; every edit goes through it
- grower.rs     a thread that grows and meshes; only the newest wish counts
+ grower.rs     threads that grow and mesh, and paint the pictures of nodes; only the newest wish counts
  viewer.rs     the 3D view on the GPU, viewer.wgsl its shaders
  library.rs  hierarchy.rs  materials.rs  details.rs  overlay.rs  bars.rs   the panels
  files.rs      open, save, export

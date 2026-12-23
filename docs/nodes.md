@@ -73,9 +73,11 @@ Loose leaves make a noisy lump of cubes. Canopies on thick boughs look better: s
 
 On leaves, the texture keeps giving the outline, and *Own texture* shows it inside. *Leaf part* finds the edge, the tip and the middle, *Place* the veins (*cracks*, *ridges*) and the stalk (*foot*). Sizes count a tenth there, so patches of 0.3 m are 3 cm large. Leaves that are drawn have no picture and wear nothing. On branches, *Own texture* brings your own picture into a material. The petals and the young leaves of *Sakura* are made this way.
 
-*Material* in the details of a branch or of leaves chooses one or makes a new one, which begins as what they look like. The *Material* tab beside the hierarchy shows its nodes: add them from the library, with a right click, or by letting go of a wire over empty ground; orange wires carry layers, grey ones masks. The tree changes with every edit. One material can be worn by many; *Copy it for the selected generator* makes one that can be changed alone.
+*Material* in the details of a branch or of leaves chooses one or makes a new one, which begins as what they look like. The *Material* tab beside the hierarchy shows its nodes: add them from the library, with a right click, or by letting go of a wire over empty ground; orange wires carry layers, grey ones masks. The tree changes with every edit. Every node shows a small picture of what it makes, on a piece of bark or on the leaf; masks are white where there is much. The arrow in its title hides it. One material can be worn by many; *Copy it for the selected generator* makes one that can be changed alone.
 
 ![The bark of Sakura as nodes](images/material.png)
+
+![Its petals](images/petals.png)
 
 **Cards** turn the branch with all that grows on it into a picture: *never*, *far* (Medium and below), *games* (High and below, while Cinematic has every leaf) or *always*. **Fold** bends both halves of a card down along its branch, so that it is never seen as a line. *Pictures* is how many different ones there are, *Planes* how many cross in each. **Faces** *viewer* makes cards that a shader turns to the camera ([wind.md](wind.md#cards-that-face-the-viewer)). See [architecture.md](architecture.md#meshes).
 

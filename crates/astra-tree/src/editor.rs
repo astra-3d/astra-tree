@@ -23,7 +23,7 @@ use astra::{Key, Rect, Size};
 use design::{COMPACT, GAP, ROOMY, STATUS, WIDE};
 use document::Document;
 pub use document::read;
-use grower::{Grower, Job};
+use grower::{Grown, Job, Sketch, Sketches, Worker};
 use parts::{Grip, Press};
 use std::sync::Arc;
 use tree_model::Model;
@@ -113,10 +113,9 @@ const VIEWPORT: f32 = 0.7;
 struct Window {
     document: Document,
     panels: Panels,
-    grower: Grower,
-    sent: Option<Job>,
-    /// The number of the last job, until its plant is here.
-    waiting: Option<u64>,
+    grower: Worker<Job, Grown>,
+    /// Paints what the nodes of the open material make.
+    painter: Worker<Sketch, Sketches>,
     /// Wait for the plant instead of showing the window without it, for screenshots.
     patient: bool,
     /// The size the panels were last fitted to.
@@ -188,12 +187,11 @@ impl Widget for Window {
         }
     }
     fn paint(&mut self, cx: &mut PaintCx<'_>) {
-        let job = self.document.job();
-        if self.sent.as_ref() != Some(&job) {
-            self.waiting = Some(self.grower.send(job.clone()));
-            self.sent = Some(job);
+        self.grower.send(self.document.job());
+        if let Some(sketch) = self.document.sketch() {
+            self.painter.send(sketch);
         }
-        if self.waiting.is_some() {
+        if self.grower.is_busy() || self.painter.is_busy() {
             cx.request_animation();
         }
         let window = cx.rect();
@@ -215,22 +213,14 @@ impl Widget for Window {
             return Propagation::Continue;
         };
         let document = self.document;
-        while let Some(serial) = self.waiting {
-            let result = if self.patient {
-                self.grower.results.recv().ok()
-            } else {
-                self.grower.results.try_recv().ok()
-            };
-            let Some((number, grown)) = result else {
-                break;
-            };
+        while let Some(grown) = self.grower.next(self.patient) {
             document.grown.set(Some(Arc::new(grown)));
-            if number == serial {
-                self.waiting = None;
-            }
         }
-        document.busy.set_if_changed(self.waiting.is_some());
-        if self.waiting.is_some() {
+        while let Some(sketches) = self.painter.next(self.patient) {
+            document.hang(sketches);
+        }
+        document.busy.set_if_changed(self.grower.is_busy());
+        if self.grower.is_busy() || self.painter.is_busy() {
             cx.request_animation();
         }
         Propagation::Continue
@@ -276,9 +266,8 @@ pub fn root(
     let window = Window {
         document,
         panels,
-        grower: Grower::start(),
-        sent: None,
-        waiting: None,
+        grower: Worker::start(grower::once),
+        painter: Worker::start(grower::sketch),
         patient,
         fitted: Size::ZERO,
         height: 0.,

@@ -648,7 +648,7 @@ impl Material {
     /// Puts the cards in order: the output at the right, everything to the left of what takes
     /// it, and what runs through the first inputs in one line.
     pub fn arrange(&mut self) {
-        const STEP: [f32; 2] = [190., 104.];
+        const STEP: [f32; 2] = [256., 144.];
         // How far each is from the output, on the longest way. What takes a node comes after
         // it in the order.
         let order: Vec<NodeId> = self.order().iter().map(|n| n.id).collect();
@@ -781,9 +781,17 @@ impl Material {
     /// What the output needs, each node after those it takes something from. Others change
     /// nothing. The output is the last one.
     pub fn order(&self) -> Vec<&Node> {
+        self.after_inputs(vec![(self.output(), false)])
+    }
+    /// All nodes, each after those it takes something from. The output is the last one.
+    pub fn sorted(&self) -> Vec<&Node> {
+        let others = self.nodes.iter().filter(|n| n.step != Step::Output);
+        let all = [self.output()].into_iter().chain(others);
+        self.after_inputs(all.map(|n| (n, false)).collect())
+    }
+    /// `open` are nodes, the last one first, and whether their inputs are there.
+    fn after_inputs<'a>(&'a self, mut open: Vec<(&'a Node, bool)>) -> Vec<&'a Node> {
         let mut out: Vec<&Node> = Vec::new();
-        // Nodes whose inputs come first, and then they themselves.
-        let mut open = vec![(self.output(), false)];
         while let Some((node, ready)) = open.pop() {
             if out.iter().any(|n| n.id == node.id) {
                 continue;

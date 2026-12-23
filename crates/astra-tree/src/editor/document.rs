@@ -6,6 +6,7 @@ use astra::nodegraph::{Edit, Graph, Link, Node, Port, Socket};
 use astra::reactive::{Signal, batch, signal, untrack};
 use astra::style::{GraphStyle, SplitCards, Styles, Theme};
 use astra::{Point, Rect, Size};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -60,6 +61,9 @@ pub struct Document {
     pub node_camera: Signal<Option<Camera>>,
     pub node_view: Signal<Option<(Rect, Camera)>>,
     pub picked: Signal<Selection>,
+    /// What the nodes make, and the cards that are folded, which show nothing of it.
+    pub pictures: Signal<super::materials::Pictures>,
+    pub folded: Signal<BTreeSet<(MaterialId, u64)>>,
     history: Signal<History>,
     file: Signal<Option<PathBuf>>,
     saved: Signal<Rc<Model>>,
@@ -88,10 +92,16 @@ impl Document {
             view: signal(None),
             selection: signal(first.into_iter().collect()),
             open: signal(None),
-            nodes: signal(Rc::new(super::materials::cards(&model, None))),
+            nodes: signal(Rc::new(super::materials::cards(
+                &model,
+                None,
+                &BTreeSet::new(),
+            ))),
             node_camera: signal(None),
             node_view: signal(None),
             picked: signal(Selection::new()),
+            pictures: signal(Rc::default()),
+            folded: signal(BTreeSet::new()),
             history: signal(History::default()),
             file: signal(file),
             saved: signal(model.clone()),
@@ -172,7 +182,8 @@ impl Document {
             let open = self.open.get_untracked();
             let open = open.filter(|id| to.model.material(*id).is_some());
             self.open.set_if_changed(open);
-            let nodes = super::materials::cards(&to.model, open);
+            let folded = self.folded.get_untracked();
+            let nodes = super::materials::cards(&to.model, open, &folded);
             self.picked
                 .update(|s| s.retain(|&id| nodes.node(id).is_some()));
             self.nodes.set(Rc::new(nodes));
@@ -611,13 +622,13 @@ pub fn node_types() -> Vec<astra::nodegraph::NodeType> {
 }
 
 /// The size of a card with this title and these names of ports.
-pub fn card(title: &str, inputs: &[&str], outputs: &[&str]) -> Size {
+pub fn card(title: &str, inputs: &[&str], outputs: &[&str], picture: bool) -> Size {
     thread_local! {
         static CARDS: SplitCards = GraphStyle::resolve(&Styles::new(Theme::editor_dark()))
             .split
             .expect("the editor look has them");
     }
-    CARDS.with(|c| c.size(title.chars().count(), inputs, outputs, false))
+    CARDS.with(|c| c.size(title.chars().count(), inputs, outputs, picture))
 }
 
 /// The model as cards and links.
@@ -627,7 +638,7 @@ fn cards(model: &Model) -> Graph {
         let size = {
             let left: Vec<&str> = inputs.iter().map(|p| p.label.as_str()).collect();
             let right: Vec<&str> = outputs.iter().map(|p| p.label.as_str()).collect();
-            card(&g.name, &left, &right)
+            card(&g.name, &left, &right, false)
         };
         Node {
             id: u64::from(g.id.0),

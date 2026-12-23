@@ -24,7 +24,7 @@ As of 23 December 2026.
 
 ## Open
 
-- Only branches and leaves wear materials, not fronds, vines or other kinds. Nodes show no picture of what they do, a material can use one picture of your own, that of its generator, and materials cannot be moved from one model to another.
+- Only branches and leaves wear materials, not fronds, vines or other kinds. A material can use one picture of your own, that of its generator, and materials cannot be moved from one model to another.
 - Pictures of blossoms on cards (Medium and Low) are a little redder than the blossoms at High.
 - The relief of your own pictures is guessed from their brightness; a file with normals cannot be chosen yet.
 - A leaf that is cut out badly keeps its edge; there is no tool for that here.

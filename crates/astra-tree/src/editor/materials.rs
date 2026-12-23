@@ -3,16 +3,20 @@
 use super::design::{Appearance, DOCK, Face, Sizes};
 use super::details::{HEAD, TOOLS, block, capital, labelled, named, note, reset_button, split};
 use super::document::{Document, Owner, card};
+use super::grower::{Sketch, Sketches};
 use super::parts::{Paint, Pins, Press};
 use super::{icons, library, strip_button};
 use astra::canvas::Selection;
 use astra::layout::Align;
 use astra::nodegraph::{Edit, Graph, GraphEditor, Link, NodeType, Port, Socket};
 use astra::reactive::{batch, effect, memo, signal, untrack};
+use astra::render::GpuLayer;
 use astra::ui::Element;
 use astra::widgets::{ColorPicker, ComboBox, Dynamic, Flex, Slider, TextField};
 use astra::{Color, Insets, Point, Rect, Size};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use tree_mesh::Preview;
 use tree_model::material::{Material, MaterialId, Node, NodeId, Step, Wire};
 use tree_model::properties::{Holds, Property, SCANS};
 use tree_model::{Generator, GeneratorId, Kind, Model, ModelError, Value};
@@ -86,14 +90,18 @@ fn title(node: &Node) -> String {
     };
     format!("{}: {}", node.step.name(), node.choice(key))
 }
-fn size(step: Step, title: &str) -> Size {
+fn size(step: Step, title: &str, folded: bool) -> Size {
     let inputs: Vec<&str> = step.inputs().iter().map(|i| i.label).collect();
     let outputs: Vec<&str> = step.output().into_iter().map(wire).collect();
-    card(title, &inputs, &outputs)
+    card(title, &inputs, &outputs, !folded)
 }
 
 /// The open material as cards and links.
-pub fn cards(model: &Model, open: Option<MaterialId>) -> Graph {
+pub fn cards(
+    model: &Model,
+    open: Option<MaterialId>,
+    folded: &BTreeSet<(MaterialId, u64)>,
+) -> Graph {
     let nodes = open.and_then(|id| model.material(id)).map(Material::nodes);
     let nodes = nodes.unwrap_or_default();
     let socket = |id: NodeId, port| Socket {
@@ -113,15 +121,17 @@ pub fn cards(model: &Model, open: Option<MaterialId>) -> Graph {
     let nodes = nodes.iter().map(|n| {
         let (inputs, outputs) = ports(n.step);
         let title = title(n);
-        let size = size(n.step, &title);
+        let id = u64::from(n.id.0);
+        let folded = open.is_some_and(|open| folded.contains(&(open, id)));
+        let size = size(n.step, &title, folded);
         astra::nodegraph::Node {
-            id: u64::from(n.id.0),
+            id,
             rect: Rect::from_xywh(n.at[0], n.at[1], size.width, size.height),
             title,
             category: n.step.name().into(),
             inputs,
             outputs,
-            folded: true,
+            folded,
         }
     });
     Graph::new(nodes.collect(), links).expect("a material is sound")
@@ -131,7 +141,53 @@ fn node_id(node: u64) -> NodeId {
     NodeId(node as u32)
 }
 
+/// What nodes make, ready to be shown.
+pub type Pictures = Rc<BTreeMap<(MaterialId, u64), (Preview, GpuLayer)>>;
+
 impl Document {
+    /// What the pictures of the open material are painted from. It lies on the first generator
+    /// that wears it, or on a branch.
+    pub fn sketch(self) -> Option<Sketch> {
+        let id = self.open.get()?;
+        self.model.with(|m| {
+            let mut material = m.material(id)?.clone();
+            material.name.clear();
+            let nodes: Vec<_> = material.nodes().iter().map(|n| n.id).collect();
+            for node in nodes {
+                material.node_mut(node)?.at = [0.; 2];
+            }
+            let mut wearers = m.generators().iter();
+            let worn = wearers.find(|g| g.material == Some(id) && g.can_wear());
+            let mut on = worn.cloned().or_else(|| {
+                let mut other = Model::new("");
+                let branch = other.add(Kind::Branch, "", other.root()).ok()?;
+                other.generator(branch).cloned()
+            })?;
+            on.name.clear();
+            on.at = [0.; 2];
+            Some(Sketch { on, id, material })
+        })
+    }
+    /// Puts pictures on the cards. Those that are the same as before stay where they are.
+    pub fn hang(self, (id, previews): Sketches) {
+        self.pictures.update(|all| {
+            let before = std::mem::take(all);
+            let new = previews.into_iter().map(|p| {
+                let key = (id, u64::from(p.node.0));
+                if let Some(same) = before.get(&key).filter(|b| b.0 == p) {
+                    return (key, same.clone());
+                }
+                let pixels: Vec<Color> = (p.pixels.iter())
+                    .map(|[r, g, b, a]| {
+                        Color::from_rgb8(*r, *g, *b).with_alpha(f32::from(*a) / 255.)
+                    })
+                    .collect();
+                let layer = GpuLayer::from_pixels(p.side as u32, p.side as u32, &pixels);
+                (key, (p, layer))
+            });
+            *all = Rc::new(new.collect());
+        });
+    }
     /// Shows a material in place of the hierarchy, or the hierarchy again.
     pub fn show_material(self, id: Option<MaterialId>) {
         if self.open.get_untracked() == id {
@@ -140,7 +196,8 @@ impl Document {
         batch(|| {
             self.open.set(id);
             let model = self.model.get_untracked();
-            self.nodes.set(Rc::new(cards(&model, id)));
+            let folded = self.folded.get_untracked();
+            self.nodes.set(Rc::new(cards(&model, id, &folded)));
             self.picked.set(Selection::new());
             self.node_camera.set(None);
         });
@@ -278,7 +335,7 @@ impl Document {
         self.craft(|m| {
             let id = m.add(step)?;
             let node = m.node_mut(id).expect("just added");
-            let size = size(step, &title(node));
+            let size = size(step, &title(node), false);
             node.at = [at.x - size.width / 2., at.y - size.height / 2.];
             connect(m, id)?;
             added = Some(id);
@@ -359,14 +416,28 @@ impl Document {
                     }
                 });
             }
+            Edit::Fold(id) => {
+                let Some(open) = self.open.get_untracked() else {
+                    return;
+                };
+                batch(|| {
+                    self.folded.update(|f| {
+                        if !f.remove(&(open, id)) {
+                            f.insert((open, id));
+                        }
+                    });
+                    let model = self.model.get_untracked();
+                    let folded = self.folded.get_untracked();
+                    self.nodes.set(Rc::new(cards(&model, Some(open), &folded)));
+                });
+            }
             // Materials have none of these.
             Edit::Paste(..)
             | Edit::Route(_)
             | Edit::Group(..)
             | Edit::Ungroup(_)
             | Edit::Comment(..)
-            | Edit::SetComment(..)
-            | Edit::Fold(_) => {}
+            | Edit::SetComment(..) => {}
         }
     }
 }
@@ -401,7 +472,14 @@ pub fn canvas(document: Document) -> Element {
         document.nodes,
         document.node_camera,
         document.picked,
-        |_, _, _| {},
+        move |list, node, area| {
+            document.pictures.with(|all| {
+                let key = document.open.get_untracked().map(|open| (open, node.id));
+                if let Some((_, layer)) = key.and_then(|key| all.get(&key)) {
+                    list.layer(area, layer.clone());
+                }
+            });
+        },
         move |edit| document.weave(edit),
     )
     .node_types(types.collect())
@@ -954,6 +1032,75 @@ mod tests {
         assert_eq!(material.nodes()[1].number("tint"), g.number("tint"));
         assert_eq!(material.nodes()[1].color("color"), g.color("color"));
         assert!(material.replaces(g.kind, "tint") && !material.replaces(g.kind, "texture"));
+    }
+
+    /// Cards in order do not lie on each other, with their pictures.
+    #[test]
+    fn arranged_cards_have_room() {
+        for example in EXAMPLES {
+            let model = (example.model)();
+            for m in model.materials() {
+                let graph = cards(&model, Some(m.id()), &BTreeSet::new());
+                let all = graph.nodes();
+                for (i, a) in all.iter().enumerate() {
+                    assert!(!a.folded);
+                    let other = all[..i].iter().find(|b| {
+                        let (a, b) = (a.rect, b.rect);
+                        a.x() < b.max.x && b.x() < a.max.x && a.y() < b.max.y && b.y() < a.max.y
+                    });
+                    assert!(
+                        other.is_none(),
+                        "{} on {:?}",
+                        a.title,
+                        other.map(|o| &o.title)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cards_show_what_nodes_make() {
+        let d = sakura();
+        d.show_some_material();
+        let id = d.open.get_untracked().unwrap();
+        let paint = || super::super::grower::sketch(&d.sketch().unwrap());
+        d.hang(paint());
+        let first = d.pictures.get_untracked();
+        let nodes = open(d).nodes().to_vec();
+        assert_eq!(first.len(), nodes.len());
+
+        // Moving a card asks for nothing new, a setting does, and what does not change stays.
+        let asked = d.sketch();
+        d.craft(|m| {
+            m.arrange();
+            m.node_mut(nodes[1].id).unwrap().at = [-900., 7.];
+            Ok(())
+        });
+        assert!(d.sketch() == asked);
+        let noise = nodes.iter().find(|n| n.step == Step::Noise).unwrap().id;
+        d.craft(|m| {
+            m.node_mut(noise).unwrap().set("amount", Value::Number(0.9));
+            Ok(())
+        });
+        assert!(d.sketch() != asked);
+        d.hang(paint());
+        let then = d.pictures.get_untracked();
+        let same = |n: NodeId| {
+            let key = (id, u64::from(n.0));
+            first[&key].1 == then[&key].1
+        };
+        assert!(!same(noise));
+        assert!(nodes.iter().any(|n| same(n.id)));
+
+        // A folded card is lower, and unfolds again.
+        let card = u64::from(noise.0);
+        let height = || d.nodes.with(|g| g.node(card).unwrap().rect.height());
+        let high = height();
+        d.weave(Edit::Fold(card));
+        assert!(height() < high);
+        d.weave(Edit::Fold(card));
+        assert_eq!(height(), high);
     }
 
     /// The panels for every kind of node can be built, and all controls have names.

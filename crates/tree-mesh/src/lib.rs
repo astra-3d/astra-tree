@@ -28,6 +28,7 @@ mod leaf;
 mod noise;
 mod own;
 mod paint;
+mod preview;
 mod sculpt;
 mod shade;
 mod shell;
@@ -35,6 +36,7 @@ mod skin;
 
 pub use atlas::Atlas;
 pub use build::{MAX_VERTICES, mesh};
+pub use preview::{Preview, previews};
 use tree_texture::Photo;
 
 /// A corner of a triangle.

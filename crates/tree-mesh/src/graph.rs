@@ -4,7 +4,7 @@ use crate::sculpt::{DEPTH, Mixed, Tile, in_rows, light, step};
 use std::sync::Arc;
 use tree_grow::Vec3;
 use tree_grow::chance::child;
-use tree_model::material::{MAX_NODES, Material, Node, PARTS, Step};
+use tree_model::material::{MAX_NODES, Node, PARTS, Step};
 use tree_texture::Photo;
 
 /// A place on the bark, and what nodes ask about it.
@@ -81,20 +81,21 @@ fn reach(v: f32, amount: f32, soft: f32) -> f32 {
 }
 
 impl Graph {
-    /// `own` is the texture of the generator, `cover` is how many metres a scan covers, and `tile` prepares one for a size in metres.
+    /// `order` are the nodes, each after its inputs and the output last. `own_photo` is the
+    /// texture of the generator, `cover` is how many metres a scan covers, and `tile` prepares
+    /// one for a size in metres.
     pub fn new(
-        material: &Material,
+        order: &[&Node],
         own_photo: Option<&Photo>,
         tile: impl Fn(Photo, f32) -> Arc<Tile>,
         (key, cover, radius, endless): (u64, f32, f32, bool),
     ) -> Self {
-        let order = material.order();
         let from = |n: &Node, key: &str| -> From {
             let id = n.input(key)?;
             order.iter().position(|o| o.id == id)
         };
         let mut works: Vec<(Work, f32)> = Vec::new();
-        for n in &order {
+        for n in order {
             let own = child(key ^ 0x4d41, u64::from(n.id.0));
             let linear = |c: [u8; 3]| c.map(|v| light(f32::from(v) / 255.));
             let deep = |f: From| f.map_or(0., |i| works[i].1);
@@ -201,7 +202,7 @@ impl Graph {
         }
         Self {
             slow: Vec::new(),
-            last: from(material.output(), "layer"),
+            last: order.last().and_then(|output| from(output, "layer")),
             works,
             key,
             radius,
@@ -257,6 +258,25 @@ impl Graph {
         } else {
             Place::<_, MAX_NODES>::new(self, spot, corners, lay).finished()
         }
+    }
+    /// What every node makes at one place, and then the output. Masks are grey.
+    pub fn each(&self, spot: &Spot, lay: impl Fn(&Tile, f32) -> Mixed) -> Vec<Mixed> {
+        let mut place = Place::<_, MAX_NODES>::new(self, spot, &[(0, 0.); 4], lay);
+        let mut out: Vec<Mixed> = (self.works.iter().enumerate())
+            .map(|(i, (work, _))| match work {
+                Work::Noise { .. }
+                | Work::Place(..)
+                | Work::Part(..)
+                | Work::Marks { .. }
+                | Work::Combine(..) => Mixed {
+                    color: [light(place.mask(Some(i))); 3],
+                    ..NOTHING
+                },
+                _ => place.layer(Some(i)).unwrap_or(NOTHING),
+            })
+            .collect();
+        out.push(place.finished());
+        out
     }
 }
 

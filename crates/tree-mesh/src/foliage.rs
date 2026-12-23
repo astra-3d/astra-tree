@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tree_grow::Vec3;
 use tree_grow::chance::salt;
 use tree_model::Generator;
-use tree_model::material::Material;
+use tree_model::material::{Material, Node};
 use tree_texture::{LEAVES, Photo, Texture};
 
 /// Leaves are small, so every size in a material counts a tenth on them: patches of 30 cm on
@@ -158,66 +158,131 @@ fn own(photo: &Photo, pixels: &[[u8; 4]], side: usize) -> Tile {
     Tile::made(side, color, height, VEINS)
 }
 
+/// Leaves that are ready to be painted.
+struct Canvas<'a> {
+    pixels: &'a [[u8; 4]],
+    side: usize,
+    outline: Outline,
+    own: Arc<Tile>,
+    /// Metres that a leaf is long, and a pixel wide and high.
+    long: f32,
+    wide: f32,
+    tall: f32,
+}
+impl<'a> Canvas<'a> {
+    fn new(photo: &'a Photo, size: f32, halvings: usize) -> Self {
+        let side = photo.side() >> halvings;
+        let pixels = &photo.pixels()[halvings];
+        let long = size.max(1e-3) * FINER;
+        let tall = long / (side / LEAVES) as f32;
+        Self {
+            pixels,
+            side,
+            outline: Outline::new(pixels, side),
+            own: Arc::new(own(photo, pixels, side)),
+            long,
+            wide: tall * photo.wide,
+            tall,
+        }
+    }
+    fn graph(&self, photo: &Photo, order: &[&Node]) -> Graph {
+        let tile = |other: Photo, metres: f32| {
+            if other == *photo {
+                return self.own.clone();
+            }
+            let pixels = other.side() as f32 / metres * self.tall;
+            let halvings = (0..6).take_while(|i| pixels > 1.6 * (1 << i) as f32);
+            Tile::kept(Some(&other), halvings.count())
+        };
+        let about = (salt("leaf"), 1., self.long / 9., false);
+        Graph::new(order, Some(photo), tile, about)
+    }
+    fn leaf(&self, x: usize, y: usize) -> usize {
+        let cell = self.side / LEAVES;
+        y / cell * LEAVES + x / cell
+    }
+    fn spot(&self, x: usize, y: usize) -> Spot {
+        let cell = self.side / LEAVES;
+        let leaf = self.leaf(x, y);
+        let (rows, middle, reach) = &self.outline.leaves[leaf];
+        let (u, v) = ((x % cell) as f32, (y % cell) as f32);
+        let up = (rows[1] - v) / (rows[1] - rows[0]).max(1.);
+        let off = [u - middle[0], v - middle[1]];
+        let across = (u - cell as f32 / 2.) * self.wide;
+        Spot {
+            // Each leaf is somewhere else, so no two are alike.
+            at: Vec3::new(across, up * self.long, 41. * (leaf + 1) as f32),
+            height: up * self.long,
+            angle: across,
+            far: 1.,
+            up: 0.,
+            hollow: 0.,
+            part: [
+                self.outline.edge[y * self.side + x],
+                up.clamp(0., 1.),
+                1. - ((off[0] * off[0] + off[1] * off[1]).sqrt() / reach).min(1.),
+            ],
+        }
+    }
+    /// A texture at one place: that of the leaf fits it, others lie across it.
+    fn lay(&self, x: usize, y: usize, spot: &Spot) -> impl Fn(&Tile, f32) -> Mixed {
+        let from = self.leaf(x, y) as f32 * 0.37;
+        let at = [spot.at.x, spot.at.y];
+        move |tile, metres| {
+            if std::ptr::eq(tile, &raw const *self.own) {
+                return self.own.pixel(y * self.side + x);
+            }
+            tile.place(at.map(|v| v / metres + from), metres)
+        }
+    }
+}
+
+/// What every node makes on the first leaf of a picture: how many pixels a small square around it
+/// is wide, the nodes at each of them, how solid each is, and how many metres the square is wide.
+pub type Sketch = (usize, Vec<Vec<Mixed>>, Option<Vec<u8>>, f32);
+/// Paints the nodes for their pictures.
+pub fn sketch(photo: &Photo, order: &[&Node], size: f32) -> Sketch {
+    const SIDE: usize = 128;
+    let levels = photo.pixels().len();
+    let halvings = (0..levels - 1).take_while(|i| photo.side() >> i > SIDE * LEAVES);
+    let canvas = Canvas::new(photo, size, halvings.count());
+    let graph = canvas.graph(photo, order);
+    let cell = canvas.side / LEAVES;
+    let each = in_rows(cell, |y| {
+        let row = (0..cell).map(|x| {
+            let spot = canvas.spot(x, y);
+            graph.each(&spot, canvas.lay(x, y, &spot))
+        });
+        row.collect()
+    });
+    let solid = (0..cell * cell).map(|i| canvas.pixels[i / cell * canvas.side + i % cell][3]);
+    (cell, each, Some(solid.collect()), canvas.long)
+}
+
 fn paint(photo: &Photo, material: &Material, size: f32, halvings: usize) -> Texture {
     let halvings = halvings.min(photo.pixels().len() - 1);
-    let side = photo.side() >> halvings;
-    let pixels = &photo.pixels()[halvings];
     let mut normals = photo.normal_pixels();
     (0..halvings).for_each(|i| normals = halved(&normals, photo.side() >> i));
-
-    let outline = Outline::new(pixels, side);
-    let own = Arc::new(own(photo, pixels, side));
-    let cell = side / LEAVES;
-    // Metres that a leaf is long, and a pixel wide and high.
-    let long = size.max(1e-3) * FINER;
-    let tall = long / cell as f32;
-    let wide = tall * photo.wide;
-    let key = salt("leaf");
-    let tile = |other: Photo, metres: f32| {
-        if other == *photo {
-            return own.clone();
-        }
-        let pixels = other.side() as f32 / metres * tall;
-        let halvings = (0..4).take_while(|i| pixels > 1.6 * (1 << i) as f32);
-        Tile::kept(Some(&other), halvings.count())
-    };
-    let graph = Graph::new(material, Some(photo), tile, (key, 1., long / 9., false));
+    let canvas = Canvas::new(photo, size, halvings);
+    let graph = canvas.graph(photo, &material.order());
+    let Canvas {
+        pixels,
+        side,
+        wide,
+        tall,
+        ..
+    } = canvas;
+    let (outline, own) = (&canvas.outline, &canvas.own);
 
     let mixed: Vec<Mixed> = in_rows(side, |y| {
         let row = (0..side).map(|x| {
             let i = y * side + x;
-            let direct = own.pixel(i);
             // Nobody sees what is far from the leaf.
             if pixels[i][3] == 0 && outline.edge[i] >= 1. && !beside(pixels, side, x, y) {
-                return direct;
+                return own.pixel(i);
             }
-            let leaf = y / cell * LEAVES + x / cell;
-            let (rows, middle, reach) = &outline.leaves[leaf];
-            let (u, v) = ((x % cell) as f32, (y % cell) as f32);
-            let up = (rows[1] - v) / (rows[1] - rows[0]).max(1.);
-            let off = [u - middle[0], v - middle[1]];
-            let across = (u - cell as f32 / 2.) * wide;
-            let spot = Spot {
-                // Each leaf is somewhere else, so no two are alike.
-                at: Vec3::new(across, up * long, 41. * (leaf + 1) as f32),
-                height: up * long,
-                angle: across,
-                far: 1.,
-                up: 0.,
-                hollow: 0.,
-                part: [
-                    outline.edge[i],
-                    up.clamp(0., 1.),
-                    1. - ((off[0] * off[0] + off[1] * off[1]).sqrt() / reach).min(1.),
-                ],
-            };
-            graph.mix(&spot, &[(0, 0.); 4], |tile, metres| {
-                if std::ptr::eq(tile, &raw const *own) {
-                    return direct;
-                }
-                let from = leaf as f32 * 0.37;
-                tile.place([across / metres + from, up * long / metres + from], metres)
-            })
+            let spot = canvas.spot(x, y);
+            graph.mix(&spot, &[(0, 0.); 4], canvas.lay(x, y, &spot))
         });
         row.collect()
     });

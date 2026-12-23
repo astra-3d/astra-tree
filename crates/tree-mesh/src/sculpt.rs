@@ -1015,7 +1015,7 @@ pub fn paint(
     let mut graph = material.map(|m| {
         let about = (form.key, cover, form.radius, form.endless);
         Graph::new(
-            m,
+            &m.order(),
             own.as_ref(),
             |photo, metres| tile(Some(photo), metres),
             about,

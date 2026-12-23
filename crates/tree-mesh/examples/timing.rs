@@ -1,9 +1,9 @@
-//! How long the examples take to grow and to mesh: the median of five runs.
+//! How long the examples take to grow and to mesh, and the pictures of their materials: the median of five runs.
 //!
 //! `cargo run --release -p tree-mesh --example timing [NAME]`
 use std::time::Instant;
 use tree_grow::{Limits, grow};
-use tree_mesh::{Quality, mesh};
+use tree_mesh::{Quality, mesh, previews};
 use tree_model::examples::EXAMPLES;
 
 fn median<T>(mut run: impl FnMut() -> T) -> (f64, T) {
@@ -31,6 +31,13 @@ fn main() {
             let start = if i == 4 { &*head } else { "" };
             let triangles = mesh.triangles();
             println!("{start:31}  {:10}{triangles:11} {time:8.1}", quality.name());
+        }
+        for m in model.materials() {
+            let mut all = model.generators().iter();
+            if let Some(g) = all.find(|g| g.material == Some(m.id())) {
+                let (time, _) = median(|| previews(g, m));
+                println!("{:33}pictures of {:14} {time:13.1}", "", m.name);
+            }
         }
     }
 }
