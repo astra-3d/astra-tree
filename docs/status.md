@@ -33,7 +33,7 @@ As of 23 December 2026.
 - The materials and pictures of an OBJ file are left out, and glTF files cannot be used as meshes yet.
 - A canopy hides the twigs inside it but does not remove them, so they still cost triangles. It moves with its own branch only, so twigs that swing far may come out in a storm.
 - Leaves of cubes are uneven, so few of their faces can be joined: smaller blocks and *Ragged leaves* cost the most triangles. There is no file format of voxel programs yet.
-- Joints show an edge from very near.
+- Collars of thick branches wear the bark of the branch, so where they end on the trunk two pictures meet. Thin branches have no collar, and none has one at Low.
 - OBJ has no wind and one level. Few programs read its colours of corners, so parts without a texture have one colour each.
 - Cards of long twigs look like ribbons from the side; *Planes* 2 helps, at twice the triangles.
 - Curves are always smooth; the switch in the curve editor that makes them straight has no effect.

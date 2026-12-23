@@ -576,7 +576,7 @@ const BRANCH: [Property; 37] = [
         1.0,
         (0.0, 6.0),
         (1, "×"),
-        "Hides the seam at the parent by shading both alike, up to this many radii away.",
+        "Hides the seam at the parent up to this many radii away: thick branches widen into it, others are shaded like it.",
     ),
     Property::number(
         (MESH, "sides", "Sides"),

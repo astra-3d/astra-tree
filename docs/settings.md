@@ -62,7 +62,7 @@ In the library: Trunk, Rough trunk, Pale trunk, Roots, Boughs, Whorls, Twigs, Fo
 | Skin | Second bark | `second` | none | none, furrowed, plated, scaly, ridged, smooth, patchy, craggy, weathered, cherry, pine |  | Another bark that takes over in pieces, such as a weathered one. Only when `body` is sculpted. |
 | Skin | Second share | `second_share` | 0.3 | 0 to 1 |  | How much of the trunk has the second bark. Only when `second` is furrowed or plated or scaly or ridged or smooth or patchy or craggy or weathered or cherry or pine. |
 | Skin | Dirt | `dirt` | 0.6 | 0 to 1 |  | Earth on the foot of the trunk, first in its cracks. Only when `body` is sculpted. |
-| Skin | Blend | `blend` | 1× | 0 to 6 |  | Hides the seam at the parent by shading both alike, up to this many radii away. |
+| Skin | Blend | `blend` | 1× | 0 to 6 |  | Hides the seam at the parent up to this many radii away: thick branches widen into it, others are shaded like it. |
 | Segments | Sides | `sides` | 8 | 3 to 64 |  | Sides of the cross-section at high quality. |
 | Segments | Detail | `detail` | 1× | 0.1 to 8 |  | Length segments: a higher value follows bends more closely. |
 | Segments | Bark tiling | `tiling` | 1 | 0.1 to 20 |  | How often the bark repeats around the base. |

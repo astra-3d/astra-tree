@@ -1,0 +1,191 @@
+//! Collars: where a thick branch leaves its parent, bark runs over from one to the other in a
+//! curve, and not into a sharp corner.
+use crate::skin::{Skin, Spot};
+use crate::{Quality, Vertex};
+use std::f32::consts::TAU;
+use tree_grow::{Part, Point, Quat, Vec3};
+
+/// The bark that a branch grows from.
+pub struct Ground<'a> {
+    pub skin: &'a Skin,
+    /// The parent where the branch grows, and which place that is.
+    pub on: Point,
+    pub place: f32,
+}
+impl Ground<'_> {
+    /// The bark under or over a place.
+    fn under(&self, p: Vec3) -> Spot {
+        let off = self.on.rotation.conjugate() * (p - self.on.position);
+        let mut place = self.place + off.z / self.skin.length;
+        let mut angle = libm::atan2f(off.y, off.x);
+        let mut on = self.skin.at(place, angle);
+        // The parent may bend, and is drawn with fewer points than it has.
+        for _ in 0..3 {
+            let off = p - on.position;
+            let side = on.along.cross(on.out);
+            // Inside of it, a step to the side is a larger turn.
+            let far = (on.radius + off.dot(on.out)).max(0.3 * on.radius);
+            angle += libm::atan2f(off.dot(side), far.max(1e-5));
+            place = (place + off.dot(on.along) / self.skin.length).clamp(0., 1.);
+            on = self.skin.at(place, angle);
+        }
+        on
+    }
+    fn normal(&self, p: Vec3, reach: f32) -> Vec3 {
+        let on = self.under(p);
+        let side = on.along.cross(on.out);
+        let at = |by: Vec3| self.under(on.position + by * reach).position;
+        let across = at(side) - at(-side);
+        let up = at(on.along) - at(-on.along);
+        let normal = across.cross(up).normalize_or(on.out);
+        if normal.dot(on.out) > 0.2 {
+            normal
+        } else {
+            on.out
+        }
+    }
+}
+
+/// Where one side of a branch comes out of its parent.
+struct Root {
+    angle: f32,
+    place: f32,
+    corner: Spot,
+    /// Along the bark of the parent, and how far the collar goes there.
+    away: Vec3,
+    reach: f32,
+}
+impl Root {
+    fn foot(&self, ground: &Ground) -> Spot {
+        ground.under(self.corner.position + self.away * self.reach)
+    }
+}
+
+/// How many rows a collar has, if a branch as thick as this gets one.
+fn rows(radius: f32, quality: Quality) -> Option<usize> {
+    let (least, rows) = match quality {
+        Quality::Cinematic => (0.01, 8),
+        Quality::High => (0.06, 2),
+        Quality::Medium => (0.1, 1),
+        Quality::Low | Quality::Billboard => return None,
+    };
+    (radius >= least).then_some(rows)
+}
+
+/// The rows of a collar from the bark of the parent up to that of the branch, or None where
+/// there is no room for one. `wide` is how far it reaches on both, in radii.
+pub fn collar(
+    ground: &Ground,
+    (own, sides, radius): (&Skin, usize, f32),
+    part: &Part,
+    (wide, color): (f32, [u8; 4]),
+    quality: Quality,
+) -> Option<Vec<Vec<Vertex>>> {
+    let count = rows(radius, quality)?;
+    let wide = wide * radius;
+    // Not at the end of the parent, where nothing is around the branch.
+    let margin = 2. * radius / ground.skin.length;
+    if wide <= 0. || ground.place + margin > 1. {
+        return None;
+    }
+    let step = 0.15 * radius / own.length;
+    let mut roots = Vec::with_capacity(sides);
+    for side in 0..sides {
+        let angle = side as f32 / sides as f32 * TAU;
+        let above = |t: f32| {
+            let p = own.at(t, angle).position;
+            let on = ground.under(p);
+            (p - on.position).dot(on.out)
+        };
+        // Where this side of the branch comes out of the parent.
+        let mut t = 0.;
+        while above(t) < 0. {
+            t += step;
+            if t > 0.7 {
+                return None;
+            }
+        }
+        let (mut low, mut high) = ((t - step).max(0.), t);
+        for _ in 0..8 {
+            let t = f32::midpoint(low, high);
+            if above(t) < 0. {
+                low = t;
+            } else {
+                high = t;
+            }
+        }
+        let corner = own.at(high, angle);
+        let normal = ground.normal(corner.position, 0.2 * radius);
+        let away = corner.out - normal * corner.out.dot(normal);
+        roots.push(Root {
+            angle,
+            place: high,
+            corner,
+            away: away.normalize_or(corner.out),
+            reach: wide,
+        });
+    }
+    // Not across a groove of the parent, where its edge would hang in the air.
+    for _ in 0..6 {
+        let feet: Vec<Vec3> = (roots.iter()).map(|r| r.foot(ground).position).collect();
+        let mut hangs = vec![false; sides];
+        for i in 0..sides {
+            let next = (i + 1) % sides;
+            for t in [0.25, 0.5, 0.75] {
+                let p = feet[i].lerp(feet[next], t);
+                let on = ground.under(p);
+                if (p - on.position).dot(on.out) > 0.14 * radius {
+                    (hangs[i], hangs[next]) = (true, true);
+                }
+            }
+            let root = &roots[i];
+            let off = feet[i] - root.corner.position - root.away * root.reach;
+            hangs[i] |= off.length() > 0.35 * root.reach;
+        }
+        for (root, _) in roots.iter_mut().zip(hangs).filter(|r| r.1) {
+            root.reach *= 0.6;
+        }
+    }
+    // Nor much narrower on one side than on the next, or the bark between is torn askew.
+    for i in (0..sides).chain(0..sides) {
+        let next = (i + 1) % sides;
+        roots[next].reach = roots[next].reach.min(roots[i].reach * 1.6);
+    }
+    for i in (0..sides).rev().chain((0..sides).rev()) {
+        let next = (i + 1) % sides;
+        roots[i].reach = roots[i].reach.min(roots[next].reach * 1.6);
+    }
+    let mut out = vec![Vec::with_capacity(sides + 1); count + 1];
+    for side in 0..=sides {
+        let root = &roots[side % sides];
+        let (corner, high) = (root.corner, root.place);
+        // The last corner is the first one again, with the other end of the bark.
+        let angle = if side == sides { TAU } else { root.angle };
+        let foot = root.foot(ground);
+        // A little under both, as neither is as round as it should be.
+        let foot_normal = ground.normal(foot.position, 0.2 * radius);
+        let from = foot.position - foot_normal * (0.05 * radius);
+        let top = (high + root.reach / own.length).min(0.9);
+        let to = own.at(top, angle);
+        let end = to.position - to.out * (0.02 * radius);
+        // The picture is that of the branch, and goes on down to the foot as large as it is there.
+        let long = from.distance(corner.position) + corner.position.distance(end);
+        let ahead = own.at(top + 0.05, angle).uv;
+        let climb = [0, 1].map(|i| (ahead[i] - to.uv[i]) / (0.05 * own.length) * long);
+        for (row, out) in out.iter_mut().enumerate() {
+            let s = row as f32 / count as f32;
+            let (a, b, c) = ((1. - s) * (1. - s), 2. * s * (1. - s), s * s);
+            let lean = Quat::from_rotation_arc(foot_normal, to.out);
+            let normal = Quat::IDENTITY.slerp(lean, s) * foot_normal;
+            out.push(Vertex {
+                position: (from * a + corner.position * b + end * c).to_array(),
+                normal: normal.to_array(),
+                uv: [0, 1].map(|i| to.uv[i] - climb[i] * (1. - s)),
+                color,
+                turn: [0.; 2],
+                wind: [0., foot.swing + (to.swing - foot.swing) * s, 0., part.phase],
+            });
+        }
+    }
+    Some(out)
+}

@@ -21,7 +21,7 @@ pub struct Bark {
     pub tiling: f32,
     /// Its picture, width compared to height.
     pub shape: f32,
-    blend: f32,
+    pub blend: f32,
     /// How much darker than its colour is what it is painted with, if a picture goes around it
     /// once.
     strip: Option<[f32; 3]>,

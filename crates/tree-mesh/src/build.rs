@@ -5,6 +5,7 @@ use crate::blocks::{Stuff, Style, blocks};
 use crate::canopy::CanopyMaker;
 use crate::cap::CapMaker;
 use crate::card::{Full, Look, Picture, billboards, frame};
+use crate::collar::{Ground, collar};
 use crate::fin::FinMaker;
 use crate::foliage;
 use crate::knot::KnotMaker;
@@ -13,7 +14,7 @@ use crate::own::OwnMaker;
 use crate::paint::Paint;
 use crate::sculpt::{Form, Layer, paint};
 use crate::shell::ShellMaker;
-use crate::skin::Skin;
+use crate::skin::{Skin, sheet};
 use crate::{Mesh, Quality, Section, Surface, shade};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_grow::chance::{child, salt, share};
@@ -458,7 +459,8 @@ impl<'a> Builder<'a> {
             return;
         }
         let keeps = self.keeps(part);
-        if self.generator.kind.sits_on_bark() {
+        let grows = self.generator.kind == Kind::Branch && self.quality > Quality::Low;
+        if self.generator.kind.sits_on_bark() || grows {
             self.look_under(plant, part);
         }
         match (&mut self.maker, part.shape) {
@@ -469,6 +471,26 @@ impl<'a> Builder<'a> {
                 // Vines lie on their parents and keep their own shading.
                 let on = parent.filter(|_| self.generator.kind == Kind::Branch);
                 let on = on.and_then(|p| plant.sample(p, part.place));
+                let mut rows = None;
+                if let (true, Some(on), Some(under)) = (grows, on, &self.under)
+                    && Some(under.part) == part.parent
+                {
+                    let own = Skin::new(bark, &branch, spine);
+                    let place = part.place;
+                    let ground = Ground {
+                        skin: &under.skin,
+                        on,
+                        place,
+                    };
+                    let look = (0.7 * bark.blend, bark.color(&self.paint, part.key));
+                    let own = (&own, bark.sides, branch.radius);
+                    rows = collar(&ground, own, part, look, self.quality);
+                }
+                // One that has a collar needs no light of its parent.
+                let on = on.filter(|_| rows.is_none());
+                if let Some(rows) = rows {
+                    sheet(out, &rows, true, |_, _| true);
+                }
                 let start = out.indices.len();
                 bark.add(
                     (out, &mut self.wood),
@@ -1584,6 +1606,57 @@ mod tests {
                 // The bark is at 2.6.
                 assert!((2.75..3.4).contains(&first), "{body} {quality:?}: {first}");
             }
+        }
+    }
+
+    /// A thick branch widens where it leaves its parent, and its bark there is not in the air.
+    #[test]
+    fn thick_branches_have_a_collar() {
+        for quality in [Quality::Medium, Quality::High, Quality::Cinematic] {
+            let count = |blend: f32| {
+                let (mut model, _) = trunk(|g| {
+                    for (key, value) in [("radius", 0.4), ("length", 6.), ("angle", 0.)] {
+                        g.set_number(key, value);
+                    }
+                });
+                let on = model.generators()[1].id;
+                let id = model.add(Kind::Branch, "", on).unwrap();
+                let g = model.generator_mut(id).unwrap();
+                let numbers = [
+                    ("count", 1.),
+                    ("first", 0.5),
+                    ("last", 0.5),
+                    ("radius", 0.15),
+                    ("length", 2.),
+                    ("blend", blend),
+                ];
+                for (key, value) in numbers {
+                    g.set_number(key, value);
+                }
+                let plant = grow(&model, Limits::default());
+                let branch = plant.parts[1];
+                let spine = plant.spine(&branch);
+                let from = spine[0].position;
+                // Level, and to the side of the branch.
+                let side = (spine[1].position - from).cross(Vec3::Y).normalize();
+                let mesh = mesh(&model, &plant, quality);
+                // The farthest that corners of the branch on the bark of the trunk are from it.
+                let axis = |p: Vec3| {
+                    let spine = plant.spine(&plant.parts[0]);
+                    let gap = |q: &tree_grow::Point| q.position.distance(p);
+                    spine.iter().map(gap).fold(f32::INFINITY, f32::min)
+                };
+                let own = mesh.vertices.iter().filter(|v| v.wind[3] == branch.phase);
+                let places = own.map(|v| Vec3::from(v.position));
+                let foot = places.filter(|p| axis(*p) < 0.46);
+                (
+                    foot.map(|p| (p - from).dot(side).abs()).fold(0., f32::max),
+                    mesh.indices.len(),
+                )
+            };
+            let ((plain, few), (wide, many)) = (count(0.), count(1.));
+            assert!(wide > plain + 0.04, "{quality:?}: {plain} {wide}");
+            assert!(many > few, "{quality:?}");
         }
     }
 }

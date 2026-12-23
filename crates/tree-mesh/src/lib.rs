@@ -20,6 +20,7 @@ mod build;
 mod canopy;
 mod cap;
 mod card;
+mod collar;
 mod fin;
 mod foliage;
 mod graph;
