@@ -5,6 +5,7 @@
 //! - glTF 2.0 in one binary file ([`glb`]), the format to prefer. It can hold a plant at
 //!   several qualities, for a game to choose from by distance.
 //! - Wavefront OBJ ([`obj`]), for programs that read nothing else.
+//! - What Godot, Unity and Unreal Engine need besides ([`Engine`]): shaders and importers.
 //!
 //! # Does not own
 //!
@@ -21,10 +22,12 @@
 //! trembles by itself and when its branch swings. The first three are metres at full wind,
 //! the last is a share of a turn from 0 to 1.
 
+mod engine;
 mod gltf;
 mod material;
 mod wavefront;
 
+pub use engine::Engine;
 pub use gltf::glb;
 pub use wavefront::obj;
 

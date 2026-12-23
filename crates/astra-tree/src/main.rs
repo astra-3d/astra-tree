@@ -32,6 +32,7 @@ use astra::ui::{InputEvent, Ui};
 use astra::{Color, FontFamily, Point, PointerButton, Size};
 use editor::files::{Export, export_to};
 use editor::viewer::Eye;
+use tree_export::Engine;
 use tree_mesh::Quality;
 use tree_model::Model;
 use tree_model::examples::EXAMPLES;
@@ -62,6 +63,8 @@ struct Args {
     quality: Quality,
     seed: Option<u32>,
     export: Option<PathBuf>,
+    /// The engine that the export is for.
+    engine: Option<Engine>,
     levels: bool,
     screenshot: Option<PathBuf>,
     size: (u32, u32),
@@ -82,6 +85,7 @@ fn parse_args() -> Result<Args, String> {
         quality: Quality::default(),
         seed: None,
         export: None,
+        engine: None,
         levels: false,
         screenshot: None,
         size: (1918, 1031),
@@ -126,6 +130,15 @@ fn parse_args() -> Result<Args, String> {
                 });
             }
             "--levels" => args.levels = true,
+            "--for" => {
+                let v = value()?.to_lowercase();
+                args.engine = Some(match v.as_str() {
+                    "godot" => Engine::Godot,
+                    "unity" => Engine::Unity,
+                    "unreal" => Engine::Unreal,
+                    _ => return Err(format!("--for expects godot, unity or unreal, got {v}")),
+                });
+            }
             "--screenshot" => args.screenshot = Some(PathBuf::from(value()?)),
             "--size" => {
                 let v = value()?;
@@ -184,7 +197,8 @@ fn parse_args() -> Result<Args, String> {
             "--help" | "-h" => {
                 return Err(
                     "usage: astra-tree [MODEL.astree | --example NAME] [--quality NAME] [--seed N]
-       [--export OUT.glb|OUT.obj [--levels]] [--frames N | --idle SECONDS]
+       [--export OUT.glb|OUT.obj [--levels]]
+       [--for godot|unity|unreal --export FILE_IN_ITS_PROJECT] [--frames N | --idle SECONDS]
        [--screenshot PATH [--size WxH] [--scale S] [--click X,Y]... [--drag X,Y,X,Y]...
        [--hover X,Y] [--window-buttons]]"
                         .into(),
@@ -250,6 +264,17 @@ fn quality(args: &Args) -> usize {
 
 fn export(args: &Args, model: &Model, path: &std::path::Path) -> Result<(), String> {
     let ending = path.extension().map(|e| e.to_ascii_lowercase());
+    if let Some(engine) = args.engine {
+        if ending.as_ref().and_then(|e| e.to_str()) != Some(engine.ending()) {
+            let (name, end) = (engine.name(), engine.ending());
+            return Err(format!("plants for {name} end in .{end}"));
+        }
+        println!(
+            "{}",
+            export_to(model, args.quality, Export::For(engine), path)?
+        );
+        return Ok(());
+    }
     let what = match ending.as_ref().and_then(|e| e.to_str()) {
         Some("glb") if args.levels => Export::Levels,
         Some("glb") => Export::Gltf,

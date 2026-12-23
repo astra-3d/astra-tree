@@ -10,6 +10,7 @@ use astra::reactive::{Signal, memo, untrack};
 use astra::ui::{Element, EventCx};
 use astra::widgets::{Dropdown, Icon, Menu, MenuEntry, TitleBar};
 use astra::{Rect, Size};
+use tree_export::Engine;
 use tree_mesh::Quality;
 use tree_model::examples::EXAMPLES;
 
@@ -128,13 +129,20 @@ fn file_menu(document: Document) -> Dropdown {
     entries.extend(exports(document));
     Dropdown::new(entries)
 }
-fn exports(document: Document) -> [MenuEntry; 3] {
+fn exports(document: Document) -> Vec<MenuEntry> {
     let export = move |name: &str, what: Export| {
         item(name, icons::EXPORT, move |cx| {
             files::export(cx, document, what)
         })
     };
-    [
+    vec![
+        export("Export for Godot…", Export::For(Engine::Godot)),
+        export("Export for Unity…", Export::For(Engine::Unity)),
+        export(
+            "Export for Unreal Engine (not tried yet)…",
+            Export::For(Engine::Unreal),
+        ),
+        MenuEntry::separator(),
         export("Export glTF for a game, all levels…", Export::Levels),
         export("Export glTF at this quality…", Export::Gltf),
         export("Export OBJ at this quality…", Export::Obj),
@@ -295,7 +303,7 @@ pub fn toolbar(document: Document) -> Element {
             size,
             move |cx| {
                 let r = cx.rect();
-                Dropdown::new(exports(document).into()).open_at(cx, r);
+                Dropdown::new(exports(document)).open_at(cx, r);
             },
         ),
     ];

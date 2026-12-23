@@ -71,4 +71,4 @@ fn faced(p: vec3<f32>, turn: vec2<f32>, eye: vec3<f32>) -> vec3<f32> {
 - The billboard has the same numbers, but bends stiffly. At its distance that does not show.
 - Stretching: corners move straight, not in an arc. At full wind a swinging twig gets slightly longer.
 
-For Godot there is a plugin with all of this: [engines/godot](../engines/godot/README.md). It has two traps of its own: normals are turned around at the back of a sheet, and `CUSTOM0` has only two numbers where no card faces the viewer. Shaders for other engines are planned; see the road in [PROJECT.md](../PROJECT.md).
+The exports for [Godot](../engines/godot/README.md) and [Unity](../engines/unity/README.md) bring shaders with all of this, and that for [Unreal Engine](../engines/unreal/README.md) should. Godot has two traps of its own: normals are turned around at the back of a sheet, and `CUSTOM0` has only two numbers where no card faces the viewer.

@@ -2,9 +2,13 @@
 
 Wind, light through leaves and levels of detail for exported plants. Tried with Godot 4.7.2 on macOS, with the Forward+ renderer.
 
-1. Copy `addons/astra_tree` into the `addons` folder of your project.
-2. Switch it on under *Project > Project Settings > Plugins*.
-3. Export a plant as `.glb` and drop it into the project. That is all: the plugin knows plants from Astra Tree and leaves other scenes alone. Those that were there before need *Reimport*, and files from versions before this plugin have to be exported again.
+Choose *Export for Godot…* in Astra Tree and save the plant anywhere in your project. That is all: it puts shaders and scripts into `addons/astra_tree`, and the plant is ready when Godot has imported it. Exporting again renews those files, but not the ones that you changed.
+
+Plants from scripts: `astra-tree MODEL.astree --for godot --export PROJECT/NAME.glb`.
+
+## Settings
+
+With the plugin switched on (*Project > Project Settings > Plugins*) there are settings for plants, and it also sets up those that were exported as plain glTF. It is not needed otherwise.
 
 In the *Import* dock of a plant:
 
@@ -24,4 +28,4 @@ Without it a plant looks right from the front, but the backs of leaves are almos
 - `foliage.gdshader` keeps the normals, lets light through and smooths the edges of cards. For smooth edges, switch on MSAA 3D.
 - `bark.gdshader` has colour, relief, roughness and shade in cracks.
 - `wind.gdshaderinc` is the wind of [docs/wind.md](../../docs/wind.md). Shadows move along.
-- `importer.gd` puts them on the plant, shows each level at its distance, and switches off Godot's own simplification, as plants have their own levels.
+- `setup.gd` puts them on the plant, shows each level at its distance, and switches off Godot's own simplification, as plants have their own levels.

@@ -24,7 +24,7 @@ A free tool with which one person can make every plant of a game or a film, and 
 | 2 | Editor: library, viewport with sun and wind, hierarchy, details, export | done |
 | 3 | **Nodes**: caps, knots, shells, fins, zones, references, your own meshes, cards that face the viewer | done |
 | 4 | **Materials**: bark and leaf textures (colour, opacity, normal) from a free library and from your own pictures: done. Roughness and translucency; leaf outlines cut from a picture; atlases that hold them: next | partly |
-| 5 | **Engines**: wind shaders and import scripts for Astra Engine, Godot, Unity and Unreal; octahedral billboards; pivots for wind in textures; collision capsules. Godot has its plugin | partly |
+| 5 | **Engines**: wind shaders and import scripts for Astra Engine, Godot, Unity and Unreal; octahedral billboards; pivots for wind in textures; collision capsules. Godot and Unity have their export; that for Unreal is not tried | partly |
 | 6 | **Joints and detail**: branches welded into one skin; hollows that cut the bark open; glTF files as meshes | |
 | 7 | **Surroundings**: growing towards light and into a given shape, around obstacles and along walls, less foliage in the shade | |
 | 8 | **By hand**: drawing, bending, choosing many, cutting limbs: done. Editing single twigs and leaves: next | partly |
@@ -41,7 +41,7 @@ A free tool with which one person can make every plant of a game or a film, and 
 | Patents on methods for plants, wind or billboards. **Not searched for yet.** | We use published methods and our own; a search belongs before a 1.0 |
 | "Tree" tools under the GPL are easy to look into | The clean room rule in `CLAUDE.md`; sources we used are listed in `docs/speedtree-reference.md` |
 | Linux and Windows are not tested by hand | The tests run on all three once the repository is on GitHub; somebody has to look at the window there |
-| Engines read glTF differently | Each engine gets a tested example in step 5; so far Blender and Godot were tried |
+| Engines read glTF differently | Each engine gets a tested example in step 5; so far Blender, Godot and Unity were tried |
 
 ## Open questions
 
