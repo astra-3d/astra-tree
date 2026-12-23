@@ -46,7 +46,8 @@ pub fn glb(meshes: &[&Mesh], name: &str) -> Option<Vec<u8>> {
         } else {
             format!("{name}_LOD{level}")
         };
-        nodes.push(json!({ "mesh": level, "name": name }));
+        // Plugins of engines know plants by it.
+        nodes.push(json!({ "mesh": level, "name": name, "extras": { "astra_tree": 1 } }));
         written.push(json!({ "name": name, "primitives": file.primitives(mesh, &used) }));
     }
     let mut document = json!({
@@ -356,6 +357,7 @@ mod tests {
         let file = glb(&[&mesh], "Shrub").unwrap();
         let (json, _) = read(&file);
         assert_eq!(json["nodes"][0]["name"], "Shrub");
+        assert_eq!(json["nodes"][0]["extras"]["astra_tree"], 1);
         let materials = json["materials"].as_array().unwrap();
         let names: Vec<_> = materials.iter().map(|m| m["name"].as_str()).collect();
         assert_eq!(

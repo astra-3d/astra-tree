@@ -20,6 +20,7 @@ It is built with [Astra](https://github.com/astra-3d/astra-gui), a GUI framework
 - **Wind** for the whole plant, each branch and each leaf, stored in the mesh in metres. [docs/wind.md](docs/wind.md) has the formula for your engine.
 - **Bark and leaves from photos.** Ten barks and eight sets of leaves come with it, made from the free materials of [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), or take pictures of your own. A tint gives them the colour you want, and exports bring them along.
 - **Low-poly and stylized** plants from the same tools: faceted shading, leaf clouds, cones.
+- **Ready for Godot.** With the [plugin](engines/godot/README.md), an exported plant has wind, light through its leaves and levels of detail as soon as it is dropped into a project.
 - **Export** to glTF with all levels in one file, and to OBJ. It also works without a window, for build scripts.
 - **The same plant everywhere.** A model and its seed give the same plant, to the last bit, on every system.
 

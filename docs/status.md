@@ -18,7 +18,7 @@ As of 23 December 2026.
 ## Not checked
 
 - **Linux and Windows.** All tests pass there in CI, but nobody has seen the window.
-- Unity, Unreal and Godot. No exported plant has been opened in them.
+- Unity and Unreal. No exported plant has been opened in them. Godot 4.7.2 was tried on macOS with the [plugin](../engines/godot/README.md): Sakura, Oak, Birch, Spruce and a maple with cards that face the viewer. Not tried there: its Mobile and Compatibility renderers, forests, and speed.
 - Files from other programs, large models, and long use by people.
 - Patents; see [PROJECT.md](../PROJECT.md).
 

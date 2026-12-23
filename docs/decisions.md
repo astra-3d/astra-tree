@@ -76,3 +76,5 @@
 | 2026-12-23 | Stamps are ordinary knots, fins and branches with a fixed place, in generators of their own. | They have all settings, wind, levels and export already, and changing them does not touch those that grow by chance. |
 | 2026-12-23 | Burls on sculpted trunks are covered with bark. The knots of the oak are scars now. | A burl looked like a hole. |
 | 2026-12-23 | Wood within knots on limbs wears the bark of the limb, darkened. | A plain colour looked like a button that was glued on. |
+| 2026-12-23 | Exported plants carry a mark (`astra_tree` in the extras of their nodes), and the Godot plugin sets up only what has it. | Nothing has to be chosen by hand, and other scenes are left alone. |
+| 2026-12-23 | The Godot plugin switches off Godot's own simplification for plants. | Plants have levels of their own, and thin sheets are what such methods handle worst. Not compared. |
